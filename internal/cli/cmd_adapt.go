@@ -146,7 +146,7 @@ func (c *AdaptCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	fs.SetOutput(stdio.Stderr)
 	doneFlag := fs.Bool("done", false, "record adapted_through at this binary's version; refuses if a pending detect: still fires")
 	jsonFlag := fs.Bool("json", false, "machine-readable output")
-	requireFlag := fs.String("require", "", "exit 0 when this binary satisfies `version|change-id`: a version X.Y.Z it is not older than, or a change id it carries or this repository adopted ahead; exit 1 when not; writes nothing and ignores pending steps")
+	requireFlag := fs.String("require", "", "exit 0 when this binary satisfies `version|change-id`: a version X.Y.Z it is not older than, or a change id this binary carries; exit 1 when not, or when the repository's clock is newer than this binary; writes nothing and ignores pending steps")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
