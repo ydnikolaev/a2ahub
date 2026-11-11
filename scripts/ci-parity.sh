@@ -132,6 +132,11 @@ excused_reason() { # $1 = command
       echo "runs inside a space's own CI against a submitted file, not this repo" ;;
     *"npm run build"*)
       echo "covered by 'npm run check', which invokes it as prebuild+build" ;;
+    # dashboard-rare-truth.yml runs this one file; the suite's 'npm run check:a11y'
+    # member is a bare `playwright test` over web/tests, this file included
+    # (release-speed P10). Exact text, so no other playwright invocation wears it.
+    "npx playwright test tests/dashboard-visual-contract.spec.mjs")
+      echo "covered by 'npm run check:a11y', which runs every spec under web/tests, this one included" ;;
     # NARROWED 2026-08-23. This arm used to read
     #   *"gitleaks version"*|*"install -m 0755 gitleaks"*|*"curl"*|*"tar "*|*"sha256sum"*
     # and the three bare globs at the end excused ANY command containing
@@ -262,8 +267,10 @@ excused_reason() { # $1 = command
     #     — which is `go test <pkg>`, a strict subset of go-test's `./...`.
     #   * Three of the others are EXECUTES members in their own right:
     #     `make harness-check` (harness-teeth), `npm run check` (web-dist, and the
-    #     first half of web-quality) and `npm run check:quality:host` (web-quality's
-    #     a11y + Lighthouse half). The fourth, projection, is a member
+    #     first half of web-quality), `npm run check:a11y` (web-quality's
+    #     Playwright half, every spec, in the container) and
+    #     `npm run check:quality:host` (its Lighthouse half, on the host;
+    #     release-speed P10). The fourth, projection, is a member
     #     of this suite again (R-1 / D-041, release-speed P6): `make projection`
     #     runs the template rehearsal and then CI's own `check` inside a public
     #     projection, so the one local judge covers it.
@@ -285,7 +292,7 @@ excused_reason() { # $1 = command
     # it can prove is that no phase goes unrun, which is what the list above
     # does.
     "make lane-run-strict")
-      echo "every phase it can derive is run by the suite around it — MODE=full covers all of them except harness-teeth, web-quality and web-dist, each an EXECUTES member of its own ('make harness-check', 'npm run check', 'npm run check:quality:host'), and projection, an EXECUTES member of its own ('make projection', R-1 / D-041), and the derivation refusal it adds is 'make lane', also below. Re-running it re-paid a whole ceiling per userland." ;;
+      echo "every phase it can derive is run by the suite around it — MODE=full covers all of them except harness-teeth, web-quality and web-dist, each an EXECUTES member of its own ('make harness-check', 'npm run check', and for web-quality 'npm run check:a11y' plus 'npm run check:quality:host'), and projection, an EXECUTES member of its own ('make projection', R-1 / D-041), and the derivation refusal it adds is 'make lane', also below. Re-running it re-paid a whole ceiling per userland." ;;
 
     # Group 7 — shell scaffolding (set/exit lines with no check of their own).
     "set -e" | "set +e" | "set -euo pipefail" | "set -o pipefail" \
@@ -969,9 +976,11 @@ a2a_validate_dogfood_step() (
 #
 #     RELEASE-SPEED P7 SPLIT IT BY WHERE EACH HALF CAN BE MEASURED: the
 #     container's `npm run check` member below is its first half, and the host
-#     runs `check:quality:host` (build, a11y, Lighthouse) afterwards, so the
-#     host no longer re-runs the unit tests and the dist assertions the
-#     container already judged. It is `npm --prefix web run check:quality:host`
+#     runs `check:quality:host`, so the host no longer re-runs the unit tests
+#     and the dist assertions the container already judged. RELEASE-SPEED P10
+#     MOVED THE PLAYWRIGHT HALF IN: the container's `npm run check:a11y` member
+#     runs every spec under web/tests, and `check:quality:host` is now the build
+#     and Lighthouse only, so no spec runs twice. It is `npm --prefix web run check:quality:host`
 #     rather than `make web-quality`
 #     on purpose: that target is presence-gated on web/node_modules and prints
 #     "skip" when it is absent. A silent skip is the correct behaviour for a
@@ -1009,8 +1018,19 @@ suite_members() {
   run_step "make flaky-scan"                           make flaky-scan
   run_step "npm run check:unit"                        npm --prefix web run check:unit
   run_step "npm run check"                             npm --prefix web run check
-  run_step "npx playwright test tests/dashboard-visual-contract.spec.mjs" \
-    sh -c 'cd web && npx playwright test tests/dashboard-visual-contract.spec.mjs'
+  # EVERY PLAYWRIGHT SPEC, ONCE, HERE (release-speed P10). `check:a11y` is a bare
+  # `playwright test` over web/tests, so a new spec file is judged without anyone
+  # adding a line. It used to name only the visual contract while the host ran the
+  # whole directory again, so those 38 tests ran twice per release.
+  #
+  # CI=true, and the container already sets it (ci-parity.Dockerfile ENV CI=true);
+  # `--run` reaches this member on a darwin host, which does not. playwright.config
+  # keys three things on it:
+  #   reuseExistingServer: !CI  — a STALE preview server on its port is reused, so
+  #                               the visual contract judges an old web/dist
+  #   forbidOnly:          CI   — a stray `test.only` greens the whole suite
+  #   retries:             CI?1:0
+  run_step "npm run check:a11y"                        env CI=true npm --prefix web run check:a11y
   run_step "gitleaks dir"                              gitleaks_dir_member
   run_step "gitleaks git"                              gitleaks_git_member
   run_step "a2a-validate-reusable.yml validate --ci (a2ahub dogfood: a2a-ref=\"\", mode=v3-full-repo)" \
@@ -1103,7 +1123,8 @@ macos_delta() {
 # have needed a hand-kept column. It is MEASURABILITY: run each thing where it
 # can actually be measured, and say so where it cannot.
 #
-# `npm run check:quality:host` (build + a11y + Lighthouse) was, as
+# `npm run check:quality:host` (build + Lighthouse; a11y too until
+# release-speed P10 moved every Playwright spec into the container) was, as
 # `check:quality`, a container member until
 # 2026-08-21, when the composed gate ran it there for the first time. Every
 # route came back `performance 0 [0/0/0] (min 80)` with every metric `n/a` —
@@ -1112,20 +1133,18 @@ macos_delta() {
 # on every route. A threshold compared against an unmeasured zero is a verdict
 # nobody earned. The cause was recorded here as a missing browser stack, and that
 # was wrong: it was the container's shared-memory size, fixed 2026-10-30 in
-# ci-parity-docker.sh, and the image now measures Lighthouse. This half stays on
-# the host because that move was not this change's to make, not because it must.
+# ci-parity-docker.sh, and the image now measures Lighthouse. Lighthouse stays on
+# the host because that move was not P10's to make, not because it must.
 #
 # The container keeps `npm run check` — unit tests, the build, and the dist
-# assertions — which it measures perfectly well.
+# assertions — and, since P10, `npm run check:a11y`: every Playwright spec,
+# once. The host builds web/dist for itself because Lighthouse previews it, and
+# the container's dist lives in its own volume.
 host_only() {
-  # CI=true, and the container already sets it (ci-parity.Dockerfile ENV CI=true).
-  # The HOST did not, and playwright.config keys three things on it:
-  #   reuseExistingServer: !CI  — a STALE preview server on its port is reused, so
-  #                               the visual contract judges an old web/dist
-  #   forbidOnly:          CI   — a stray `test.only` greens the whole suite
-  #   retries:             CI?1:0
-  # This is the half of the ship gate the container cannot cover, so nothing
-  # else was ever going to catch it.
+  # CI=true, as in the container (ci-parity.Dockerfile ENV CI=true), so the build
+  # the host's Lighthouse previews is made under the same environment as the
+  # container's. Playwright's CI keys now ride on the container member
+  # (suite_members); no Playwright test runs here.
   #
   # Every member runs and each status is kept: release_phase_two calls this through
   # run_step, where errexit does not apply, so a bare sequence returned only the
@@ -1742,6 +1761,89 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
   return 0
 }
 
+# --- PHASE 2 BESIDE PHASE 1 (release-speed P10) ---------------------------
+#
+# The host phase reads nothing the container produces: the container judges its
+# own synced, `git clean`ed copy in a volume. So release_gate starts phase 2 in
+# the background just before phase 1 and waits for it after, which takes the
+# host's ~6 minutes off the wall clock. Its stdout and stderr go to a temp file
+# that is printed WHOLE after phase 1 ends, so the transcript reads in phase
+# order rather than interleaved.
+#
+# What crosses the background boundary, checked rather than assumed: the STATUS,
+# through `wait`; the step rows, which run_step appends to the stage sink as
+# single O_APPEND lines; nothing else. run_step, host_only and macos_delta set
+# only locals. gate_fail's _GATE_ERRORS increment is lost in the subshell, and
+# nothing here reads it (this file never calls gate_summary). COMPOSED_PHASE_COUNT
+# is set by telemetry_report in the foreground, after the wait.
+#
+# Ctrl-C does not reach it on its own: a non-interactive bash starts an async
+# job with SIGINT ignored, and npm, node, chromium and swift inherit that. So the
+# trap TERMs the whole descendant tree, stopping each parent first so it cannot
+# start its next member between its child's death and its own.
+_PHASE_TWO_PID=""
+_PHASE_TWO_LOG=""
+
+_phase_two_kill_tree() { # $1 = pid
+  local pid="$1" child
+  kill -STOP "$pid" 2>/dev/null || return 0
+  for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+    _phase_two_kill_tree "$child"
+  done
+  kill -TERM "$pid" 2>/dev/null || true
+  kill -CONT "$pid" 2>/dev/null || true
+}
+
+# _phase_two_stop — the trap body: idempotent, so INT/TERM and then EXIT may both
+# run it. A phase still running is killed and what it printed so far is shown.
+#
+# The file is read and REMOVED before anything is written: on a real Ctrl-C the
+# `tee` that release_logged pipes into dies too, and a write to that dead pipe
+# ends this shell (SIGPIPE, or errexit) — after which nothing would remove it.
+_phase_two_stop() {
+  local was_running=0 so_far=""
+  if [ -n "$_PHASE_TWO_PID" ]; then
+    was_running=1
+    _phase_two_kill_tree "$_PHASE_TWO_PID"
+    wait "$_PHASE_TWO_PID" 2>/dev/null || true
+    _PHASE_TWO_PID=""
+  fi
+  if [ -n "$_PHASE_TWO_LOG" ]; then
+    [ "$was_running" -eq 0 ] || so_far="$(cat "$_PHASE_TWO_LOG" 2>/dev/null || true)"
+    rm -f "$_PHASE_TWO_LOG"
+    _PHASE_TWO_LOG=""
+  fi
+  if [ -n "$so_far" ]; then
+    printf '\nci-parity: phase 2 was STOPPED before it finished; its output so far:\n%s\n' "$so_far" >&2 || true
+  fi
+}
+
+# _phase_two_start — launch release_phase_two in the background. The body runs as
+# the left side of `||`, so errexit is off inside it exactly as it was when
+# release_gate called `release_phase_two || macos_rc=$?` in the foreground.
+_phase_two_start() {
+  _PHASE_TWO_LOG="$(mktemp "${TMPDIR:-/tmp}/ci-parity-phase2.XXXXXX")"
+  trap '_phase_two_stop; exit 130' INT
+  trap '_phase_two_stop; exit 143' TERM
+  trap '_phase_two_stop' EXIT
+  ( p2_rc=0; release_phase_two || p2_rc=$?; exit "$p2_rc" ) >"$_PHASE_TWO_LOG" 2>&1 &
+  _PHASE_TWO_PID=$!
+}
+
+# _phase_two_finish — wait for it, print its output whole, clean up; returns its
+# status, which is release_phase_two's own.
+_phase_two_finish() {
+  local rc=0
+  wait "$_PHASE_TWO_PID" || rc=$?
+  _PHASE_TWO_PID=""
+  printf '\n=== ci-parity: phase 2 ran beside phase 1; its output, whole ===\n'
+  cat "$_PHASE_TWO_LOG"
+  rm -f "$_PHASE_TWO_LOG"
+  _PHASE_TWO_LOG=""
+  trap - INT TERM EXIT
+  return "$rc"
+}
+
 release_gate() { # $1 = --dry-run | (empty)
   local dry=0
   case "${1:-}" in
@@ -1765,7 +1867,7 @@ release_gate() { # $1 = --dry-run | (empty)
   printf '%s\n' "$FAST_PASS_PLAN"
   printf 'phase 1 (container, GNU userland) — the full suite:\n'
   list_members | sed 's/^/  /'
-  printf 'phase 2 (host, darwin) — npm run check:quality:host (a11y + Lighthouse) and the macos-15 delta, derived from runs-on:\n'
+  printf 'phase 2 (host, darwin, beside phase 1; its output is printed whole after phase 1 ends) — npm run check:quality:host (build + Lighthouse) and the macos-15 delta, derived from runs-on:\n'
   macos_jobs .github/workflows | sed 's/^/  /'
   printf 'receipt: %s/%s.json\n' "$RECEIPT_DIR" "$head_before"
 
@@ -1833,6 +1935,12 @@ release_gate() { # $1 = --dry-run | (empty)
   local container_telemetry="$ROOT/.a2a/cache/parity-container/telemetry.jsonl"
   cutoff="$(telemetry_cutoff)"
 
+  # PHASE 2 — the host, the only part of CI nothing else can reach. STARTED
+  # HERE, beside phase 1, and read after it (release-speed P10; see
+  # _phase_two_start). Every refusal above has already returned, so no path can
+  # leave it running; a signal or an errexit abort stops it through the trap.
+  _phase_two_start
+
   # PHASE 1 — the container. Its daemon was proved reachable above, so a
   # non-zero status from here is the tree's, not the harness's.
   if ! run_step "release gate phase 1 — container suite" \
@@ -1841,8 +1949,9 @@ release_gate() { # $1 = --dry-run | (empty)
     gate_fail "the container phase RAN and did not pass. It is the primary judge, not a second opinion, and there is no host-only verdict to fall back to."
   fi
 
-  # PHASE 2 — the host. The only part of CI nothing else can reach.
-  release_phase_two || macos_rc=$?
+  # Phase 2's status, exactly as release_phase_two returned it, and its output
+  # printed whole after phase 1's.
+  _phase_two_finish || macos_rc=$?
 
   # AC4/T3 — a verdict may not outlive the SHA it judged.
   head_after="$(git -C "$ROOT" rev-parse HEAD)"
@@ -3324,12 +3433,172 @@ EOF
     printf 'ci-parity --teeth: T40 — the container gets the shared-memory size Lighthouse needs\n'
   fi
 
+  # T41-T43 — PHASE 2 RUNS BESIDE PHASE 1 (release-speed P10). Each drives the
+  # real release_gate, through release_logged as `--release` does (so errexit is
+  # on, as in a real run), over a throwaway clean repo: docker, the fast pass and
+  # the member listings stubbed; phase 1 is a stub ci-parity-docker.sh that waits
+  # (bounded) for phase 2 to have started; phase 2 is the real release_phase_two
+  # over a stubbed host_only.
+  local d41 rc41 out41 ok41=1 ok42=1 ok43=1 n41 p1line41 p2line41 rg43 i43 p2sleep43 p1pid43
+  d41="$(mktemp -d "${TMPDIR:-/tmp}/ci-parity-teeth.XXXXXX")"
+  mkdir -p "$d41/repo/scripts" "$d41/bin" "$d41/rcpt" "$d41/tmp" "$d41/logs"
+  printf '#!/bin/sh\nexit 0\n' >"$d41/bin/docker"
+  chmod +x "$d41/bin/docker"
+  cat >"$d41/repo/scripts/ci-parity-docker.sh" <<'STUB'
+#!/usr/bin/env bash
+d="$T41_DIR"
+i=0
+while [ ! -e "$d/p2.started" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+[ ! -e "$d/p2.started" ] || : >"$d/overlap"
+if [ -n "${T41_HANG:-}" ]; then echo "$$" >"$d/p1.pid"; exec sleep 30; fi
+mkdir -p "$T41_ROOT/.a2a/cache/parity-container"
+printf '{"gate":"t41","verdict":"pass","duration_ms":1,"mode":"full","at":"%s"}\n' \
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$T41_ROOT/.a2a/cache/parity-container/telemetry.jsonl"
+echo P1-MARK
+exit 0
+STUB
+  printf '.a2a/\n' >"$d41/repo/.gitignore"
+  git -C "$d41/repo" init -q -b main
+  git -C "$d41/repo" config user.email teethexample.invalid
+  git -C "$d41/repo" config user.name "overlap teeth"
+  git -C "$d41/repo" add -A
+  git -C "$d41/repo" commit -q -m 'chore: seed'
+  _t41_env() { # the overrides every T41-T43 run shares; call inside the run's subshell
+    ROOT="$d41/repo"
+    RECEIPT_DIR="$d41/rcpt"
+    VERIFY_TELEMETRY="$d41/absent.jsonl"
+    VERIFY_STAGES="$d41/stages.jsonl"
+    PATH="$d41/bin:$PATH"
+    TMPDIR="$d41/tmp"
+    export T41_DIR="$d41" T41_ROOT="$d41/repo"
+    fast_pass() { return 0; }
+    list_members() { :; }
+    macos_jobs() { :; }
+    host_only() {
+      printf 'P2-MARK\n'
+      : >"$d41/p2.started"
+      if [ -n "${T41_HANG:-}" ]; then
+        sleep 30 &
+        echo "$!" >"$d41/p2.sleep"
+        wait
+      fi
+      return "${T41_P2_RC:-0}"
+    }
+  }
+  _t41() { # $1 = phase 2's status; sets out41 / rc41
+    rm -f "$d41/p2.started" "$d41/overlap" "$d41/rcpt/"*.json
+    rc41=0
+    out41="$(cd "$d41/repo" && (
+      _t41_env
+      export T41_P2_RC="$1"
+      release_logged "$d41/logs" t41 release_gate
+    ) 2>&1)" || rc41=$?
+  }
+  # T41 — the status rules survive the overlap: green writes the receipt, a red
+  # phase 2 reds the gate with no receipt, an UNMEASURED one stays UNMEASURED.
+  _t41 1
+  [ "$rc41" -eq 1 ] || ok41=0
+  n41="$(find "$d41/rcpt" -name '*.json' | wc -l | tr -d ' ')"
+  [ "$n41" -eq 0 ] || ok41=0
+  grep -qF 'RELEASE GATE RED' <<<"$out41" || ok41=0
+  grep -qF 'phase 2 failed' <<<"$out41" || ok41=0
+  [ -z "$(ls -A "$d41/tmp")" ] || ok41=0
+  _t41 3
+  [ "$rc41" -eq "$GATE_EXIT_UNMEASURED" ] || ok41=0
+  n41="$(find "$d41/rcpt" -name '*.json' | wc -l | tr -d ' ')"
+  [ "$n41" -eq 0 ] || ok41=0
+  _t41 0
+  [ "$rc41" -eq 0 ] || ok41=0
+  n41="$(find "$d41/rcpt" -name '*.json' | wc -l | tr -d ' ')"
+  [ "$n41" -eq 1 ] || ok41=0
+  if [ "$ok41" -ne 1 ]; then
+    printf 'ci-parity --teeth: FAIL — T41: under the overlap a red phase 2 must red the gate with no receipt, an UNMEASURED one must stay 3, and a green pair must write one; last run rc=%s:\n%s\n' "$rc41" "$out41" >&2
+    teeth_fail=1
+  else
+    printf 'ci-parity --teeth: T41 — a red phase 2 still reds the overlapped gate and writes no receipt; UNMEASURED stays UNMEASURED; green writes one\n'
+  fi
+  # T42 — on that green run: phase 2 had started before phase 1 ended, its
+  # output comes after phase 1's in the transcript, and its temp file is gone.
+  [ -e "$d41/overlap" ] || ok42=0
+  p1line41="$(grep -n '^P1-MARK$' <<<"$out41" | sed -n '1p' | cut -d: -f1)"
+  p2line41="$(grep -n '^P2-MARK$' <<<"$out41" | sed -n '1p' | cut -d: -f1)"
+  if [ -z "$p1line41" ] || [ -z "$p2line41" ] || [ "$p1line41" -ge "$p2line41" ]; then ok42=0; fi
+  grep -qF 'phase 2 ran beside phase 1' <<<"$out41" || ok42=0
+  [ -z "$(ls -A "$d41/tmp")" ] || ok42=0
+  if [ "$ok42" -ne 1 ]; then
+    printf 'ci-parity --teeth: FAIL — T42: phase 2 must start before phase 1 ends and print whole after it (P1 at line %s, P2 at line %s), leaving no temp file\n' "${p1line41:-<none>}" "${p2line41:-<none>}" >&2
+    teeth_fail=1
+  else
+    printf 'ci-parity --teeth: T42 — phase 2 runs beside phase 1 and its output follows phase 1'"'"'s whole\n'
+  fi
+  # T43 — a TERM mid-run stops phase 2's whole tree and removes its temp file.
+  # A real Ctrl-C reaches the foreground container step too; the stub's pid is
+  # signalled to stand in for that process-group delivery.
+  rm -f "$d41/p1.pid" "$d41/p2.sleep" "$d41/p2.started" "$d41/rcpt/"*.json
+  (
+    cd "$d41/repo"
+    _t41_env
+    export T41_HANG=1
+    set -e
+    release_gate
+  ) >"$d41/abort.out" 2>&1 &
+  rg43=$!
+  i43=0
+  while { [ ! -s "$d41/p1.pid" ] || [ ! -s "$d41/p2.sleep" ]; } && [ "$i43" -lt 100 ]; do sleep 0.1; i43=$((i43 + 1)); done
+  p2sleep43="$(cat "$d41/p2.sleep" 2>/dev/null || true)"
+  p1pid43="$(cat "$d41/p1.pid" 2>/dev/null || true)"
+  kill -TERM "$rg43" 2>/dev/null || true
+  # Only a pid the fixture wrote: an empty one must never become `kill 0`, which
+  # signals this whole process group, the teeth run included.
+  case "$p1pid43" in '' | 0 | *[!0-9]*) ok43=0 ;; *) kill -TERM "$p1pid43" 2>/dev/null || true ;; esac
+  i43=0
+  wait "$rg43" || i43=$?
+  [ "$i43" -eq 143 ] || ok43=0
+  [ -n "$p2sleep43" ] || ok43=0
+  i43=0
+  while [ -n "$p2sleep43" ] && kill -0 "$p2sleep43" 2>/dev/null && [ "$i43" -lt 50 ]; do sleep 0.1; i43=$((i43 + 1)); done
+  if [ -n "$p2sleep43" ] && kill -0 "$p2sleep43" 2>/dev/null; then
+    ok43=0
+    kill -TERM "$p2sleep43" 2>/dev/null || true # reason: our own fixture's sleep, by pid
+  fi
+  [ -z "$(ls -A "$d41/tmp")" ] || ok43=0
+  [ -z "$(find "$d41/rcpt" -name '*.json')" ] || ok43=0
+  grep -qF 'phase 2 was STOPPED' "$d41/abort.out" || ok43=0
+  # And with stderr already gone, as when Ctrl-C has killed release_logged's tee:
+  # the stop must still kill the phase and remove the file, whatever the write does.
+  : >"$d41/tmp/ci-parity-phase2.closed"
+  printf 'partial\n' >"$d41/tmp/ci-parity-phase2.closed"
+  sleep 30 &
+  p2sleep43=$!
+  (
+    set -e
+    exec 2>&-
+    _PHASE_TWO_LOG="$d41/tmp/ci-parity-phase2.closed"
+    _PHASE_TWO_PID="$p2sleep43"
+    _phase_two_stop
+  ) >/dev/null 2>&1 || true
+  [ ! -e "$d41/tmp/ci-parity-phase2.closed" ] || ok43=0
+  i43=0
+  while kill -0 "$p2sleep43" 2>/dev/null && [ "$i43" -lt 50 ]; do sleep 0.1; i43=$((i43 + 1)); done
+  if kill -0 "$p2sleep43" 2>/dev/null; then
+    ok43=0
+    kill -TERM "$p2sleep43" 2>/dev/null || true # reason: our own fixture's sleep, by pid
+  fi
+  wait "$p2sleep43" 2>/dev/null || true
+  if [ "$ok43" -ne 1 ]; then
+    printf 'ci-parity --teeth: FAIL — T43: a TERM during the overlap must stop phase 2'"'"'s whole process tree, exit 143 and leave no temp file or receipt:\n%s\n' "$(cat "$d41/abort.out")" >&2
+    teeth_fail=1
+  else
+    printf 'ci-parity --teeth: T43 — a signal mid-run stops phase 2'"'"'s whole tree and removes its temp file\n'
+  fi
+  rm -rf "$d41"
+
   if [ "$teeth_fail" -ne 0 ]; then
     printf 'ci-parity --teeth: FAIL\n' >&2
     exit 1
   fi
 
-  printf 'ci-parity --teeth: 40 case(s) green.\n'
+  printf 'ci-parity --teeth: 43 case(s) green.\n'
 }
 
 case "${1:---run}" in
