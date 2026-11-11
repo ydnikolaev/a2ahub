@@ -10126,6 +10126,24 @@
             "scope": "none",
             "why": "Nothing to do. Recorded so the omission is readable rather than assumed.\n"
           }
+        }
+      ]
+    },
+    {
+      "version": "0.27.5",
+      "released": "unreleased",
+      "headline": "a2a adapt --require's help says what it checks",
+      "changes": [
+        {
+          "id": "RN-02705-0",
+          "kind": "fix",
+          "impact": "low",
+          "subject": "a2a adapt --require's help describes what it checks",
+          "detail": "The help for `a2a adapt --require` in v0.27.4 said a change id was satisfied when this repository had adopted it ahead of the binary. It is not: a change id is satisfied only when the binary's own release notes carry it. The help also did not say that the probe exits 1 when the repository has adapted through a newer version than the binary. Only the help text changed.\n",
+          "action": {
+            "scope": "none",
+            "why": "Nothing to do.\n"
+          }
         },
         {
           "id": "KI-01900-PROVIDER-TIER-DEFERRED",
