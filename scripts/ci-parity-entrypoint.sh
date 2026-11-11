@@ -43,6 +43,11 @@ trap 'rm -f "$excludes"' EXIT
 # `check-notify-secrets` reported that grep rejected all fourteen of its secret
 # shapes (exit 2 is grep's "a file could not be read", not "bad pattern").
 # Exclude the ignored subtrees by name, never their tracked parent.
+#
+# web/.astro/, web/src/generated/ and web/.lighthouse/ are ignored trees the
+# host's build rewrites (astro removes and recreates .astro/). Since P10 that
+# build runs WHILE this sync does, and a file that vanishes mid-transfer makes
+# rsync exit 24; `git clean -ffdx` would drop them from the copy anyway.
 cat > "$excludes" <<'EXCL'
 /.a2a/
 /dist/
@@ -54,6 +59,9 @@ integrations/vscode/dist/
 integrations/vscode/node_modules/
 web/node_modules/
 web/dist/
+web/.astro/
+web/src/generated/
+web/.lighthouse/
 web/test-results/
 web/playwright-report/
 EXCL
