@@ -169,3 +169,7 @@ re-triage.
 - fb-20261107-3779ff (bug -> shipped in v0.27.2): a2a skill install writes a macOS .DS_Store into .a2ahub/skill
 - fb-20261106-3312bc (bug -> shipped in v0.27.2): inbox --actionable and statusline urgent count a settled contract
 - fb-20261106-96837b (feature -> shipped in v0.27.2): flag an item whose owed party writes only notes
+
+## 2026-11-13 Triage
+
+- fb-20261113-389684 (feature -> accepted): local space has no verb to offboard a participant (status left)
