@@ -173,3 +173,7 @@ re-triage.
 ## 2026-11-13 Triage
 
 - fb-20261113-389684 (feature -> accepted): local space has no verb to offboard a participant (status left)
+
+## 2026-11-13 Fixed on main — delivered locally
+
+- fb-20261113-389684 (feature, still accepted): fixed in 19b3a497 (RN-02705-1)
