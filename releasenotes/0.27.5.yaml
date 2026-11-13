@@ -17,3 +17,34 @@ changes:
     scope: none
     why: >
       Nothing to do.
+- id: RN-02705-1
+  kind: feat
+  impact: normal
+  subject: a2a space leave offboards a participant, and space join warns about a near-duplicate id
+  detail: >
+    The skill says a participant is offboarded by setting its manifest status
+    to `left`, but no verb could do that, and a local space refuses the raw git
+    push a hand edit would need. A repository registered twice, under ids
+    such as `ag-web` and `agweb`, could therefore not retire the stale one,
+    and every request sent to it was lost.
+
+    `a2a space leave <system> --approve` now sets that participant's status
+    to `left` in one validated `space.yaml` write, a G4 change like `space
+    set`. Its section stays, read-only. `a2a submit` refuses a new request
+    addressed to it with REF-006, which was already the rule for a departed
+    participant; requests already sent to it are not moved. On a space
+    whose host reviews writes, the change is a pull request and the output names
+    the two steps the verb does not take: revoking credentials and removing the
+    CODEOWNERS entry. `a2a space join` now warns when the id it joins differs
+    from an active participant's only in case or separators, and names the
+    `space leave` command that retires the stale one.
+  action:
+    scope: none
+    why: >
+      Nothing is owed. A space with a duplicate participant can retire it with
+      `a2a space leave <stale-id> --approve`.
+  roadmap:
+    visibility: shipped
+    why: >
+      A participant can now be offboarded in any space, including a local one,
+      so a duplicate registration no longer swallows mail.

@@ -369,7 +369,18 @@ matters is that a *participant* cannot push to `main`, and that is what to test.
   for a new system.
 - **Offboarding:** set the manifest participant status to `left`, revoke
   credentials (§10.5), and remove the CODEOWNERS entry. The departed section
-  stays read-only for history — it is never deleted.
+  stays read-only for history — it is never deleted. The status change is
+  `a2a space leave <system> --approve` (G4; drop `--approve` on a space whose
+  host reviews writes in a pull request): one validated `space.yaml` write,
+  and the only way to make it in a local space, whose pre-receive hook refuses
+  a hand edit. From then on `a2a submit` refuses a new request addressed to that
+  system (REF-006; `a2a new` still drafts it); requests already sent to it
+  stay where they are, so re-send them to the live id. The verb does
+  not revoke credentials or edit CODEOWNERS. **The same verb retires a
+  duplicate id** — one repository registered twice, e.g. `ag-web` and
+  `agweb`: mail sent to the stale id is read by nobody, and `a2a space join`
+  warns when the id it joins differs from an active participant's only in
+  case or separators.
 - **Leaving a space on YOUR machine is a different act, and only local.**
   `a2a disconnect <space-id>` removes that space's config entry, its mirror
   clone and its cache from this machine. Safe to re-run. It is the inverse of

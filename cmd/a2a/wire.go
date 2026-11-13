@@ -230,10 +230,10 @@ func buildCommands() map[string]command {
 					}
 					cmd.Disconnect = cli.NewDisconnectCommand(p.projectConfig, p.machineConfig, p.projectRoot, cli.NewCacheBackedCacheRemover(cacheDirOf(p)))
 				}
-			case "update", "join", "set":
-				if args[0] == "set" {
-					// `set` validates its edited manifest with the product's
-					// engine before preparing the write (POL-027).
+			case "update", "join", "set", "leave":
+				if args[0] == "set" || args[0] == "leave" {
+					// `set` and `leave` validate their edited manifest with the
+					// product's engine before preparing the write (POL-027).
 					engine, err := newEngine()
 					if err != nil {
 						return fail(stderr, err)

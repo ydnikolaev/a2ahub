@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -158,19 +159,19 @@ func (c *SpaceCommand) Name() string { return "space" }
 
 // Synopsis implements cli.Command.
 func (c *SpaceCommand) Synopsis() string {
-	return "space scaffolding: init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>] | update [--space <id>] [--dry-run|--check] [--wait] [--approve] | join [--space <id>] [--approve] [--json] | set <gates|flow> <value> [--space <id>] [--approve] | delete --local <space-id> [--dir <path>] [--approve] — write/migrate a space tree from the embedded template, or create a local space, join it, set its policy and delete it"
+	return "space scaffolding: init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>] | update [--space <id>] [--dry-run|--check] [--wait] [--approve] | join [--space <id>] [--approve] [--json] | set <gates|flow> <value> [--space <id>] [--approve] | leave <system> [--space <id>] [--approve] | delete --local <space-id> [--dir <path>] [--approve] — write/migrate a space tree from the embedded template, or create a local space, join it, set its policy, offboard a participant and delete it"
 }
 
 // Run implements cli.Command.
 func (c *SpaceCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space <init|update|join|set|delete> ...")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space <init|update|join|set|leave|delete> ...")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-contract-change"))
 		return 2
 	}
 	sub, rest := args[0], args[1:]
 	if IsHelpArg(sub) {
-		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a space <init|update|join|set|delete> ...")
+		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a space <init|update|join|set|leave|delete> ...")
 		for _, s := range SpaceSubcommands() {
 			_, _ = fmt.Fprintf(stdio.Stdout, "  %-14s %s\n", s.Name, s.Synopsis)
 		}
@@ -185,6 +186,8 @@ func (c *SpaceCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return c.runJoin(ctx, rest, stdio)
 	case "set":
 		return c.runSet(ctx, rest, stdio)
+	case "leave":
+		return c.runLeave(ctx, rest, stdio)
 	case "delete":
 		return c.runDelete(ctx, rest, stdio)
 	default:
@@ -216,6 +219,7 @@ func SpaceSubcommands() []SpaceSubcommand {
 		{Name: "update", Synopsis: "diff the connected space's scaffolding against the embedded template and open a PR (spec 35)"},
 		{Name: "join", Synopsis: "add this project's system to a connected local space as an active participant, in one validated write"},
 		{Name: "set", Synopsis: "set the space's gates or flow policy in space.yaml, in one validated write (a manifest change, so it needs --approve in a confirm space)"},
+		{Name: "leave", Synopsis: "offboard a participant: set its manifest status to left, in one validated write (its section stays, read-only; `a2a submit` refuses a new request addressed to it)"},
 		{Name: "delete", Synopsis: "delete a local space this machine holds (--local): shows its commits and other participants first, removes the repository only with --approve, and disconnects this project from it"},
 	}
 }
@@ -1674,6 +1678,7 @@ func (c *SpaceCommand) runJoin(ctx context.Context, args []string, stdio IO) int
 			fmt.Sprintf("the mirror's space.yaml is unreadable: %v", err),
 			"repair space.yaml in the space repository (the parse error above names the problem), run `a2a sync`, then re-run `a2a space join`")
 	}
+	spaceJoinWarnNearDuplicates(stdio, manifest, system)
 	for _, p := range manifest.Participants {
 		if p.System != system {
 			continue
@@ -1998,6 +2003,275 @@ func spaceRawPolicy(m space.Manifest, key string) any {
 		return m.Gates
 	}
 	return m.Flow
+}
+
+// --- `a2a space leave` (fb-20261113-389684) --------------------------------
+
+// runLeave implements `a2a space leave <system> [--space <id>] [--approve]`:
+// offboarding as onboarding.md prescribes it — the participant's manifest
+// status becomes `left`, and its section stays for history. Exit codes: 2 =
+// usage; 1 = refused / not wired / write failure; 0 = marked left, or already
+// left.
+//
+// It is the only way a local space can perform that act: its pre-receive hook
+// refuses a raw push, so a hand edit of space.yaml cannot land. It does not
+// revoke credentials or edit CODEOWNERS (the other two offboarding steps on a
+// GitHub space); its output says so. The order follows runSet: an unchanged
+// status is answered before anything is judged, then the edit is validated by
+// the manifest engine, and only then is G4 judged under the tip's mode.
+func (c *SpaceCommand) runLeave(ctx context.Context, args []string, stdio IO) int {
+	const usage = "usage: a2a space leave <system> [--space <id>] [--approve]"
+	fset := flag.NewFlagSet("space leave", flag.ContinueOnError)
+	fset.SetOutput(stdio.Stderr)
+	spaceFlag := fset.String("space", "", "space id (defaults to the connected space)")
+	approve := fset.Bool("approve", false, "approve the manifest change (G4) this write makes (confirm spaces)")
+	positionals, err := parseArgsAnyOrder(fset, args)
+	if err != nil {
+		return 2
+	}
+	if len(positionals) != 1 {
+		_, _ = fmt.Fprintln(stdio.Stderr, usage)
+		return 2
+	}
+	system := positionals[0]
+	if code, refused := gateApproveHasNoEffect(stdio, "space leave", *approve, c.Caps.ReviewsWrites); refused {
+		return code
+	}
+	if wiredErr := c.spaceUpdateWired(); wiredErr != nil {
+		return spaceRefuse(stdio,
+			"space leave",
+			wiredErr.Error(),
+			"register the space with `a2a connect <url-or-path-of-the-space-repository>`, then re-run `a2a space leave "+system+"`")
+	}
+	if *spaceFlag != "" && *spaceFlag != c.SpaceID {
+		_, _ = fmt.Fprintf(stdio.Stderr, "space leave: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
+		return 1
+	}
+	baseBranch := c.HostCfg.BaseBranch
+	if baseBranch == "" {
+		_, _ = fmt.Fprintf(stdio.Stderr, "space leave: %v\n", errMissingHostBaseBranch)
+		return 1
+	}
+	raw, tip, code := c.spaceTipManifest(stdio, "space leave")
+	if code != 0 {
+		return code
+	}
+
+	listed := false
+	for _, p := range tip.Participants {
+		if p.System != system {
+			continue
+		}
+		listed = true
+		if p.Status == fold.MembershipLeft {
+			_, _ = fmt.Fprintf(stdio.Stdout, "space leave: %s already left %s\n", system, c.SpaceID)
+			return 0
+		}
+	}
+	if !listed {
+		return spaceRefuse(stdio,
+			"space leave "+system,
+			fmt.Sprintf("%s is not a participant of %s: space.yaml lists %s", system, c.SpaceID, spaceParticipantIDs(tip)),
+			"name one of the listed systems exactly as space.yaml spells it, then re-run `a2a space leave <system>`")
+	}
+
+	candidate, editErr := spaceMarkParticipantLeft(raw, system)
+	if editErr != nil {
+		return spaceRefuse(stdio,
+			"space leave "+system,
+			editErr.Error(),
+			"report the participant entry's shape with `a2a feedback new` — this verb edits a one-line `- {system: ..., status: active, ...}` row and a block entry with a `status: active` line, and nothing else")
+	}
+	if c.Engine == nil {
+		_, _ = fmt.Fprintln(stdio.Stderr, "space leave: not wired (no manifest validator) — this build cannot validate the edited space.yaml")
+		return 1
+	}
+	res, validateErr := c.Engine.ValidateManifest(candidate)
+	if validateErr != nil {
+		return spaceRefuse(stdio,
+			"space leave: validate the edited space.yaml",
+			fmt.Sprintf("the manifest validator itself failed: %v", validateErr),
+			"the validator and schema are embedded in this binary, so this is a build defect — run `a2a update` to install a release build and re-run `a2a space leave "+system+"`; if it persists, report it with `a2a feedback new`")
+	}
+	if !res.Valid {
+		violations := make([]validate.Violation, 0, len(res.Violations))
+		violations = append(violations, res.Violations...)
+		return spaceRefuseViolations(stdio, "space leave "+system, violations)
+	}
+	approvedGates, gateCode, refused := gateJudgeWrite(stdio, "space leave", tip.EffectiveGates(c.Caps.ReviewsWrites), []string{spaceGateManifest}, *approve)
+	if refused {
+		return gateCode
+	}
+
+	commitMsg := "a2a(space-leave): mark " + system + " as left"
+	result, submitErr := c.Funnel.Submit(ctx, space.SubmitRequest{
+		RepoDir:                  c.MirrorDir,
+		System:                   c.OwnSystem,
+		Verb:                     "space-leave",
+		ArtifactID:               system,
+		Files:                    []space.FileWrite{{Path: "space.yaml", Content: candidate}},
+		CommitMessage:            commitMsg,
+		CommitAuthorName:         c.HostCfg.CommitAuthorName,
+		CommitAuthorEmail:        c.HostCfg.CommitAuthorEmail,
+		RemoteURL:                c.HostCfg.RemoteURL,
+		Repo:                     c.HostCfg.Repo,
+		BaseBranch:               baseBranch,
+		PRTitle:                  commitMsg,
+		PRBody:                   "a2a space leave: set participant `" + system + "` to `status: left` in this space's manifest. Its section stays, read-only, for history.\n",
+		Credential:               c.HostCfg.Credential,
+		MinBinaryVersion:         tip.MinBinaryVersion,
+		AllowSpaceInfrastructure: true,
+		ApprovedGates:            approvedGates,
+	})
+	if submitErr != nil {
+		return spaceRefuse(stdio,
+			"space leave: submit the status change for "+system,
+			submitErr.Error(),
+			"fix the cause named above (`a2a doctor` checks the credential and the connected space), then re-run `a2a space leave "+system+"` — it is safe to repeat")
+	}
+	if result.State == space.WriteStateAlreadyOpen || result.State == space.WriteStateAlreadyMerged {
+		_, _ = fmt.Fprintf(stdio.Stdout, "space leave: already submitted (PR %s, %s)\n", result.PRURL, result.State)
+		return 0
+	}
+	_, _ = fmt.Fprintf(stdio.Stdout, "space leave: %s left %s (status active -> left; its section %s/ stays, read-only)\n", system, c.SpaceID, system)
+	_, _ = fmt.Fprintf(stdio.Stdout, "space leave: `a2a submit` now refuses a new request addressed to %s (REF-006); requests already sent to it are not moved\n", system)
+	if c.Caps.ReviewsWrites {
+		_, _ = fmt.Fprintf(stdio.Stdout, "space leave: also revoke %s's credentials and remove its CODEOWNERS entry (skill onboarding.md, offboarding)\n", system)
+	}
+	return 0
+}
+
+// spaceParticipantIDs is the manifest's participant ids, comma-separated, for
+// a refusal that has to say which ids exist.
+func spaceParticipantIDs(m space.Manifest) string {
+	if len(m.Participants) == 0 {
+		return "no participants"
+	}
+	ids := make([]string, 0, len(m.Participants))
+	for _, p := range m.Participants {
+		ids = append(ids, p.System)
+	}
+	return strings.Join(ids, ", ")
+}
+
+// spaceStatusActive is the `status: active` field inside one participant entry.
+var spaceStatusActive = regexp.MustCompile(`\bstatus:(\s*)active\b`)
+
+// spaceMarkParticipantLeft rewrites one participant's `status: active` to
+// `status: left` by text surgery, never a marshal round trip (the discipline
+// spaceSetManifestKey and spaceAddParticipantRow follow: the manifest is the
+// space's own file). It edits exactly one line inside the entry whose
+// `system:` is system — a flow row or a block entry — and the result must
+// read back with that participant left and every other participant, and
+// every other field of this one, unchanged. Anything else is refused rather
+// than guessed at.
+func spaceMarkParticipantLeft(raw []byte, system string) ([]byte, error) {
+	before, err := space.ParseManifest(raw)
+	if err != nil {
+		return nil, fmt.Errorf("space.yaml is unreadable: %w", err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	hdr := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "participants:") {
+			hdr = i
+			break
+		}
+	}
+	if hdr < 0 {
+		return nil, fmt.Errorf("space.yaml has no top-level `participants:` key")
+	}
+	// Each entry of the block list is the span from its `- ` line to the
+	// line before the next one; the list ends at the next top-level key.
+	type span struct{ from, to int }
+	var entries []span
+	for i := hdr + 1; i < len(lines); i++ {
+		l := lines[i]
+		trimmed := strings.TrimSpace(l)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "- ") || trimmed == "-" {
+			entries = append(entries, span{i, i + 1})
+			continue
+		}
+		if l[0] != ' ' && l[0] != '\t' {
+			break
+		}
+		if len(entries) > 0 {
+			entries[len(entries)-1].to = i + 1
+		}
+	}
+	systemField := regexp.MustCompile(`(^|[\s{,-])system:\s*['"]?` + regexp.QuoteMeta(system) + `['"]?\s*($|[,}#])`)
+	at := -1
+	for _, e := range entries {
+		for i := e.from; i < e.to; i++ {
+			if !systemField.MatchString(lines[i]) {
+				continue
+			}
+			if at >= 0 {
+				return nil, fmt.Errorf("space.yaml lists %s more than once", system)
+			}
+			for j := e.from; j < e.to; j++ {
+				if spaceStatusActive.MatchString(lines[j]) {
+					at = j
+					break
+				}
+			}
+			if at < 0 {
+				return nil, fmt.Errorf("the participant entry for %s has no `status: active` this verb can edit in place", system)
+			}
+			break
+		}
+	}
+	if at < 0 {
+		return nil, fmt.Errorf("no participant entry for %s was found in a form this verb can edit in place", system)
+	}
+	loc := spaceStatusActive.FindStringSubmatchIndex(lines[at])
+	lines[at] = lines[at][:loc[0]] + "status:" + lines[at][loc[2]:loc[3]] + "left" + lines[at][loc[1]:]
+	updated := []byte(strings.Join(lines, "\n"))
+
+	after, err := space.ParseManifest(updated)
+	if err != nil {
+		return nil, fmt.Errorf("the edited space.yaml does not parse: %w", err)
+	}
+	if len(after.Participants) != len(before.Participants) {
+		return nil, fmt.Errorf("could not mark %s as left in space.yaml in place", system)
+	}
+	for i, p := range after.Participants {
+		want := before.Participants[i]
+		if want.System == system {
+			want.Status = fold.MembershipLeft
+		}
+		if !reflect.DeepEqual(p, want) {
+			return nil, fmt.Errorf("could not mark %s as left in space.yaml in place", system)
+		}
+	}
+	return updated, nil
+}
+
+// spaceNormalizedSystemID folds the spellings two registrations of one
+// repository have been seen to differ by — case and separators — so join can
+// name a near-duplicate before the space starts routing mail to both.
+func spaceNormalizedSystemID(id string) string {
+	return strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(id))
+}
+
+// spaceJoinWarnNearDuplicates prints, on stderr, every active participant
+// whose id differs from system only in case or separators: the shape of one
+// repository registered twice (fb-20261113-389684), where mail sent to the
+// stale id is read by nobody. It is a warning, not a refusal — two distinct
+// systems may legitimately spell alike, and only the operator knows.
+func spaceJoinWarnNearDuplicates(stdio IO, m space.Manifest, system string) {
+	norm := spaceNormalizedSystemID(system)
+	for _, p := range m.Participants {
+		if p.System == system || p.Status != fold.MembershipMember || spaceNormalizedSystemID(p.System) != norm {
+			continue
+		}
+		_, _ = fmt.Fprintf(stdio.Stderr,
+			"space join: warning: %s is already an active participant and differs from %s only in case or separators — if it is this same repository under an older id, mail sent to %s reaches nobody; retire it with `a2a space leave %s --approve`\n",
+			p.System, system, p.System, p.System)
+	}
 }
 
 // spaceJoinReport prints the outcome in the requested shape and returns 0.
