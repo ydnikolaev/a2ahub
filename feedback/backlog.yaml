@@ -20,3 +20,13 @@ items:
         - skill/a2ahub/loops/watch.md
         - internal/cli/cmd_wait.go
       date: "2026-10-30"
+    - id: fb-20261113-389684
+      kind: feature
+      severity: minor
+      title: 'Local space: no verb to offboard a participant (status left)'
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/cli/cmd_space.go
+        - skill/a2ahub/onboarding.md
+      date: "2026-11-13"
