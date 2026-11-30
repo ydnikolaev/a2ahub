@@ -83,3 +83,20 @@ changes:
     scope: none
     why: >
       Nothing to do; the output is unchanged.
+- id: RN-02705-4
+  kind: fix
+  impact: normal
+  subject: a read on an unchanged space no longer walks its whole history
+  detail: >
+    Every read verb walked, parsed and folded every artifact and logged the
+    space's full commit history on every call. A read on an unchanged space now
+    answers from a disposable projection under .a2a/cache/index/, keyed by the
+    mirror head, its working tree, this system, the space manifest and the
+    binary; anything else rebuilds it, and a damaged file is rebuilt, never read
+    as empty. On a 927-commit space statusline went from about 390 ms to 51 ms
+    and inbox/outbox from about 450 ms to 82 ms. The MCP server also stopped
+    running `gh auth token` for a space on this machine on every tool call.
+  action:
+    scope: none
+    why: >
+      Nothing to do; the output is unchanged. The cache rebuilds itself.
