@@ -72,7 +72,7 @@ type projector struct {
 func newProjector(cacheDir string) *projector {
 	p := &projector{identity: processBuildIdentity(), git: runGitOutput}
 	if cacheDir != "" {
-		p.dir = filepath.Join(cacheDir, "index")
+		p.dir = projectionIndexDir(cacheDir)
 	}
 	return p
 }
@@ -164,15 +164,43 @@ type orderState struct {
 
 var safeSpaceFile = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// projectionPath is the one file of spaceID's projection. An id that is not a
-// plain file name is addressed by its hash instead, so no id can escape dir.
-func (p *projector) projectionPath(spaceID string) string {
+// projectionFileName is the one naming rule of a space's projection file: the
+// id itself when it is a plain file name, its hash otherwise, so no id can
+// escape the index directory. projectionPath and RemoveSpaceProjection both
+// resolve through it.
+func projectionFileName(spaceID string) string {
 	name := spaceID
 	if !safeSpaceFile.MatchString(name) || name == "." || name == ".." {
 		sum := sha256.Sum256([]byte(spaceID))
 		name = "h-" + hex.EncodeToString(sum[:8])
 	}
-	return filepath.Join(p.dir, name+".proj")
+	return name + ".proj"
+}
+
+// projectionIndexDir is the directory under cacheDir that holds every
+// projection file.
+func projectionIndexDir(cacheDir string) string { return filepath.Join(cacheDir, "index") }
+
+// projectionPath is the one file of spaceID's projection. An id that is not a
+// plain file name is addressed by its hash instead, so no id can escape dir.
+func (p *projector) projectionPath(spaceID string) string {
+	return filepath.Join(p.dir, projectionFileName(spaceID))
+}
+
+// RemoveSpaceProjection deletes spaceID's persisted read projection under
+// cacheDir (`<cache>/index/<space-id>.proj`, named by the same rule the
+// projector writes it by) — the other half of `a2a disconnect`'s "remove cache
+// for that space" and of a space rename's retirement of the old id. The file is
+// disposable (D-001: the next read rebuilds it), and an absent file is success,
+// so a re-run is a no-op.
+func RemoveSpaceProjection(cacheDir, spaceID string) error {
+	if cacheDir == "" {
+		return nil // no cache dir: no projection layer, nothing to remove
+	}
+	if err := os.Remove(filepath.Join(projectionIndexDir(cacheDir), projectionFileName(spaceID))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("cache: remove projection of space %q: %w", spaceID, err)
+	}
+	return nil
 }
 
 // projectedIndex is the one entry point every former direct buildIndex caller

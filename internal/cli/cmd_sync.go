@@ -89,7 +89,7 @@ func NewSyncCommand(projectConfigPath, machineConfigPath, projectRoot string, pe
 		resolveCredential: space.ResolveCredential,
 		refreshUpdate:     defaultRefreshUpdate(machineConfigPath),
 		refreshAvatars:    func(context.Context) error { return nil },
-		writeFile:         os.WriteFile,
+		writeFile:         atomicWriteFile,
 	}
 }
 

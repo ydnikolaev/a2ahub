@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -179,10 +178,13 @@ func (c *SpaceCommand) runRename(ctx context.Context, args []string, stdio IO) i
 	}
 	commitMsg := "a2a(space-rename): rename " + oldID + " to " + newID
 	result, submitErr := c.Funnel.Submit(ctx, space.SubmitRequest{
-		RepoDir:                  c.MirrorDir,
-		System:                   c.OwnSystem,
-		Verb:                     "space-rename",
-		ArtifactID:               oldID,
+		RepoDir: c.MirrorDir,
+		System:  c.OwnSystem,
+		Verb:    "space-rename",
+		// Keyed by BOTH ids: the funnel resumes an open PR of the same branch, and a
+		// leftover `rename foo` PR must never be resumed (and landed) by a later
+		// `rename bar`. Same shape as rename-system's key.
+		ArtifactID:               "rename-" + oldID + "-to-" + newID,
 		Files:                    []space.FileWrite{{Path: "space.yaml", Content: candidate}},
 		CommitMessage:            commitMsg,
 		CommitAuthorName:         c.HostCfg.CommitAuthorName,
@@ -553,7 +555,7 @@ func (h spaceRenameHealer) heal(cfg *space.ProjectConfig, oldID, newID string) (
 	}
 	write := h.writeFile
 	if write == nil {
-		write = os.WriteFile
+		write = atomicWriteFile
 	}
 	if err := write(h.configPath, raw, 0o644); err != nil {
 		return false, fmt.Errorf("cannot write %s: %w", h.configPath, err)
@@ -601,8 +603,7 @@ func (h spaceRenameHealer) retireOldCache(oldID string, moved []string) {
 	for _, artifactID := range moved {
 		_ = cache.RemoveMarker(h.cacheDir, oldID, artifactID) // reason: best-effort cleanup of a copied marker; a leftover is only disk
 	}
-	// The projection's file is <cache>/index/<space-id>.proj (cache/projection.go
-	// projectionPath, which hashes an id that is not a plain file name). A path
-	// this does not match is simply left: it is rebuilt on demand.
-	_ = os.Remove(filepath.Join(h.cacheDir, "index", oldID+".proj")) // reason: best-effort, disposable read projection (D-001)
+	// The projection's file name is cache's own rule (RemoveSpaceProjection), so a
+	// hashed id is found too. A failure is left: it is rebuilt on demand.
+	_ = cache.RemoveSpaceProjection(h.cacheDir, oldID) // reason: best-effort, disposable read projection (D-001)
 }

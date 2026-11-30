@@ -448,6 +448,19 @@ func mirrorHead(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// canonicalizedCopy is the one home of "clone the projected artifacts, then
+// canonicalise the clone's addresses": every reader of projectedIndex output
+// that compares `from`/`to`/required approvers with a system id goes through it
+// (Store.index, the waiter, OperationalEvidence, BuildNotifyIndex), so a renamed
+// participant is the same system on every read path. The input — the memoised or
+// stored projection — is never mutated; applyExpiredOverlay stays with
+// Store.index, which alone stamps it.
+func canonicalizedCopy(artifacts []foldedArtifact, manifest space.Manifest) []foldedArtifact {
+	out := slices.Clone(artifacts)
+	canonicalizeAddresses(out, manifest)
+	return out
+}
+
 // canonicalizeAddresses is the query layer's half of a participant rename (spec
 // 06 §11): after the projection is read, every artifact's `from`, `to` and required approvers name
 // the participant that holds the id now, so "mine", "addressed to me" and every

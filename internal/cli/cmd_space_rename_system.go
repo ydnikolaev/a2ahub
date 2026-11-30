@@ -419,7 +419,7 @@ func (h spaceRenameSystemHealer) heal(cfg *space.ProjectConfig, newID string) (b
 	}
 	write := h.writeFile
 	if write == nil {
-		write = os.WriteFile
+		write = atomicWriteFile
 	}
 	if err := write(h.configPath, raw, 0o644); err != nil {
 		return false, fmt.Errorf("cannot write %s: %w", h.configPath, err)
