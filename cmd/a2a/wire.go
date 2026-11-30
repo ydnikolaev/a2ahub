@@ -355,6 +355,11 @@ func buildCommands() map[string]command {
 		}
 		cmd.SetAvatarRefresher(refreshAvatars)
 		cmd.SetCacheDir(cacheDirOf(p))
+		openHost := newHostOpenerAt(p, "")
+		cmd.SetHostProbe(func(repoURL string) bool {
+			h, _, err := openHost(repoURL)
+			return err == nil && h.Capabilities().OnThisMachine
+		})
 		return cmd.Run(context.Background(), args, stdio(stdout, stderr))
 	}
 	m["await"] = func(args []string, stdout, stderr io.Writer) int {
@@ -2099,21 +2104,13 @@ func spaceFlagValue(args []string) string {
 }
 
 // findSpace resolves an id to a connected space: an exact config id wins, and
-// otherwise the one space whose mirror manifest lists the id among its
-// `previous_ids` — so a draft minted before `a2a space rename`, or a config not
-// yet healed by `a2a sync`, still reaches its space. The lookup itself is
-// space.ResolveConnectedSpace, shared with the MCP server (ADR-019); only the
-// mirror path it reads is resolved here. A project whose paths cannot be
-// resolved gets the exact match alone.
+// otherwise the one entry that recorded the id as a previous id when the rename
+// heal ran — so a draft minted before `a2a space rename` still reaches its
+// space. A config the heal has not reached yet still names the old id, which
+// is an exact match. The lookup is space.ResolveConnectedSpace, shared with the
+// MCP server (ADR-019).
 func findSpace(cfg space.ProjectConfig, spaceID string) (space.Ref, bool) {
-	p, err := resolvePaths()
-	if err != nil {
-		return space.ResolveConnectedSpace(cfg, spaceID, nil)
-	}
-	machine, _ := loadMachineConfigForWrite(p.machineConfig) // reason: an unreadable machine config only costs the alias lookup its mirror root; the exact match above does not need it
-	return space.ResolveConnectedSpace(cfg, spaceID, func(ref space.Ref) []string {
-		return space.MirrorPreviousIDs(space.ResolveMirrorLocation(p.projectRoot, ref, machine))
-	})
+	return space.ResolveConnectedSpace(cfg, spaceID, space.RecordedPreviousIDs)
 }
 
 // connectedSpaceIDs lists the ids of every space registered in the project

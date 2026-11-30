@@ -95,6 +95,7 @@ func TestSyncHealsARenamedSpaceWithoutAHandEdit(t *testing.T) {
 		sync := cli.NewSyncCommand(cfgPath, machinePath, dir, pending)
 		sync.SetRefreshUpdateForTest(func(context.Context) {})
 		sync.SetCacheDir(cacheDir)
+		sync.SetHostProbe(func(string) bool { return true })
 		io2, out, errOut := newIO()
 		code := sync.Run(context.Background(), nil, io2)
 		return code, out.String(), errOut.String()
@@ -109,6 +110,12 @@ func TestSyncHealsARenamedSpaceWithoutAHandEdit(t *testing.T) {
 	cfg, err := space.LoadProjectConfig(cfgPath)
 	if err != nil || len(cfg.Spaces) != 1 || cfg.Spaces[0].ID != "renamed-space" || cfg.Spaces[0].MirrorLocation != "fixture-space" {
 		t.Fatalf("config = %+v, %v; want the entry renamed with its mirror pinned to the old id", cfg.Spaces, err)
+	}
+	if got := cfg.Spaces[0].PreviousIDs; len(got) != 1 || got[0] != "fixture-space" {
+		t.Fatalf("previous_ids = %v, want the old id recorded on the entry (what it resolves through)", got)
+	}
+	if ref, ok := space.ResolveConnectedSpace(cfg, "fixture-space", space.RecordedPreviousIDs); !ok || ref.ID != "renamed-space" {
+		t.Fatalf("the old id resolves to %+v, %v; want renamed-space", ref, ok)
 	}
 	if len(pending.calls) != 1 || pending.calls[0] != "renamed-space" || pending.reconcileCalls[0].spaceID != "renamed-space" {
 		t.Fatalf("seam calls = %v / %+v, want the new id", pending.calls, pending.reconcileCalls)
@@ -157,6 +164,7 @@ func TestSyncDoesNotHealAMismatchThePreviousIDsDoNotExplain(t *testing.T) {
 	sync := cli.NewSyncCommand(cfgPath, machinePath, dir, &recordingPendingMarker{})
 	sync.SetRefreshUpdateForTest(func(context.Context) {})
 	sync.SetCacheDir(filepath.Join(dir, ".a2a", "cache"))
+	sync.SetHostProbe(func(string) bool { return true })
 	io2, out, errOut := newIO()
 	if code := sync.Run(context.Background(), nil, io2); code != 0 {
 		t.Fatalf("sync: code = %d; stdout=%s stderr=%s", code, out.String(), errOut.String())
@@ -166,5 +174,50 @@ func TestSyncDoesNotHealAMismatchThePreviousIDsDoNotExplain(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(cfgPath); string(after) != string(before) {
 		t.Fatalf("config changed:\n%s", after)
+	}
+}
+
+// TestSyncDoesNotHealASpaceThatIsNotOnThisMachine: a credential is keyed by
+// space id, so a manifest on a host must never re-key this project's entry. A
+// rename the manifest vouches for is named on stderr and the config is left
+// as it is; an unknown probe counts as "not on this machine".
+func TestSyncDoesNotHealASpaceThatIsNotOnThisMachine(t *testing.T) {
+	t.Parallel()
+	for name, probe := range map[string]func(string) bool{
+		"hosted":        func(string) bool { return false },
+		"probe not set": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := spacefixture.New(t, "axon")
+			dir := t.TempDir()
+			cfgPath := filepath.Join(dir, ".a2a", "config.yaml")
+			machinePath := filepath.Join(dir, "machine.yaml")
+
+			connect := cli.NewConnectCommand(cfgPath, machinePath, dir)
+			ioc, _, _ := newIO()
+			if code := connect.Run(context.Background(), []string{fx.RemoteURL()}, ioc); code != 0 {
+				t.Fatalf("connect: code = %d", code)
+			}
+			renameOnOrigin(t, fx, "axon", "fixture-space", "renamed-space", "previous_ids:\n  - fixture-space\n")
+			before, _ := os.ReadFile(cfgPath)
+
+			sync := cli.NewSyncCommand(cfgPath, machinePath, dir, &recordingPendingMarker{})
+			sync.SetRefreshUpdateForTest(func(context.Context) {})
+			sync.SetCacheDir(filepath.Join(dir, ".a2a", "cache"))
+			if probe != nil {
+				sync.SetHostProbe(probe)
+			}
+			io2, out, errOut := newIO()
+			if code := sync.Run(context.Background(), nil, io2); code != 0 {
+				t.Fatalf("sync: code = %d; stdout=%s stderr=%s", code, out.String(), errOut.String())
+			}
+			if strings.Contains(out.String(), "was renamed") || !strings.Contains(errOut.String(), "not on this machine") {
+				t.Fatalf("stdout = %q, stderr = %q; want no heal and the reason named", out.String(), errOut.String())
+			}
+			if after, _ := os.ReadFile(cfgPath); string(after) != string(before) {
+				t.Fatalf("config changed:\n%s", after)
+			}
+		})
 	}
 }

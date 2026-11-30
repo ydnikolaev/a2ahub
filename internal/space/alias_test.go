@@ -97,16 +97,27 @@ func TestResolveConnectedSpace(t *testing.T) {
 	})
 }
 
-func TestMirrorPreviousIDsReadsTheMirrorsManifest(t *testing.T) {
+func TestReadMirrorManifestAndRecordedPreviousIDs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if got := MirrorPreviousIDs(dir); got != nil {
-		t.Fatalf("a mirror with no space.yaml has previous ids %v", got)
+	if _, err := ReadMirrorManifest(dir); err == nil {
+		t.Fatal("a mirror with no space.yaml read as a manifest")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "space.yaml"), []byte("space: b\nprevious_ids:\n  - a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := MirrorPreviousIDs(dir); !slices.Equal(got, []string{"a"}) {
-		t.Fatalf("MirrorPreviousIDs = %v, want [a]", got)
+	manifest, err := ReadMirrorManifest(dir)
+	if err != nil || !slices.Equal(manifest.PreviousSpaceIDs(), []string{"a"}) {
+		t.Fatalf("ReadMirrorManifest = %v, %v; want previous ids [a]", manifest.PreviousSpaceIDs(), err)
+	}
+	// The resolver consults only what the config entry recorded, never the
+	// mirror: an entry with nothing recorded resolves no alias.
+	cfg := ProjectConfig{Spaces: []Ref{{ID: "b"}}}
+	if _, ok := ResolveConnectedSpace(cfg, "a", RecordedPreviousIDs); ok {
+		t.Fatal("an unrecorded previous id resolved")
+	}
+	cfg.Spaces[0].PreviousIDs = []string{"a"}
+	if ref, ok := ResolveConnectedSpace(cfg, "a", RecordedPreviousIDs); !ok || ref.ID != "b" {
+		t.Fatalf("a recorded previous id resolved to %+v, %v; want b", ref, ok)
 	}
 }

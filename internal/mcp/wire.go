@@ -458,13 +458,12 @@ func buildWriteDeps(ctx context.Context, cfg space.ProjectConfig, machine space.
 	if len(cfg.Spaces) > 1 {
 		connected := spaceIDs(cfg.Spaces)
 		// A renamed space is still reachable by the id it carried before: the
-		// same lookup the CLI uses (space.ResolveConnectedSpace, ADR-019), so a
-		// caller holding the old id, or a config `a2a sync` has not healed,
-		// reaches the same space on both surfaces. An exact id never changes.
+		// same lookup the CLI uses (space.ResolveConnectedSpace, ADR-019), through
+		// the previous ids the rename heal recorded in the config, so a caller
+		// holding the old id reaches the same space on both surfaces. An exact id
+		// never changes.
 		resolveAlias := func(id string) string {
-			ref, ok := space.ResolveConnectedSpace(cfg, id, func(r space.Ref) []string {
-				return space.MirrorPreviousIDs(space.ResolveMirrorLocation(p.ProjectRoot, r, machine))
-			})
+			ref, ok := space.ResolveConnectedSpace(cfg, id, space.RecordedPreviousIDs)
 			if !ok {
 				return id
 			}
