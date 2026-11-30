@@ -161,7 +161,7 @@ are still reported. G5, a classification or secret refusal, is a refusal in
 both modes: `--approve` grants nothing against it. The writes that take
 `--approve` are a contract's publish (G1, its FIRST publish, so submitting a
 new contract needs none; G2), a decision's approve and reject (G3), and the
-space join, update, set and leave writes (G4). Over MCP, `a2a_contract` (publish)
+space join, update, set, leave, rename and rename-system writes (G4). Over MCP, `a2a_contract` (publish)
 and `a2a_lifecycle` (approve, reject) take `approve: true`; the space writes
 have no MCP form, so ask your human to run them from the CLI. Pass `--approve` only on your human's word, once they
 have read your brief for that gate — never as a reflex to get past the
