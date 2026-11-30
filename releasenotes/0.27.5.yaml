@@ -199,9 +199,9 @@ changes:
   - a2a binary
   - a2a-validate-reusable.yml
   action:
-    scope: space
-    why: No action for an existing space pinned to an earlier release; a space
-      adopts the new toolchain when its workflow pin moves to this release.
+    scope: none
+    why: No action. A space adopts the new toolchain when its workflow pin moves
+      to this release.
   roadmap:
     visibility: omit
     why: >
