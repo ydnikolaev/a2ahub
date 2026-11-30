@@ -126,3 +126,28 @@ changes:
     visibility: shipped
     why: >
       devkit asked for a supported space rename (XW-devkit-20261130-myj5).
+- id: RN-02705-6
+  kind: feat
+  impact: normal
+  subject: a participant of a local space can be renamed
+  detail: >
+    `a2a space rename-system <old> <new>`, run from the renamed system's own
+    repository, renames that participant of a space on this machine. `--dry-run`
+    lists the files it changes, the artifacts that name the old id and the
+    members that must sync, and changes nothing; `--approve` applies it (G4).
+    The participant takes the new id and its own section, keeps the old id under
+    `previous_ids`, and still owns the old section, so artifacts it wrote before
+    the rename keep their ids, paths and bytes. Its consumes.yaml and its
+    `local:` owner move to the new id, and its `.a2a/config.yaml` follows after
+    the land merges; a second checkout follows on `a2a sync`. A repository
+    connected to more than one space, and a space hosted on GitHub, are refused
+    with the reason. The write floor is not raised. `a2a space rename` now also
+    updates the config only after its land merges.
+  action:
+    scope: none
+    why: >
+      Nothing to do unless a system needs a new id.
+  roadmap:
+    visibility: shipped
+    why: >
+      devkit asked for a supported participant rename (XW-devkit-20261130-07k3).
