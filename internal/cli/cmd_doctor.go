@@ -919,6 +919,16 @@ func (c *DoctorCommand) doctorCheckSpaceIdentity(cfg space.ProjectConfig, machin
 		}
 		if manifest.Space != ref.ID {
 			ok = false
+			// A configured id the space lists among its previous ids is a
+			// rename this repository has not caught up with, not a wrong id:
+			// `connect` would also work, but `sync` is the one command that
+			// heals it without re-registering anything.
+			if manifest.HasPreviousSpaceID(ref.ID) {
+				failures = append(failures, fmt.Sprintf(
+					"configured id %q but the space was renamed to %q — run `a2a sync` to update .a2a/config.yaml",
+					ref.ID, manifest.Space))
+				continue
+			}
 			failures = append(failures, fmt.Sprintf(
 				"configured id %q but the space declares %q — run `a2a connect %s` to correct it",
 				ref.ID, manifest.Space, ref.RepoURL))

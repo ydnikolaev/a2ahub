@@ -178,6 +178,12 @@ func (r *WorkRuntime) refresh(ctx context.Context) (Manifest, string, string, er
 		return Manifest{}, "", "", fmt.Errorf("space: validate work manifest: %w", err)
 	}
 	if manifest.Space != r.spaceID {
+		// A configured id the manifest lists among its previous ids is a rename
+		// this repository has not caught up with; say so, with the command that
+		// heals it, instead of reading as a wrong id.
+		if manifest.HasPreviousSpaceID(r.spaceID) {
+			return Manifest{}, "", "", fmt.Errorf("%w: configured %q, manifest %q — the space was renamed; run `a2a sync` to update .a2a/config.yaml", ErrWorkAuthoringScopeMismatch, r.spaceID, manifest.Space)
+		}
 		return Manifest{}, "", "", fmt.Errorf("%w: configured %q, manifest %q", ErrWorkAuthoringScopeMismatch, r.spaceID, manifest.Space)
 	}
 	baseCommit, err := contractGitResolveCommit(ctx, r.mirrorDir, "origin/"+baseBranch)

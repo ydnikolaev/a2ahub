@@ -356,6 +356,73 @@ exec sh -c 'a2a thread "$(cat "$WORK/express-wr.txt")" > "$WORK/express-thread.t
 exec sh -c 'grep -F "$(printf "event\tbeta\tverify-pass\t%s" "$(cat "$WORK/express-xh.txt")")" "$WORK/express-thread.txt"'
 exec sh -c 'grep -F "$(printf "event\tbeta\tclose\t%s" "$(cat "$WORK/express-wr.txt")")" "$WORK/express-thread.txt"'
 
+# devkit-asks-2026-11 P5 (XW-devkit-20261130-myj5): `a2a space rename` on the
+# local space, members healed by one `a2a sync`, history untouched. beta stages
+# a draft BEFORE the rename (its `space:` is the old id, as every draft minted
+# earlier is); axon dry-runs the rename (nothing changes, no --approve needed
+# in a confirm space), then applies it.
+cd $WORK/loop-b
+cp $WORK/q-pre-rename.md .a2a/staging/XQ-beta-20261028-d0b1.md
+cd $WORK/loop-a
+exec a2a sync
+exec git --git-dir=$WORK/spaces/loop.git rev-parse main
+cp stdout $WORK/main-before-rename.txt
+exec a2a space rename loop-renamed --dry-run
+stdout 'dry run . loop -> loop-renamed'
+stdout 'file changed: space.yaml'
+stdout 'next for beta: `a2a sync`'
+exec git --git-dir=$WORK/spaces/loop.git rev-parse main
+cmp stdout $WORK/main-before-rename.txt
+! exec a2a space rename loop-renamed
+stderr 'G4'
+exec a2a space rename loop-renamed --approve
+stdout 'loop renamed to loop-renamed'
+exec git --git-dir=$WORK/spaces/loop.git show main:space.yaml
+stdout '^space: loop-renamed$'
+stdout '^previous_ids:$'
+stdout '^  - loop$'
+grep 'id: loop-renamed' .a2a/config.yaml
+! grep 'id: loop$' .a2a/config.yaml
+
+# Re-running is answered, not repeated.
+exec a2a space rename loop-renamed --approve
+stdout 'already renamed'
+
+# AC3: the history is untouched. An artifact written before the rename still
+# names the old id, byte for byte, and the first-parent history still holds the
+# earlier lands.
+exec git --git-dir=$WORK/spaces/loop.git show main:axon/exchanges/XQ-axon-20261028-c0a1.md
+stdout '^space: loop$'
+exec git --git-dir=$WORK/spaces/loop.git log --first-parent --merges --format=%s main
+stdout 'submit/XQ-axon-20261028-c0a1'
+
+# AC2: beta changes nothing by hand. One sync updates its config, and the draft
+# it staged before the rename (space: loop) still lands: the old id resolves
+# through previous_ids. A second sync has nothing left to heal.
+cd $WORK/loop-b
+exec a2a sync
+stdout 'the space was renamed to loop-renamed'
+grep 'id: loop-renamed' .a2a/config.yaml
+! grep 'id: loop$' .a2a/config.yaml
+exec a2a sync
+! stdout 'was renamed'
+exec a2a submit .a2a/staging/XQ-beta-20261028-d0b1.md
+stdout 'merged it'
+exec git --git-dir=$WORK/spaces/loop.git ls-tree -r --name-only main
+stdout 'beta/exchanges/XQ-beta-20261028-d0b1.md'
+
+# The read side across the rename: the renamed member's inbox carries the
+# old-id artifact that landed after the rename, its thread resolves, and an
+# artifact from before the rename still shows.
+cd $WORK/loop-a
+exec a2a sync
+exec a2a inbox
+stdout 'XQ-beta-20261028-d0b1'
+exec a2a thread thread:beta-20261028-d0b1
+stdout 'XQ-beta-20261028-d0b1'
+exec a2a show XQ-axon-20261028-c0a1
+stdout 'XQ-axon-20261028-c0a1'
+
 -- export-contract.md --
 ---
 schema: envelope/v2
@@ -495,3 +562,21 @@ vendored: []
 decisions/.gitkeep
 space.yaml
 vendored/.gitkeep
+-- q-pre-rename.md --
+---
+schema: envelope/v1
+id: XQ-beta-20261028-d0b1
+type: question
+title: A draft staged before the space was renamed
+space: loop
+from: beta
+to: [axon]
+thread: thread:beta-20261028-d0b1
+actor: {kind: agent, name: bot}
+created: 2026-10-28T18:00:00Z
+category: clarification
+priority: p3
+blocking: true
+classification: internal
+---
+body

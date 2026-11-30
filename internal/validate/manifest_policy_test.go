@@ -885,3 +885,62 @@ func TestValidateManifestRefusesAmbiguousPolicyKeys(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateManifestPreviousIDs is devkit-asks-2026-11 P5: `previous_ids`
+// (written by `a2a space rename`) validates clean as a list of distinct space
+// ids that excludes the current id, and every other shape is exactly one
+// POL-027 naming the offending path. Like gates/flow, it is judged only on the
+// path that runs when space.yaml itself changes.
+func TestValidateManifestPreviousIDs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		extra    string
+		wantPath string // "" means the manifest must be valid
+	}{
+		{name: "one previous id", extra: "previous_ids: [old-demo]"},
+		{name: "a chain", extra: "previous_ids:\n  - first\n  - second"},
+		{name: "not a list", extra: "previous_ids: old-demo", wantPath: "previous_ids"},
+		{name: "a mapping", extra: "previous_ids: {old: demo}", wantPath: "previous_ids"},
+		{name: "an entry that is not an id", extra: "previous_ids: [Old_Demo]", wantPath: "previous_ids.0"},
+		{name: "a number entry", extra: "previous_ids: [old, 7]", wantPath: "previous_ids.1"},
+		{name: "a duplicate", extra: "previous_ids: [old, old]", wantPath: "previous_ids.1"},
+		{name: "the current id", extra: "previous_ids: [demo]", wantPath: "previous_ids.0"},
+	}
+
+	engine := mustEngine(t)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			raw := []byte(manifestWithPolicyKeys(test.extra))
+			result, err := engine.ValidateManifest(raw)
+			if err != nil {
+				t.Fatalf("ValidateManifest: %v", err)
+			}
+			if test.wantPath == "" {
+				if !result.Valid || len(result.Violations) != 0 {
+					t.Fatalf("manifest %q: Valid = %v, violations = %+v, want a clean result", test.extra, result.Valid, result.Violations)
+				}
+				return
+			}
+			if len(result.Violations) != 1 {
+				t.Fatalf("manifest %q: violations = %+v, want exactly one POL-027", test.extra, result.Violations)
+			}
+			got := result.Violations[0]
+			if got.Code != "POL-027" || got.Class != ClassPolicy || got.Severity != SeverityReject || got.Path != test.wantPath {
+				t.Fatalf("manifest %q: violation = %+v, want POL-027 / policy / reject / path %q", test.extra, got, test.wantPath)
+			}
+			perPR, err := engine.ValidateManifestPolicy(raw)
+			if err != nil {
+				t.Fatalf("ValidateManifestPolicy: %v", err)
+			}
+			for _, v := range perPR.Violations {
+				if v.Code == "POL-027" {
+					t.Fatalf("manifest %q: the every-PR policy path reported %+v, want previous_ids judged only when space.yaml changes", test.extra, v)
+				}
+			}
+		})
+	}
+}
