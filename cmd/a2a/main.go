@@ -123,7 +123,10 @@ var advisorySilentVerbs = map[string]bool{
 // told depended on which verb you happened to run. Placing it here means a new
 // verb cannot be added without it.
 //
-// It builds the store best-effort and stays silent when there is no project —
+// It builds the store best-effort (the notice's floor is the connected spaces'
+// min_binary_version, so it needs their manifests; building it resolves no
+// credential and runs no git, buildStore only reads config and space.yaml) and
+// stays silent when there is no project —
 // no project means no configured cache to read, and inventing a warning there
 // would be a claim about a machine we know nothing about.
 //

@@ -18,8 +18,11 @@
 //
 // This package is validate-free and mostly I/O-light: it reads mirror
 // working-tree files directly (fast, no git subprocess) and uses exactly
-// one `git log` invocation per connected mirror to recover first-parent
-// commit order (D-017) — never a per-file git call. Its own on-disk
+// one `git log` invocation per connected mirror per index build to recover
+// first-parent commit order (D-017) — never a per-file git call. A Store
+// builds each mirror's index once per mirror HEAD commit (one `git rev-parse
+// HEAD` per mirror per read, then the memo answers until a fetch the Store
+// performs drops it), so a verb's query and its skip advisory share one build. Its own on-disk
 // cache root (cursor.json, pending markers, both under the caller's
 // cacheDir, i.e. `.a2a/cache/`) is machine-local, gitignored and fully
 // rebuildable (D-001): losing it only costs a "read as new" on the next

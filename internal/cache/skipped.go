@@ -80,8 +80,8 @@ const (
 // still printed it fine. In a shared cross-company record, a counterparty's
 // document dropping out of your index without a word is worse than a hard
 // error — the report, not the skip, was the missing half. This package
-// keeps no long-lived index (D-001), so this recomputes fresh from the
-// mirror on every call, same as every other Store method.
+// derives from the mirror (D-001) through the same Store.index as every other
+// method, so a verb that already read its answer shares that one build.
 func (s *Store) SkippedFiles(ctx context.Context, spaceID string) ([]SkippedFile, error) {
 	_, skips, err := s.index(ctx)
 	if err != nil {

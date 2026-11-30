@@ -197,7 +197,7 @@ func (s *Store) SyncIfStaleResults(ctx context.Context) []SpaceSyncResult {
 		}
 		sm := spaces[idx]
 		mctx, cancel := context.WithTimeout(ctx, s.perMirrorSyncTimeout())
-		err := s.cloneOrFetch(mctx, sm.Dir, sm.RepoURL, sm.Credential)
+		err := s.fetchMirror(mctx, sm)
 		cancel()
 		if err != nil {
 			results = append(results, SpaceSyncResult{
@@ -240,12 +240,14 @@ func (s *Store) refreshManifestAfterFetch(idx int) {
 		return
 	}
 	s.spacesMu.Lock()
-	defer s.spacesMu.Unlock()
 	// The Store's connected-space set is immutable after construction. Keep
 	// the bounds check so this helper remains fail-safe if that changes.
 	if idx < len(s.spaces) {
 		s.spaces[idx].Manifest = m
 	}
+	s.spacesMu.Unlock()
+	// A new manifest changes the folded model even when HEAD did not move.
+	s.invalidateIndex()
 }
 
 // isRefreshableMirror reports whether dir already holds a git repository

@@ -13,3 +13,40 @@
 exec sh -c 'a2a statusline; echo "exit=$?"'
 stdout 'XR-axon-demo'
 stdout 'exit=11'
+
+# no-gh-on-read (devkit-asks-2026-11 P1): a read verb starts no `gh` process.
+# Resolving a space's credential can exec `gh auth token`, and it used to run
+# once per store build, for every read, whether or not anything was fetched.
+# A fake `gh` is put first on PATH and the configured credential reference
+# (env:FIXTURE_TOKEN) is emptied, so a resolution that did happen would fall
+# through to the machine's gh login and reach it.
+#
+# The stanza must be quiet for the right reason, so it removes the two other
+# ways `statusline` can start a process that fetches: a stale mirror and a
+# stale update-check cache both make it launch a detached `a2a sync`, which is
+# a verb that fetches and is allowed to resolve a credential. The first
+# statusline above may have launched one, so wait for its lease to be released,
+# touch the mirror, and seed a fresh update-check cache (the cache file is
+# os.UserCacheDir()/a2a: Library/Caches on darwin, .cache elsewhere, both under
+# this script's HOME).
+exec sh -c 'i=0; while [ -e .a2a/cache/statusline-refresh.lease ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done'
+! exists .a2a/cache/statusline-refresh.lease
+exec sh -c 'touch .a2a/cache/mirrors/fixture-space/.git/HEAD .a2a/cache/mirrors/fixture-space/.git/FETCH_HEAD'
+exec sh -c 'for d in "$HOME/Library/Caches/a2a" "$HOME/.cache/a2a"; do mkdir -p "$d"; printf "{\"checked_at\":\"%s\",\"latest\":\"0.0.1\",\"source\":\"fixture\"}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$d/update-check.json"; done'
+env FIXTURE_TOKEN=
+env GH_CALLS=$WORK/gh-calls.log
+mkdir fakebin
+cp fake-gh fakebin/gh
+chmod 755 fakebin/gh
+env PATH=$WORK/fakebin:$PATH
+exec sh -c 'a2a statusline --json; echo "exit=$?"'
+stdout 'exit=11'
+exec a2a outbox --json
+stdout 'XR-axon-demo'
+! exists gh-calls.log
+! exists .a2a/cache/statusline-refresh.lease
+
+-- fake-gh --
+#!/bin/sh
+echo "gh $*" >> "$GH_CALLS"
+echo fake-gh-login-token

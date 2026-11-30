@@ -5,8 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ydnikolaev/a2ahub/internal/host"
+	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
 // TestDecodeArtifactFile_ReasonVocabulary is one case per SkipReason*
@@ -390,5 +394,83 @@ func TestSkippedFilesNeedsNoOwnSystemOrCacheDir(t *testing.T) {
 	}
 	if len(bySpace["sp"]) != 1 {
 		t.Fatalf("AllSkippedFiles = %+v, want the one skip reported even with no ownSystem and no cacheDir", bySpace)
+	}
+}
+
+// countingBuilder wraps buildIndex so a test can count how many times a Store
+// folded a mirror. It is the seam Store.indexBuilder exists for.
+func countingBuilder(builds *atomic.Int32) func(context.Context, string, string, string, space.Manifest) ([]foldedArtifact, []SkippedFile, error) {
+	return func(ctx context.Context, spaceID, dir, ownSystem string, m space.Manifest) ([]foldedArtifact, []SkippedFile, error) {
+		builds.Add(1)
+		return buildIndex(ctx, spaceID, dir, ownSystem, m)
+	}
+}
+
+// TestStore_QueryThenSkipAdvisory_BuildsOnce is the one-build contract: a verb
+// that answers a query and then asks for its skip advisory (inbox, outbox,
+// thread, search all do) folds each mirror ONCE per invocation, not twice, and
+// the advisory still reports the skipped file. A fetch the Store performs, or a
+// commit that moves the mirror's HEAD, makes the next read fold again.
+func TestStore_QueryThenSkipAdvisory_BuildsOnce(t *testing.T) {
+	t.Parallel()
+	fx := newFixtureSpace(t, fixtureParticipant{System: "axon"})
+	writeMalformedArtifact(t, fx, "axon/exchanges/XW-axon-bad.md",
+		"---\nid: XW-axon-bad\nthread: thread:axon:one\nthread: thread:axon:two\n---\nbad\n")
+
+	store := NewStore("axon", t.TempDir(), []SpaceMirror{{SpaceID: "sp1", Dir: fx.dir, RepoURL: fx.dir, Manifest: mustManifest(t, fx)}}, time.Now, time.Hour)
+	var builds atomic.Int32
+	store.indexBuilder = countingBuilder(&builds)
+	ctx := context.Background()
+
+	if _, err := store.Inbox(ctx, false); err != nil {
+		t.Fatalf("Inbox: %v", err)
+	}
+	skips, err := store.AllSkippedFiles(ctx)
+	if err != nil {
+		t.Fatalf("AllSkippedFiles: %v", err)
+	}
+	if got := builds.Load(); got != 1 {
+		t.Fatalf("Inbox + AllSkippedFiles built the index %d times, want 1", got)
+	}
+	if len(skips["sp1"]) != 1 || skips["sp1"][0].Reason != SkipReasonUndecodableYAML {
+		t.Fatalf("AllSkippedFiles = %+v, want the one undecodable-yaml skip from the shared build", skips)
+	}
+
+	// What a caller gets is its own copy: scribbling on it must not reach the
+	// next reader of the memo.
+	skips["sp1"][0].Path = "scribbled"
+	again, err := store.SkippedFiles(ctx, "sp1")
+	if err != nil {
+		t.Fatalf("SkippedFiles: %v", err)
+	}
+	if len(again) != 1 || again[0].Path == "scribbled" {
+		t.Fatalf("SkippedFiles = %+v, want the memo untouched by a caller's mutation", again)
+	}
+	if got := builds.Load(); got != 1 {
+		t.Fatalf("a third read built the index again: %d builds, want 1", got)
+	}
+
+	// A fetch the Store performs drops the memo.
+	store.SetCloneOrFetchForTest(func(context.Context, string, string, host.Credential) error { return nil })
+	ageMirror(t, fx.dir, time.Hour)
+	if errs := store.SyncIfStale(ctx); len(errs) != 0 {
+		t.Fatalf("SyncIfStale: %v", errs)
+	}
+	if _, err := store.AllSkippedFiles(ctx); err != nil {
+		t.Fatalf("AllSkippedFiles after fetch: %v", err)
+	}
+	if got := builds.Load(); got != 2 {
+		t.Fatalf("read after a fetch: %d builds in total, want 2 (the fetch must drop the memo)", got)
+	}
+
+	// A mirror whose HEAD moved under the Store (another process's sync) is
+	// not served from the memo either.
+	writeMalformedArtifact(t, fx, "axon/exchanges/XW-axon-bad2.md", "---\nid: XW-axon-bad2\nrefs: not-a-list\n---\nbad\n")
+	moved, err := store.AllSkippedFiles(ctx)
+	if err != nil {
+		t.Fatalf("AllSkippedFiles after HEAD moved: %v", err)
+	}
+	if got := builds.Load(); got != 3 || len(moved["sp1"]) != 2 {
+		t.Fatalf("after HEAD moved: %d builds (want 3) and skips %+v (want both bad files)", got, moved["sp1"])
 	}
 }
