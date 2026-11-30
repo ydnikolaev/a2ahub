@@ -93,7 +93,7 @@ changes:
     answers from a disposable projection under .a2a/cache/index/, keyed by the
     mirror head, its working tree, this system, the space manifest and the
     binary; anything else rebuilds it, and a damaged file is rebuilt, never read
-    as empty. On a 927-commit space statusline went from about 390 ms to 51 ms
+    as empty. `a2a disconnect` removes it with the space's other cache. On a 927-commit space statusline went from about 390 ms to 51 ms
     and inbox/outbox from about 450 ms to 82 ms. The MCP server also stopped
     running `gh auth token` for a space on this machine on every tool call.
   action:
@@ -140,7 +140,8 @@ changes:
     the rename keep their ids, paths and bytes, an open thread carries on, and it
     can publish a new version of a contract it published under the old id. The
     old id still reaches it when a request is addressed to it and in inbox,
-    thread views, contract listings, consumes and validation. Its consumes.yaml
+    `a2a wait`, thread views, the local dashboard, notifications, contract
+    listings, consumes and validation. Its consumes.yaml
     and its
     `local:` owner move to the new id, and its `.a2a/config.yaml` follows after
     the land merges; a second checkout follows on `a2a sync`. A repository
