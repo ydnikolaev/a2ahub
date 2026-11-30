@@ -48,3 +48,34 @@ changes:
     why: >
       A participant can now be offboarded in any space, including a local one,
       so a duplicate registration no longer swallows mail.
+- id: RN-02705-2
+  kind: feat
+  impact: low
+  subject: a2a validate names the placeholders a2a submit will refuse
+  detail: >
+    `a2a validate` checks a draft's shape only, so it reported a draft as valid
+    while `a2a submit` refused the same draft with POL-010 for each template
+    placeholder still in it. `a2a validate` now prints one advisory line on stderr
+    for each such placeholder, with the `--field` that fills it. The JSON on stdout,
+    the `valid` verdict and the exit code are unchanged. One `a2a submit` refusal
+    already names every placeholder at once; that is now pinned by a test.
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+- id: RN-02705-3
+  kind: fix
+  impact: normal
+  subject: read verbs no longer start gh, and read each space once per call
+  detail: >
+    Every read verb (statusline, inbox, outbox, show, thread and the rest)
+    resolved each connected space's credential while it started, and that could
+    run `gh auth token` even for a space on this machine, which needs no
+    credential. The credential is now resolved only when a mirror is actually
+    fetched, and never for a host that declares it needs none. inbox, outbox,
+    thread and search also read and folded every space twice per call, once for
+    the answer and once for the skipped-file advisory. They now do it once.
+  action:
+    scope: none
+    why: >
+      Nothing to do; the output is unchanged.
