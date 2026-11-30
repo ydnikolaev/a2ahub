@@ -388,6 +388,16 @@ func (f foldedArtifact) kind() fold.Kind { return fold.Kind(f.Env.Type) }
 // that parent's own respond events — never a naive subject==id-only
 // query, which silently misses verify/dispute).
 func buildIndex(ctx context.Context, spaceID, dir, ownSystem string, manifest space.Manifest) ([]foldedArtifact, []SkippedFile, error) {
+	return buildIndexOrdered(ctx, spaceID, dir, ownSystem, manifest, commitOrder)
+}
+
+// buildIndexOrdered is buildIndex with the commit-order source injected:
+// buildIndex passes commitOrder (one full `git log`), the projection layer
+// (projection.go) passes an order it recovered incrementally from a stored
+// one. Everything else — walk, parse, fold, the registry reads — is this one
+// body, so a projected index can only differ from a fresh one in the order
+// map it was handed.
+func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, manifest space.Manifest, order func(context.Context, string) (map[string]int64, error)) ([]foldedArtifact, []SkippedFile, error) {
 	artifacts, artifactSkips, err := walkArtifacts(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cache: buildIndex(%s): walk artifacts: %w", spaceID, err)
@@ -404,7 +414,7 @@ func buildIndex(ctx context.Context, spaceID, dir, ownSystem string, manifest sp
 	// slice, so this re-sorts the union rather than assuming order.
 	skips := append(append([]SkippedFile{}, artifactSkips...), eventSkips...)
 	sort.Slice(skips, func(i, j int) bool { return skips[i].Path < skips[j].Path })
-	seq, err := commitOrder(ctx, dir)
+	seq, err := order(ctx, dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cache: buildIndex(%s): commit order: %w", spaceID, err)
 	}
@@ -892,7 +902,10 @@ type NotifyArtifact struct {
 // over the same inputs at the same instant produce byte-identical Overdue
 // facts (spec 03 AC9's determinism requirement).
 func BuildNotifyIndex(ctx context.Context, spaceID, dir string, manifest space.Manifest, now time.Time) ([]NotifyArtifact, []SkippedFile, error) {
-	folded, skips, err := buildIndex(ctx, spaceID, dir, "", manifest)
+	// A nil projector: the notifier runs in space CI (no persistent cache dir)
+	// and has no Store to hold one, so this caller reads the same entry point
+	// every other caller uses with the disk layer off.
+	folded, skips, err := projectedIndex(ctx, nil, spaceID, dir, "", "", manifest)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1949,24 +1962,7 @@ func commitOrder(ctx context.Context, dir string) (map[string]int64, error) {
 		return map[string]int64{}, nil //nolint:nilerr // reason: absent/failed git history degrades to ULID-only ordering by design (see func doc)
 	}
 	seq := map[string]int64{}
-	var idx int64
-	for _, chunk := range strings.Split(out, "\x02") {
-		chunk = strings.TrimSpace(chunk)
-		if chunk == "" {
-			continue
-		}
-		lines := strings.Split(chunk, "\n")
-		for _, p := range lines[1:] {
-			p = strings.TrimSpace(p)
-			if p == "" {
-				continue
-			}
-			if _, exists := seq[p]; !exists {
-				seq[p] = idx
-			}
-		}
-		idx++
-	}
+	appendCommitLog(seq, out, 0)
 	return seq, nil
 }
 

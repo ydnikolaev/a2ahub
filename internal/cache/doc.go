@@ -22,10 +22,26 @@
 // first-parent commit order (D-017) — never a per-file git call. A Store
 // builds each mirror's index once per mirror HEAD commit (one `git rev-parse
 // HEAD` per mirror per read, then the memo answers until a fetch the Store
-// performs drops it), so a verb's query and its skip advisory share one build. Its own on-disk
-// cache root (cursor.json, pending markers, both under the caller's
-// cacheDir, i.e. `.a2a/cache/`) is machine-local, gitignored and fully
-// rebuildable (D-001): losing it only costs a "read as new" on the next
+// performs drops it), so a verb's query and its skip advisory share one build.
+//
+// Beneath that memo sits a disposable on-disk projection of the built index
+// (projection.go, <cacheDir>/index/<space>.proj): a read on an unchanged
+// mirror — in a NEW process, which is every CLI verb — skips the walk, the
+// parse, the fold and the `git log`, and decodes the stored result. It is valid
+// only for the mirror HEAD and working-tree fingerprint (the walk reads files, so
+// a mirror that differs from its HEAD is its own input), own system, manifest
+// digest and binary build it was written under, and for the field layout of the types it carries; anything
+// else, and any file that cannot be read, is a rebuild followed by an
+// overwrite — never an empty answer. When HEAD moved forward along its
+// first-parent chain only the new commits are logged. Nothing time-derived is
+// stored (the expired overlay, SLA, overdue and sync age are computed after the
+// read), and the file is rebuildable from git alone (D-001). Every former
+// direct buildIndex caller reads through projectedIndex; BuildNotifyIndex
+// (space CI, no cache dir) does so with the disk layer off.
+//
+// Its own other on-disk cache root (cursor.json, pending markers, both under
+// the caller's cacheDir, i.e. `.a2a/cache/`) is machine-local, gitignored and
+// fully rebuildable (D-001): losing it only costs a "read as new" on the next
 // inbox run, never data loss.
 //
 // Every entry point takes a Clock (never calls time.Now() internally) so

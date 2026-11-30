@@ -556,3 +556,30 @@ func findArtifact(t *testing.T, idx []foldedArtifact, id string) foldedArtifact 
 	t.Fatalf("artifact %q not found in index (%d items)", id, len(idx))
 	return foldedArtifact{}
 }
+
+// TestProjection_HitRunsNoGitLog is spec 02 §8 row 1: on an unchanged head the
+// index is served from the stored projection, with no `git log` (and no walk,
+// parse or fold behind it) — and what it serves deep-equals a fresh build.
+func TestProjection_HitRunsNoGitLog(t *testing.T) {
+	t.Parallel()
+	p := newProjFixture(t)
+	s := p.store("axon")
+	wantFA, wantSK := p.fresh("axon")
+
+	p.project(s) // cold: builds, writes the projection
+	if n := len(p.spy.sub("log")); n != 1 {
+		t.Fatalf("cold build ran %d `git log`, want 1", n)
+	}
+
+	// A second Store: no in-process memo, so the answer can only come from disk.
+	p.spy.reset()
+	s2 := p.store("axon")
+	fa, sk := p.project(s2)
+	requireSameIndex(t, "hit", fa, sk, wantFA, wantSK)
+	if n := len(p.spy.sub("log")); n != 0 {
+		t.Fatalf("a hit on an unchanged head ran %d `git log`, want 0 (calls: %v)", n, p.spy.calls)
+	}
+	if n := len(p.spy.sub("rev-list")); n != 0 {
+		t.Fatalf("a hit ran %d `git rev-list`, want 0", n)
+	}
+}

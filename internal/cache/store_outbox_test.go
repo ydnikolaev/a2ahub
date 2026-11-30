@@ -144,3 +144,85 @@ func TestOutbox_NeededByBoundary(t *testing.T) {
 		}
 	}
 }
+
+// TestProjection_MovedHeadWalksOnlyTheNewCommits is spec 02 §8 row 3 (US-3): a
+// head that moved by k commits logs only old..new, extends the stored order,
+// and the result equals a fresh build — Seq values included. A head that is not
+// a descendant on the first-parent chain (rewritten history, or the old head
+// reachable only through a merge's second parent) logs in full instead.
+func TestProjection_MovedHeadWalksOnlyTheNewCommits(t *testing.T) {
+	t.Parallel()
+
+	t.Run("descendant", func(t *testing.T) {
+		t.Parallel()
+		p := newProjFixture(t)
+		s := p.store("axon")
+		p.project(s)
+		oldHead := p.head()
+
+		newHead := p.addEvents(2, 0) // 4 commits: an artifact and an event each
+		if newHead == oldHead {
+			t.Fatal("head did not move")
+		}
+		p.spy.reset()
+		fa, sk := p.project(p.store("axon"))
+		wantFA, wantSK := p.fresh("axon")
+		requireSameIndex(t, "incremental", fa, sk, wantFA, wantSK)
+
+		ranged, full := rangedLogs(p.spy.sub("log"))
+		if len(full) != 0 || len(ranged) != 1 {
+			t.Fatalf("logs: %d ranged, %d full (calls %v), want exactly one ranged", len(ranged), len(full), p.spy.calls)
+		}
+		found := false
+		for _, a := range ranged[0] {
+			found = found || a == oldHead+".."+newHead
+		}
+		if !found {
+			t.Fatalf("the log did not walk %s..%s: %v", oldHead, newHead, ranged[0])
+		}
+
+		// the extended projection is itself a hit at the new head.
+		p.spy.reset()
+		fa, sk = p.project(p.store("axon"))
+		requireSameIndex(t, "after extension", fa, sk, wantFA, wantSK)
+		if n := len(p.spy.sub("log")); n != 0 {
+			t.Fatalf("the extended projection missed: %d `git log`", n)
+		}
+	})
+
+	t.Run("rewritten history", func(t *testing.T) {
+		t.Parallel()
+		p := newProjFixture(t)
+		p.project(p.store("axon"))
+		p.git("reset", "--hard", "HEAD~2")
+		p.git("push", "--force", "origin", "main") // the fixture's helpers push after each commit
+		p.addEvents(2, 3)                          // a different history, longer than the stored one
+		p.spy.reset()
+		fa, sk := p.project(p.store("axon"))
+		wantFA, wantSK := p.fresh("axon")
+		requireSameIndex(t, "rewritten", fa, sk, wantFA, wantSK)
+		if ranged, full := rangedLogs(p.spy.sub("log")); len(ranged) != 0 || len(full) != 1 {
+			t.Fatalf("logs: %d ranged, %d full, want one full", len(ranged), len(full))
+		}
+	})
+
+	t.Run("old head only through a second parent", func(t *testing.T) {
+		t.Parallel()
+		p := newProjFixture(t)
+		p.project(p.store("axon"))
+		stored := p.head()
+		// side branch from the commit before the stored head, one commit of its
+		// own, then a no-ff merge of the stored head: the stored head is
+		// an ancestor of the new head, but not on its first-parent chain.
+		p.git("checkout", "-b", "side", stored+"~1")
+		p.addEvents(1, 6)
+		p.git("merge", "--no-ff", "-m", "merge stored head", stored)
+		p.spy.reset()
+		fa, sk := p.project(p.store("axon"))
+		wantFA, wantSK := p.fresh("axon")
+		requireSameIndex(t, "second parent", fa, sk, wantFA, wantSK)
+		if ranged, full := rangedLogs(p.spy.sub("log")); len(ranged) != 0 || len(full) != 1 {
+			t.Fatalf("logs: %d ranged, %d full, want one full (the stored order is not a prefix of this chain)", len(ranged), len(full))
+		}
+	})
+}

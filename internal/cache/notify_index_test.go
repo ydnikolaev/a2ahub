@@ -108,21 +108,30 @@ func TestBuildNotifyIndex_CompleteAddresseeSet(t *testing.T) {
 }
 
 // TestBuildNotifyIndex_FoldsOnce is AC10's own package-level half — a grep
-// assertion that this function calls buildIndex exactly once, never a
-// second artifact/event walk of its own.
+// assertion that this function builds through the one projectedIndex entry
+// point exactly once (which delegates to buildIndexOrdered's single walk),
+// never a second artifact/event walk of its own.
 func TestBuildNotifyIndex_FoldsOnce(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("mirror.go")
 	if err != nil {
 		t.Fatalf("read mirror.go: %v", err)
 	}
-	count := strings.Count(string(raw), "buildIndex(ctx")
-	// buildIndex's own func declaration ("func buildIndex(ctx ...") plus
-	// exactly one call site inside BuildNotifyIndex — never a second call,
-	// and never a second filepath.WalkDir anywhere in this file for
-	// artifacts/events.
-	if count != 2 {
-		t.Fatalf("found %d occurrences of `buildIndex(ctx` in mirror.go, want exactly 2 (the func decl + BuildNotifyIndex's one call)", count)
+	src := string(raw)
+	// BuildNotifyIndex's one call; the disk layer is off for it (nil projector).
+	if count := strings.Count(src, "projectedIndex(ctx, nil,"); count != 1 {
+		t.Fatalf("found %d `projectedIndex(ctx, nil,` calls in mirror.go, want exactly 1 (BuildNotifyIndex's)", count)
+	}
+	// buildIndex's own func declaration is the only `buildIndex(ctx` left in
+	// mirror.go: no caller builds around the entry point — and never a second
+	// filepath.WalkDir anywhere in this file for artifacts/events.
+	if count := strings.Count(src, "buildIndex(ctx"); count != 1 {
+		t.Fatalf("found %d occurrences of `buildIndex(ctx` in mirror.go, want exactly 1 (the func decl)", count)
+	}
+	// The one walk itself: buildIndexOrdered's declaration plus buildIndex's
+	// single call into it. Nothing else in this file builds an index.
+	if count := strings.Count(src, "buildIndexOrdered(ctx"); count != 2 {
+		t.Fatalf("found %d occurrences of `buildIndexOrdered(ctx` in mirror.go, want exactly 2 (the func decl + buildIndex's one call)", count)
 	}
 }
 
