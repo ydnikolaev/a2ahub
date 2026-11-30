@@ -944,3 +944,83 @@ func TestValidateManifestPreviousIDs(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateManifestParticipantPreviousIDs is devkit-asks-2026-11 P6: a
+// participant's `previous_ids` (written by `a2a space rename-system`) validates
+// clean as a list of distinct system ids that no participant is or was
+// elsewhere, and every other shape is exactly one POL-027 naming the offending
+// path. Like the space's own `previous_ids`, it is judged only on the path that
+// runs when space.yaml itself changes.
+func TestValidateManifestParticipantPreviousIDs(t *testing.T) {
+	t.Parallel()
+
+	const head = "schema: space/v1\nspace: demo\nmin_binary_version: 0.1.0\nparticipants:\n"
+	axon := "  - {system: axon, org: yura, section: axon, owners: [alice], status: active, joined: 2026-07-28}\n"
+	gamma := func(previous string) string {
+		return "  - system: gamma\n    org: yura\n    section: gamma\n    owners: [bob]\n    status: active\n    joined: 2026-07-29\n" + previous
+	}
+	left := "  - {system: old-one, org: yura, section: old-one, owners: [carol], status: left, joined: 2026-07-30}\n"
+
+	tests := []struct {
+		name     string
+		body     string
+		wantPath string // "" means the manifest must be valid
+	}{
+		{name: "no previous ids", body: axon + gamma("")},
+		{name: "one previous id", body: axon + gamma("    previous_ids: [beta]\n")},
+		{name: "a chain", body: axon + gamma("    previous_ids:\n      - beta\n      - gamma-0\n")},
+		{name: "a null is none", body: axon + gamma("    previous_ids:\n")},
+		{name: "not a list", body: axon + gamma("    previous_ids: beta\n"), wantPath: "participants.1.previous_ids"},
+		{name: "a mapping", body: axon + gamma("    previous_ids: {a: b}\n"), wantPath: "participants.1.previous_ids"},
+		{name: "an entry that is not an id", body: axon + gamma("    previous_ids: [Beta_1]\n"), wantPath: "participants.1.previous_ids.0"},
+		{name: "a number entry", body: axon + gamma("    previous_ids: [beta, 7]\n"), wantPath: "participants.1.previous_ids.1"},
+		{name: "a duplicate", body: axon + gamma("    previous_ids: [beta, beta]\n"), wantPath: "participants.1.previous_ids.1"},
+		{name: "the participant's own system", body: axon + gamma("    previous_ids: [gamma]\n"), wantPath: "participants.1.previous_ids.0"},
+		{name: "a collision with another participant's system", body: axon + gamma("    previous_ids: [axon]\n"), wantPath: "participants.1.previous_ids.0"},
+		{name: "a left participant's system", body: axon + left + gamma("    previous_ids: [old-one]\n"), wantPath: "participants.2.previous_ids.0"},
+		{
+			name:     "reuse across participants is reported once, on the later one",
+			body:     "  - system: axon\n    org: yura\n    section: axon\n    owners: [alice]\n    status: active\n    joined: 2026-07-28\n    previous_ids: [beta]\n" + gamma("    previous_ids: [beta]\n"),
+			wantPath: "participants.1.previous_ids.0",
+		},
+		{
+			name: "two participants with distinct histories are clean",
+			body: "  - system: axon\n    org: yura\n    section: axon\n    owners: [alice]\n    status: active\n    joined: 2026-07-28\n    previous_ids: [first]\n" + gamma("    previous_ids: [beta]\n"),
+		},
+	}
+
+	engine := mustEngine(t)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			raw := []byte(head + test.body + "vendored: []\n")
+			result, err := engine.ValidateManifest(raw)
+			if err != nil {
+				t.Fatalf("ValidateManifest: %v", err)
+			}
+			if test.wantPath == "" {
+				if !result.Valid || len(result.Violations) != 0 {
+					t.Fatalf("Valid = %v, violations = %+v, want a clean result", result.Valid, result.Violations)
+				}
+				return
+			}
+			if len(result.Violations) != 1 {
+				t.Fatalf("violations = %+v, want exactly one POL-027", result.Violations)
+			}
+			got := result.Violations[0]
+			if got.Code != "POL-027" || got.Class != ClassPolicy || got.Severity != SeverityReject || got.Path != test.wantPath {
+				t.Fatalf("violation = %+v, want POL-027 / policy / reject / path %q", got, test.wantPath)
+			}
+			perPR, err := engine.ValidateManifestPolicy(raw)
+			if err != nil {
+				t.Fatalf("ValidateManifestPolicy: %v", err)
+			}
+			for _, v := range perPR.Violations {
+				if v.Code == "POL-027" {
+					t.Fatalf("the every-PR policy path reported %+v, want participant previous_ids judged only when space.yaml changes", v)
+				}
+			}
+		})
+	}
+}

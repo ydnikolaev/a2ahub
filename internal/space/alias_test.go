@@ -121,3 +121,100 @@ func TestReadMirrorManifestAndRecordedPreviousIDs(t *testing.T) {
 		t.Fatalf("a recorded previous id resolved to %+v, %v; want b", ref, ok)
 	}
 }
+
+// chainedRenameManifest is a space whose participant renamed twice
+// (beta -> gamma -> delta) next to one that never did.
+const chainedRenameManifest = `schema: space/v1
+space: loop
+min_binary_version: 0.1.0
+participants:
+  - {system: axon, org: o, section: axon, owners: [a], status: active, joined: 2026-10-01}
+  - system: delta
+    org: o
+    section: delta
+    owners: [b]
+    status: active
+    joined: 2026-10-02
+    previous_ids:
+      - beta
+      - gamma
+`
+
+func TestParticipantPreviousSystemIDsReadsOnlyWellFormedEntries(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		row  string
+		want []string
+	}{
+		{name: "absent", row: "{system: a, status: active}", want: nil},
+		{name: "a flow list", row: "{system: a, status: active, previous_ids: [x, y]}", want: []string{"x", "y"}},
+		{name: "a scalar is not a list", row: "{system: a, status: active, previous_ids: x}", want: nil},
+		{name: "a mapping is not a list", row: "{system: a, status: active, previous_ids: {x: 1}}", want: nil},
+		{name: "non-string and empty entries are skipped", row: `{system: a, status: active, previous_ids: [x, 7, "", [z]]}`, want: []string{"x"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			// A malformed value must never fail the parse (every read verb parses).
+			m, err := ParseManifest([]byte("space: s\nparticipants:\n  - " + tc.row + "\n"))
+			if err != nil {
+				t.Fatalf("ParseManifest: %v", err)
+			}
+			if got := m.Participants[0].PreviousSystemIDs(); !slices.Equal(got, tc.want) {
+				t.Fatalf("PreviousSystemIDs() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCanonicalSystemFollowsAChainedRename(t *testing.T) {
+	t.Parallel()
+	m, err := ParseManifest([]byte(chainedRenameManifest))
+	if err != nil {
+		t.Fatalf("ParseManifest: %v", err)
+	}
+	if got := m.Participants[1].PreviousSystemIDs(); !slices.Equal(got, []string{"beta", "gamma"}) {
+		t.Fatalf("previous ids = %v, want [beta gamma]", got)
+	}
+	for id, want := range map[string]string{
+		"beta":    "delta", // two renames ago
+		"gamma":   "delta", // one rename ago
+		"delta":   "delta", // current
+		"axon":    "axon",  // never renamed
+		"unknown": "unknown",
+		"":        "",
+	} {
+		if got := m.CanonicalSystem(id); got != want {
+			t.Errorf("CanonicalSystem(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestOwnsSectionIsTheOwnAndThePreviousSectionsOnly(t *testing.T) {
+	t.Parallel()
+	m, err := ParseManifest([]byte(chainedRenameManifest))
+	if err != nil {
+		t.Fatalf("ParseManifest: %v", err)
+	}
+	for _, tc := range []struct {
+		system, dir string
+		want        bool
+	}{
+		{"delta", "delta", true},
+		{"delta", "gamma", true},
+		{"delta", "beta", true},
+		{"delta", "axon", false},   // another participant's section
+		{"axon", "beta", false},    // a previous id of someone else
+		{"axon", "axon", true},     // own
+		{"gamma", "gamma", true},   // a system owns its own name even when it is no longer listed
+		{"gamma", "beta", false},   // a previous id owns nothing: it is not a participant
+		{"ghost", "ghost", true},   // unlisted systems own only their own name
+		{"ghost", "beta", false},   //
+		{"delta", "delta2", false}, // a prefix is not ownership
+	} {
+		if got := m.OwnsSection(tc.system, tc.dir); got != tc.want {
+			t.Errorf("OwnsSection(%q, %q) = %v, want %v", tc.system, tc.dir, got, tc.want)
+		}
+	}
+}

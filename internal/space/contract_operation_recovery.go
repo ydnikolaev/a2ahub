@@ -429,6 +429,7 @@ func (r *ContractPublicationRecovery) verifyRecomputedPublication(
 		allowForkFallback:        record.Flags.AllowForkFallback,
 		allowSpaceInfrastructure: record.Flags.AllowSpaceInfrastructure,
 		replaceOrphanBranch:      record.Flags.ReplaceOrphanBranch,
+		writerPreviousIDs:        cloneWriterPreviousIDs(record.Flags.WriterPreviousIDs),
 	}
 	preparedDigest, err := preparedDataDigest(data)
 	if err != nil || preparedDigest != record.PreparedDigest {

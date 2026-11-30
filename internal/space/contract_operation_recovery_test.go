@@ -1,11 +1,13 @@
 package space
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,6 +213,13 @@ type contractRepairFixture struct {
 // its probe already run.
 func newContractRepairFixture(t *testing.T, recoveryHost contractPublicationRecoveryHost) contractRepairFixture {
 	t.Helper()
+	return newContractRepairFixtureWithPrevious(t, recoveryHost, nil)
+}
+
+// newContractRepairFixtureWithPrevious is the same head, published by a writer
+// that carries previousIDs (a participant renamed by `a2a space rename-system`).
+func newContractRepairFixtureWithPrevious(t *testing.T, recoveryHost contractPublicationRecoveryHost, previousIDs []string) contractRepairFixture {
+	t.Helper()
 	fx := spacefixture.New(t, "axon", "beta")
 	source := fx.Clone("axon")
 	probe := fx.Clone("beta")
@@ -273,6 +282,7 @@ func newContractRepairFixture(t *testing.T, recoveryHost contractPublicationReco
 		CommitMessage: "publish contract", CommitAuthorName: "a2a-axon", CommitAuthorEmail: "a2a-axon@a2ahub.invalid",
 		RemoteURL: fx.RemoteURL(), Repo: host.Repo{Owner: "acme", Name: "space"}, BaseBranch: "main",
 		PRTitle: "frozen title", PRBody: boundPRBody, MinBinaryVersion: "0.19.0",
+		WriterPreviousIDs: previousIDs,
 	}, PreparationContext{
 		TargetIdentity: "acme/space", BaseCommitSHA: base, ObservedSpaceFloor: "0.19.0",
 		FeatureFloor: "0.19.0", SchemaFloor: "0.19.0", ProfileFloor: "0.19.0", ProducerCompatibility: "0.19.0",
@@ -407,6 +417,32 @@ func TestContractPublicationRecoveryProvesRemoteTreeAndRepairsOnlyPR(t *testing.
 				t.Fatalf("Probe tampered recovery error = %v, want operation conflict", err)
 			}
 		})
+	}
+}
+
+// TestContractPublicationRecoveryCarriesTheWritersPreviousIDs: the previous ids
+// are part of the prepared digest, so a head published by a renamed writer is
+// recoverable only when the recovery record carries them. Without the carry the
+// recomputed digest differs and the probe refuses the head as tampered.
+func TestContractPublicationRecoveryCarriesTheWritersPreviousIDs(t *testing.T) {
+	t.Parallel()
+	fakePR := host.NewFakeHost()
+	recoveryHost := contractRecoveryTestHost{git: host.NewGitHubHost(nil, ""), pr: fakePR}
+	fixture := newContractRepairFixtureWithPrevious(t, recoveryHost, []string{"old"})
+	if got := fixture.record.Flags.WriterPreviousIDs; !slices.Equal(got, []string{"old"}) {
+		t.Fatalf("recovery record flags carry %v, want [old]", got)
+	}
+	result, err := fixture.recovery.RepairContractPublicationHead(t.Context(), fixture.listing.Heads[0], SubmissionRuntime{
+		RepoDir: fixture.probe, RemoteURL: fixture.fx.RemoteURL(), TargetIdentity: "acme/space", CurrentSpaceFloor: "0.19.0",
+	})
+	if err != nil || result.PRNumber <= 0 {
+		t.Fatalf("repair of a head published by a renamed writer: result=%+v err=%v", result, err)
+	}
+	// A record whose bytes carry no set still decodes as before: the key is
+	// omitted when empty, so legacy records keep their exact bytes.
+	plain, err := EncodeRecoveryV1(newContractRepairFixture(t, recoveryHost).record)
+	if err != nil || bytes.Contains(plain, []byte("writer_previous_ids")) {
+		t.Fatalf("a record without previous ids carries the key: %s (%v)", plain, err)
 	}
 }
 

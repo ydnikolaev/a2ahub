@@ -120,6 +120,7 @@ type preparedSubmissionData struct {
 	allowForkFallback        bool
 	allowSpaceInfrastructure bool
 	replaceOrphanBranch      bool
+	writerPreviousIDs        []string
 	preparedDigest           string
 	recoveryJSON             []byte
 	recoveryDigest           string
@@ -152,6 +153,9 @@ type preparedDigestPayload struct {
 	AllowForkFallback        bool                   `json:"allow_fork_fallback"`
 	AllowSpaceInfrastructure bool                   `json:"allow_space_infrastructure"`
 	ReplaceOrphanBranch      bool                   `json:"replace_orphan_branch"`
+	// WriterPreviousIDs is omitted when empty so every prepared digest and
+	// journal written before the field existed stays byte-identical.
+	WriterPreviousIDs []string `json:"writer_previous_ids,omitempty"`
 }
 
 // Submit preserves the compatibility one-shot API while routing through the
@@ -254,6 +258,7 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 		allowForkFallback:        candidate.AllowForkFallback,
 		allowSpaceInfrastructure: candidate.AllowSpaceInfrastructure,
 		replaceOrphanBranch:      candidate.ReplaceOrphanBranch,
+		writerPreviousIDs:        cloneWriterPreviousIDs(candidate.WriterPreviousIDs),
 	}
 	data.remoteIdentityDigest, err = canonicalRemoteIdentityDigest(candidate.RemoteURL, candidate.Repo)
 	if err != nil {
@@ -270,7 +275,7 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 		record.BaseBranch = data.baseBranch
 		record.Flags = RecoveryFlagsV1{
 			AllowForkFallback: data.allowForkFallback, AllowSpaceInfrastructure: data.allowSpaceInfrastructure,
-			ReplaceOrphanBranch: data.replaceOrphanBranch,
+			ReplaceOrphanBranch: data.replaceOrphanBranch, WriterPreviousIDs: cloneWriterPreviousIDs(data.writerPreviousIDs),
 		}
 		record.HeadBranch, record.OperationKey = data.headBranch, data.operationKey
 		record.PRBody, record.PRTitle = data.prBody, data.prTitle
@@ -397,10 +402,11 @@ func (p PreparedSubmission) verify() error {
 		record.Repository != repositoryIdentity(p.data.repository) || record.System != p.data.system ||
 		record.Verb != p.data.verb || record.PRTitle != p.data.prTitle || record.PRBody != p.data.prBody ||
 		!slices.Equal(record.ArtifactIDs, p.data.artifactIDs) ||
-		record.Flags != (RecoveryFlagsV1{
+		!record.Flags.equal(RecoveryFlagsV1{
 			AllowForkFallback:        p.data.allowForkFallback,
 			AllowSpaceInfrastructure: p.data.allowSpaceInfrastructure,
 			ReplaceOrphanBranch:      p.data.replaceOrphanBranch,
+			WriterPreviousIDs:        cloneWriterPreviousIDs(p.data.writerPreviousIDs),
 		}) {
 		return ErrPreparedDigestMismatch
 	}
@@ -424,6 +430,7 @@ func (p PreparedSubmission) submitRequest(runtime SubmissionRuntime) SubmitReque
 		Credential: runtime.Credential, AllowForkFallback: data.allowForkFallback,
 		ReplaceOrphanBranch:      data.replaceOrphanBranch,
 		AllowSpaceInfrastructure: data.allowSpaceInfrastructure,
+		WriterPreviousIDs:        data.writerPreviousIDs,
 	}
 }
 
@@ -450,8 +457,11 @@ func validatePreparedRequest(candidate SubmitRequest, preparation PreparationCon
 		return "", fmt.Errorf("%w: this write was prepared against space floor %s and the space now declares %s; re-run the command to prepare against the current floor",
 			ErrPreparedFloorStale, preparation.ObservedSpaceFloor, candidate.MinBinaryVersion)
 	}
+	if err := ValidateWriterPreviousIDs(candidate.System, candidate.WriterPreviousIDs); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrPreparedInvalid, err)
+	}
 	for _, mutation := range mutations {
-		if !sectionOK(candidate.System, mutation.Path) &&
+		if !sectionOK(candidate.System, candidate.WriterPreviousIDs, mutation.Path) &&
 			(!candidate.AllowSpaceInfrastructure || !spaceInfraOK(mutation.Path)) {
 			return "", fmt.Errorf("%w: %s", ErrWrongSection, mutation.Path)
 		}
@@ -575,7 +585,7 @@ func preparedDataDigest(data preparedSubmissionData) (string, error) {
 		HeadBranch: data.headBranch, BaseBranch: data.baseBranch, BaseCommitSHA: data.baseCommitSHA,
 		PRTitle: data.prTitle, PRBody: data.prBody,
 		AllowForkFallback: data.allowForkFallback, AllowSpaceInfrastructure: data.allowSpaceInfrastructure,
-		ReplaceOrphanBranch: data.replaceOrphanBranch,
+		ReplaceOrphanBranch: data.replaceOrphanBranch, WriterPreviousIDs: cloneWriterPreviousIDs(data.writerPreviousIDs),
 	}
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)
@@ -591,7 +601,17 @@ func clonePreparedData(data preparedSubmissionData) preparedSubmissionData {
 	data.artifactIDs = append([]string(nil), data.artifactIDs...)
 	data.mutations = cloneMutations(data.mutations)
 	data.recoveryJSON = append([]byte(nil), data.recoveryJSON...)
+	data.writerPreviousIDs = cloneWriterPreviousIDs(data.writerPreviousIDs)
 	return data
+}
+
+// cloneWriterPreviousIDs copies the list and reads an empty one as nil, so the
+// absent field and an empty one are the same value to the digest and the journal.
+func cloneWriterPreviousIDs(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	return append([]string(nil), ids...)
 }
 
 func cloneMutations(mutations []Mutation) []Mutation {
@@ -658,6 +678,7 @@ func validatePreparedSemantics(data preparedSubmissionData) error {
 		Repo: data.repository, BaseBranch: data.baseBranch, PRTitle: data.prTitle,
 		MinBinaryVersion: data.observedSpaceFloor, AllowForkFallback: data.allowForkFallback,
 		AllowSpaceInfrastructure: data.allowSpaceInfrastructure, ReplaceOrphanBranch: data.replaceOrphanBranch,
+		WriterPreviousIDs: cloneWriterPreviousIDs(data.writerPreviousIDs),
 	}
 	branchID, err := validatePreparedRequest(candidate, PreparationContext{
 		TargetIdentity: data.targetIdentity, ObservedSpaceFloor: data.observedSpaceFloor,

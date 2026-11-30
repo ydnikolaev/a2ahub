@@ -94,6 +94,14 @@ type Participant struct {
 	Status       fold.MembershipStatus `yaml:"status"`
 	Joined       string                `yaml:"joined"` // date, format per schema
 	Capabilities *Capabilities         `yaml:"capabilities,omitempty"`
+	// PreviousIDs is the raw `previous_ids` key of this participant: the
+	// system ids it carried before `a2a space rename-system`. It decodes as
+	// `any` for the same reason Manifest.PreviousIDs does: the frozen schema
+	// leaves the key open, so a typed target would fail ParseManifest — and
+	// every read verb with it — on one malformed value. Read it through
+	// PreviousSystemIDs; the verdict on a bad value is internal/validate's, at
+	// the write that introduces it.
+	PreviousIDs any `yaml:"previous_ids,omitempty"`
 }
 
 // UnmarshalYAML decodes one space.yaml participant entry, translating the
@@ -128,6 +136,7 @@ func (p *Participant) UnmarshalYAML(node *yaml.Node) error {
 		StatusRaw    string        `yaml:"status"`
 		Joined       string        `yaml:"joined"`
 		Capabilities *Capabilities `yaml:"capabilities,omitempty"`
+		PreviousIDs  any           `yaml:"previous_ids,omitempty"`
 	}
 	var raw participantAlias
 	if err := node.Decode(&raw); err != nil {
@@ -139,6 +148,7 @@ func (p *Participant) UnmarshalYAML(node *yaml.Node) error {
 	p.Owners = raw.Owners
 	p.Joined = raw.Joined
 	p.Capabilities = raw.Capabilities
+	p.PreviousIDs = raw.PreviousIDs
 	switch raw.StatusRaw {
 	case "active":
 		p.Status = fold.MembershipMember

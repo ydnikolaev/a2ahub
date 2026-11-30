@@ -207,6 +207,14 @@ func (c *SpaceCommand) runRename(ctx context.Context, args []string, stdio IO) i
 		_, _ = fmt.Fprintf(stdio.Stdout, "space rename: already submitted (PR %s, %s)\n", result.PRURL, result.State)
 		return 0
 	}
+	if result.State != space.WriteStateMerged {
+		// The config follows the space, and the space has not changed yet: a
+		// pending or unconfirmed write may still be refused or reverted, and a
+		// config already on the new id would then name a space that never
+		// became it. `a2a sync` repeats the heal once the rename is on main.
+		_, _ = fmt.Fprintf(stdio.Stdout, "space rename: %s -> %s submitted, not merged yet (state %s, PR %s); %s is left as it is — run `a2a sync` once the PR has merged\n", oldID, newID, result.State, result.PRURL, c.ProjectConfigPath)
+		return 0
+	}
 	_, _ = fmt.Fprintf(stdio.Stdout, "space rename: %s renamed to %s (space.yaml `space:` updated, %s kept in `previous_ids`; no artifact or event was rewritten)\n", oldID, newID, oldID)
 	c.spaceRenameHealOwnConfig(stdio, []string{oldID}, newID)
 	_, _ = fmt.Fprintf(stdio.Stdout, "space rename: every other member runs `a2a sync` once in its own repository; until then its config still says %s, which keeps resolving to this space\n", oldID)

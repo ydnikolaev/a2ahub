@@ -630,7 +630,7 @@ func TestSectionOKRejectsTraversal(t *testing.T) {
 		{"axon", "seomatrix/x.md", false},
 	}
 	for _, tc := range cases {
-		if got := sectionOK(tc.system, tc.path); got != tc.want {
+		if got := sectionOK(tc.system, nil, tc.path); got != tc.want {
 			t.Errorf("sectionOK(%q, %q) = %v, want %v", tc.system, tc.path, got, tc.want)
 		}
 	}

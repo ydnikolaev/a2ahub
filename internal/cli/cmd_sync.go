@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/release"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -132,6 +133,13 @@ func (c *SyncCommand) SetRefreshUpdateForTest(refreshUpdate func(ctx context.Con
 	c.refreshUpdate = refreshUpdate
 }
 
+// SetWriteFileForTest overrides the config-write seam the own-system heal writes
+// through (test-only DI, same convention as SetRefreshUpdateForTest), so a test
+// can make the write fail without relying on file modes.
+func (c *SyncCommand) SetWriteFileForTest(writeFile func(path string, data []byte, perm os.FileMode) error) {
+	c.writeFile = writeFile
+}
+
 // SetAvatarRefresher injects the project-local participant-avatar refresh.
 // The CLI package owns only the invocation point; GitHub I/O and the cache
 // format remain behind their core-package seams.
@@ -207,6 +215,11 @@ func (c *SyncCommand) Run(ctx context.Context, args []string, stdio IO) int {
 				}
 			}
 		}
+		// A participant renamed with `a2a space rename-system` lists this
+		// config's own system among its previous ids: bring the config up to it.
+		if fetchErr == nil && !c.healRenamedSystem(stdio, &cfg, ref, dir) {
+			allOK = false
+		}
 		if fetchErr != nil {
 			allOK = false
 			_, _ = fmt.Fprintf(stdio.Stderr, "sync: %s: %v\n", ref.ID, fetchErr)
@@ -272,6 +285,66 @@ func (c *SyncCommand) healRenamedSpace(stdio IO, cfg *space.ProjectConfig, idx i
 	}
 	_, _ = fmt.Fprintf(stdio.Stdout, "sync: %s: the space was renamed to %s — %s updated (mirror and pending writes kept)\n", oldID, manifest.Space, c.projectConfigPath)
 	return cfg.Spaces[idx], true
+}
+
+// healRenamedSystem rewrites this repository's own `system:` when the space's
+// manifest has renamed it (`a2a space rename-system`): cfg.System is no longer a
+// participant, and the participant that lists it among its previous ids is the
+// system it became. Inside one space the G4-gated manifest is the authority
+// members already trust for membership, so no local record is kept. It acts only
+// where the existing onThisMachine probe says yes (unknown never heals), and a
+// second sync finds cfg.System current and changes nothing.
+//
+// It reports false when a heal was due and could not be done: the config is
+// shared by every connected space and so cannot follow a rename in one of them,
+// the participant the manifest names is not a member, or the write failed. The
+// caller counts that against the sync's verdict, so a run that left the repository
+// on a stale id does not read as clean; the next sync repeats the heal.
+func (c *SyncCommand) healRenamedSystem(stdio IO, cfg *space.ProjectConfig, ref space.Ref, dir string) bool {
+	manifest, err := space.ReadMirrorManifest(dir)
+	if err != nil || cfg.System == "" {
+		return true
+	}
+	for _, p := range manifest.Participants {
+		if p.System == cfg.System {
+			return true
+		}
+	}
+	current := manifest.CanonicalSystem(cfg.System)
+	if current == cfg.System {
+		return true
+	}
+	if c.onThisMachine == nil || !c.onThisMachine(ref.RepoURL) {
+		_, _ = fmt.Fprintf(stdio.Stderr, "sync: %s: the space now calls this system %s, but it is not on this machine, so %s is left as it is\n", ref.ID, current, c.projectConfigPath)
+		return true
+	}
+	old := cfg.System
+	action := "sync: update " + c.projectConfigPath + " for the renamed system " + old
+	// The manifest is data from the space: only a well-formed id of a current
+	// member is written into this repository's config.
+	participant := spaceRenameSystemParticipant(manifest, current)
+	if !spaceSystemIDPattern.MatchString(current) || participant == nil || participant.Status != fold.MembershipMember {
+		spaceRefuse(stdio, action,
+			fmt.Sprintf("the space names %q as the new id of %s, which is not a current member of %s", current, old, ref.ID),
+			"ask the space's owner to check `a2a space show`; this repository's config is left as it is")
+		return false
+	}
+	if others := spaceRenameSystemSharedWith(*cfg, ref.ID); len(others) > 0 {
+		spaceRefuse(stdio, action, spaceRenameSystemSharedText(old, current, others),
+			spaceRenameSystemSharedHint)
+		return false
+	}
+	healed, err := spaceRenameSystemHealer{configPath: c.projectConfigPath, writeFile: c.writeFile}.heal(cfg, current)
+	if err != nil {
+		spaceRefuse(stdio, action,
+			fmt.Sprintf("the space renamed this system to %s, but the config could not be updated: %v", current, err),
+			"fix the cause named above and run `a2a sync` again")
+		return false
+	}
+	if healed {
+		_, _ = fmt.Fprintf(stdio.Stdout, "sync: %s: this system was renamed %s -> %s — %s updated\n", ref.ID, old, current, c.projectConfigPath)
+	}
+	return true
 }
 
 func (c *SyncCommand) refreshAuxiliaryCaches(ctx context.Context, stdio IO, refreshAvatars bool) {

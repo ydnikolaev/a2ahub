@@ -98,6 +98,9 @@ func (e *Engine) ValidateManifest(raw []byte) (Result, error) {
 	// and it is refused at the write that introduces a bad value, never on an
 	// unrelated pull request over an old one.
 	violations = append(violations, previousIDViolations(probe)...)
+	// A participant's own `previous_ids` (`a2a space rename-system`) is the same
+	// kind of key and is judged on the same path, for the same reason.
+	violations = append(violations, participantPreviousIDViolations(probe)...)
 	// Rule 4 (space-notify-2026-08 P1): the manifest's raw bytes carry no
 	// Telegram bot-token shape anywhere — not in a route, not in a
 	// comment, not in a stray key. Reuses POL-001/scanForSecrets rather
@@ -162,6 +165,82 @@ func previousIDViolations(probe manifestProbe) []Violation {
 		seen[id] = i
 		if id == probe.Space {
 			violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" is this space's current id"))
+		}
+	}
+	return violations
+}
+
+// participantPreviousIDViolations is POL-027 for a participant's `previous_ids`
+// key (`a2a space rename-system`): the system ids that participant carried
+// before it was renamed, which still address it. It must be a list of valid
+// system ids (the grammar of `system`), with no entry repeated, no entry the
+// participant's own current `system`, and no entry that any OTHER participant
+// is or was: a system id names one participant at a time, so a reused or
+// captured id would route one system's mail to another. `space leave` keeps a
+// left participant listed with its `system`, so its id is covered by the same
+// rule and a renamed system can never take a left one's name.
+//
+// An id previous to two participants is reported once, on the participant
+// listed later. An absent key, or an explicit null, is none and is clean; a
+// value that is not a list is reported rather than skipped, as for the space's
+// own `previous_ids`.
+func participantPreviousIDViolations(probe manifestProbe) []Violation {
+	// currentOwner and previousOwner map an id to the first participant that is,
+	// or was, it.
+	currentOwner := make(map[string]int, len(probe.Participants))
+	previousOwner := make(map[string]int)
+	for i, participant := range probe.Participants {
+		if participant.System != "" {
+			if _, taken := currentOwner[participant.System]; !taken {
+				currentOwner[participant.System] = i
+			}
+		}
+		entries, _ := participant.PreviousIDs.([]any)
+		for _, entry := range entries {
+			if id, ok := entry.(string); ok {
+				if _, taken := previousOwner[id]; !taken {
+					previousOwner[id] = i
+				}
+			}
+		}
+	}
+
+	var violations []Violation
+	for i, participant := range probe.Participants {
+		base := "participants." + strconv.Itoa(i) + ".previous_ids"
+		var entries []any
+		switch v := participant.PreviousIDs.(type) {
+		case nil:
+			continue
+		case []any:
+			entries = v
+		default:
+			violations = append(violations, previousIDViolation(base, "previous_ids must be a list of system ids"))
+			continue
+		}
+		seen := make(map[string]int, len(entries))
+		for j, entry := range entries {
+			path := base + "." + strconv.Itoa(j)
+			id, ok := entry.(string)
+			if !ok || !previousSpaceIDShape.MatchString(id) {
+				violations = append(violations, previousIDViolation(path, "a previous id must be a system id: lowercase letters and digits, hyphen-separated"))
+				continue
+			}
+			if prior, dup := seen[id]; dup {
+				violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" repeats "+base+"."+strconv.Itoa(prior)))
+				continue
+			}
+			seen[id] = j
+			switch owner, isCurrent := currentOwner[id]; {
+			case id == participant.System:
+				violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" is this participant's current system"))
+			case isCurrent:
+				violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" is participants."+strconv.Itoa(owner)+".system"))
+			default:
+				if first, claimed := previousOwner[id]; claimed && first < i {
+					violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" is already one of participants."+strconv.Itoa(first)+".previous_ids"))
+				}
+			}
 		}
 	}
 	return violations
@@ -234,6 +313,10 @@ type manifestParticipantProbe struct {
 	Section string   `yaml:"section"`
 	Owners  []string `yaml:"owners"`
 	Status  string   `yaml:"status"`
+	// PreviousIDs decodes as `any` for the same reason as the manifest's own:
+	// the frozen schema leaves the key open, and a typed target would let one
+	// malformed value collapse the whole decode into a single POL-002.
+	PreviousIDs any `yaml:"previous_ids"`
 }
 
 // manifestRouteParsed is the referential half's best-effort typed view of

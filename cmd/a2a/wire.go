@@ -230,10 +230,10 @@ func buildCommands() map[string]command {
 					}
 					cmd.Disconnect = cli.NewDisconnectCommand(p.projectConfig, p.machineConfig, p.projectRoot, cli.NewCacheBackedCacheRemover(cacheDirOf(p)))
 				}
-			case "update", "join", "set", "leave", "rename":
-				if args[0] == "set" || args[0] == "leave" || args[0] == "rename" {
-					// `set`, `leave` and `rename` validate their edited manifest with the
-					// product's engine before preparing the write (POL-027).
+			case "update", "join", "set", "leave", "rename", "rename-system":
+				if args[0] == "set" || args[0] == "leave" || args[0] == "rename" || args[0] == "rename-system" {
+					// `set`, `leave`, `rename` and `rename-system` validate their edited
+					// manifest with the product's engine before preparing the write (POL-027).
 					engine, err := newEngine()
 					if err != nil {
 						return fail(stderr, err)
@@ -242,6 +242,20 @@ func buildCommands() map[string]command {
 				}
 				if err := wireSpaceWrite(context.Background(), cmd, args[0], args[1:]); err != nil {
 					return fail(stderr, err)
+				}
+				if args[0] == "rename-system" {
+					// The dry run lists the artifacts naming the old id from the
+					// cache's passive snapshots. A store that cannot be built leaves
+					// the reader nil and keeps the reason, and the dry run prints it
+					// instead of listing none.
+					p, err := resolvePaths()
+					if err == nil {
+						var store *cache.Store
+						if store, err = buildStore(context.Background(), p); err == nil {
+							cmd.Artifacts = store
+						}
+					}
+					cmd.ArtifactsErr = err
 				}
 			}
 		}
@@ -1988,6 +2002,20 @@ func wireSpaceWrite(ctx context.Context, cmd *cli.SpaceCommand, verb string, arg
 	}
 
 	cmd.Funnel = space.NewWriteFunnel(h, cli.SpaceInfraNoValidation{}, funnelBuild())
+	if verb == "rename-system" {
+		// A local land is authored as `local:<system>` of the host that opened it,
+		// and V3 maps that author through the owners of the PR's own manifest. The
+		// rename rewrites the participant's `local:<old>` owner to `local:<new>`,
+		// so the land that carries the rewrite must be authored as the new id: the
+		// command asks for that host once the new id is validated.
+		cmd.LandFunnelFor = func(system string) (cli.SpaceSubmitFunnel, error) {
+			landHost, _, err := newHostOpenerFor(system)(ref.RepoURL)
+			if err != nil {
+				return nil, err
+			}
+			return space.NewWriteFunnel(landHost, cli.SpaceInfraNoValidation{}, funnelBuild()), nil
+		}
+	}
 	// The same host doubles as the capability probe: `space update` rewrites
 	// .github/workflows/, which GitHub refuses from a token without the
 	// `workflow` scope — checked BEFORE the plan is printed, not after the
