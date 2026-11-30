@@ -43,17 +43,9 @@ func ReadMirrorManifest(mirrorDir string) (Manifest, error) {
 	return ParseManifest(raw)
 }
 
-// MirrorPreviousIDs reads the `previous_ids` of the space.yaml in mirrorDir. A
-// mirror that is absent, unreadable or unparseable has none: an alias lookup
-// that cannot be answered is a miss, and the caller's own "not connected"
-// refusal then names the id.
-func MirrorPreviousIDs(mirrorDir string) []string {
-	manifest, err := ReadMirrorManifest(mirrorDir)
-	if err != nil {
-		return nil
-	}
-	return manifest.PreviousSpaceIDs()
-}
+// RecordedPreviousIDs is the lookup ResolveConnectedSpace's callers pass: the
+// previous ids the rename heal recorded on the config entry itself.
+func RecordedPreviousIDs(ref Ref) []string { return ref.PreviousIDs }
 
 // ResolveConnectedSpace finds the connected space an id names. An exact match
 // on a config id wins; otherwise the one connected ref whose mirror manifest

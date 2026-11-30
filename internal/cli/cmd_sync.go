@@ -63,6 +63,12 @@ type SyncCommand struct {
 	cacheDir string
 	// writeFile is the config-write seam (the heal writes the project config).
 	writeFile func(path string, data []byte, perm os.FileMode) error
+	// onThisMachine reports whether the space at a repo URL is on this machine's
+	// disk (the opened host's OnThisMachine capability). The heal runs only
+	// there: a credential is looked up by space id, so a manifest on a host must
+	// never re-key it, and `a2a space rename` refuses a hosted space anyway. Nil
+	// means unknown, and unknown never heals.
+	onThisMachine func(repoURL string) bool
 }
 
 // NewSyncCommand constructs the sync command. pending must not be nil
@@ -88,6 +94,11 @@ func NewSyncCommand(projectConfigPath, machineConfigPath, projectRoot string, pe
 
 // SetCacheDir injects the project's cache directory for the rename heal.
 func (c *SyncCommand) SetCacheDir(dir string) { c.cacheDir = dir }
+
+// SetHostProbe injects the on-this-machine probe the rename heal requires.
+func (c *SyncCommand) SetHostProbe(onThisMachine func(repoURL string) bool) {
+	c.onThisMachine = onThisMachine
+}
 
 // defaultRefreshUpdate builds the production refreshUpdate seam: it
 // resolves the T3 update-repo (compiled default, overridable via this
@@ -244,6 +255,10 @@ func (c *SyncCommand) healRenamedSpace(stdio IO, cfg *space.ProjectConfig, idx i
 		return space.Ref{}, false
 	}
 	oldID := cfg.Spaces[idx].ID
+	if c.onThisMachine == nil || !c.onThisMachine(cfg.Spaces[idx].RepoURL) {
+		_, _ = fmt.Fprintf(stdio.Stderr, "sync: %s: the space now calls itself %s, but it is not on this machine, so .a2a/config.yaml is left as it is; a credential here is keyed by the space id. If the rename is meant, run `a2a disconnect %s`, then `a2a connect` it again under %s\n", oldID, manifest.Space, oldID, manifest.Space)
+		return space.Ref{}, false
+	}
 	healer := spaceRenameHealer{configPath: c.projectConfigPath, cacheDir: c.cacheDir, machine: machine, writeFile: c.writeFile}
 	healed, err := healer.heal(cfg, oldID, manifest.Space)
 	if err != nil {

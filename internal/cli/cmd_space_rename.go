@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -518,6 +519,13 @@ func (h spaceRenameHealer) heal(cfg *space.ProjectConfig, oldID, newID string) (
 	healed := *cfg
 	healed.Spaces = append([]space.Ref(nil), cfg.Spaces...)
 	healed.Spaces[idx].ID = newID
+	// Record the old id on the entry: it is what the old id resolves through
+	// from now on (space.RecordedPreviousIDs), a claim this machine verified
+	// against the space's own manifest rather than one read live from a mirror.
+	healed.Spaces[idx].PreviousIDs = append([]string(nil), cfg.Spaces[idx].PreviousIDs...)
+	if !slices.Contains(healed.Spaces[idx].PreviousIDs, oldID) {
+		healed.Spaces[idx].PreviousIDs = append(healed.Spaces[idx].PreviousIDs, oldID)
+	}
 	if healed.Spaces[idx].MirrorLocation == "" {
 		// Pin only when the pin resolves to the directory the mirror is in now.
 		// Under a machine mirror_root an empty location still means the

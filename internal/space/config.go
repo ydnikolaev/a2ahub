@@ -80,6 +80,12 @@ type Ref struct {
 	// mirror root (§7.4); empty falls back to the project-relative
 	// default (see ResolveMirrorLocation).
 	MirrorLocation string `yaml:"mirror_location,omitempty"`
+	// PreviousIDs are the ids this entry carried before a space rename, written
+	// by the rename heal only after the space's own manifest listed them. They
+	// are what an old id resolves through (ResolveConnectedSpace): a claim
+	// recorded on this machine, never one read live from a mirror, so another
+	// space's manifest cannot capture an id this project uses.
+	PreviousIDs []string `yaml:"previous_ids,omitempty"`
 }
 
 // MachineConfig is `~/.config/a2a/config.yaml` (§7.4): NEVER committed.
