@@ -213,7 +213,7 @@ func newServerFromConfig(ctx context.Context, p Paths, build version.Build, buil
 		return nil, fmt.Errorf("mcp: load machine config: %w", err)
 	}
 
-	store, err := buildStore(ctx, cfg, machine, p, build)
+	store, err := buildStore(cfg, machine, p, build, open)
 	if err != nil {
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
@@ -356,13 +356,16 @@ func newServerFromConfig(ctx context.Context, p Paths, build version.Build, buil
 	// Spaces[0]-only root cause this phase closes for writes, just on the
 	// read-refresh seam instead of the write-funnel one).
 	refreshSpaces := append([]space.Ref(nil), cfg.Spaces...)
+	// The refresh asks the same gated resolver as the read Store: a space on
+	// this machine needs no credential, so a tool call there execs no gh.
+	refreshCredential := lazyReadCredential(cfg, machine, open)
 	srv.SetPreCall(func(ctx context.Context, tool string) error {
 		if tool == WorkToolName || tool == "a2a_contract" {
 			return nil
 		}
 		for _, ref := range refreshSpaces {
 			dir := space.ResolveMirrorLocation(p.ProjectRoot, ref, machine)
-			if err := space.CloneOrFetch(ctx, dir, ref.RepoURL, readMirrorCredential(ctx, ref.ID, machine)); err != nil {
+			if err := space.CloneOrFetch(ctx, dir, ref.RepoURL, refreshCredential(ctx, ref.ID)); err != nil {
 				return err
 			}
 		}
@@ -371,7 +374,11 @@ func newServerFromConfig(ctx context.Context, p Paths, build version.Build, buil
 	return srv, nil
 }
 
-func buildStore(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig, p Paths, build version.Build) (*cache.Store, error) {
+// buildStore builds the read Store. It resolves NO credential: a connected
+// space's `cmd:` reference (what `a2a connect` seeds is `cmd:gh auth token`)
+// would otherwise exec gh on every store build, which every MCP read triggers.
+// The Store asks lazyReadCredential only at the moment it actually fetches.
+func buildStore(cfg space.ProjectConfig, machine space.MachineConfig, p Paths, build version.Build, open host.Opener) (*cache.Store, error) {
 	mirrors := make([]cache.SpaceMirror, 0, len(cfg.Spaces))
 	for _, ref := range cfg.Spaces {
 		dir := space.ResolveMirrorLocation(p.ProjectRoot, ref, machine)
@@ -383,10 +390,11 @@ func buildStore(ctx context.Context, cfg space.ProjectConfig, machine space.Mach
 		}
 		mirrors = append(mirrors, cache.SpaceMirror{
 			SpaceID: ref.ID, Dir: dir, RepoURL: ref.RepoURL,
-			Credential: readMirrorCredential(ctx, ref.ID, machine), Manifest: manifest,
+			Manifest: manifest,
 		})
 	}
 	store := cache.NewStore(cfg.System, cacheDirOf(p), mirrors, time.Now, 0)
+	store.SetCredentialResolver(lazyReadCredential(cfg, machine, open))
 	// P19: a2a_read surfaces the update advisory on its text body from this
 	// store's UpdateNotice (checker inert here — MCP reads are cache-read-only
 	// for the notice per T3; sync/statusline/update --check refresh the cache).
@@ -700,6 +708,26 @@ func spaceIDs(refs []space.Ref) []string {
 		ids[i] = ref.ID
 	}
 	return ids
+}
+
+// lazyReadCredential is the read Store's mirror-refresh credential source,
+// called only when a fetch runs. It mirrors cmd/a2a's lazyReadCredential: the
+// space's host is opened first (no network) and a host whose declared
+// Capabilities().NeedsCredential is false (a space on this machine) gets the
+// empty credential, so `gh auth token` never runs for it. Every other space,
+// and any space whose host cannot be opened, resolves through
+// readMirrorCredential exactly as the eager read side did.
+func lazyReadCredential(cfg space.ProjectConfig, machine space.MachineConfig, open host.Opener) func(context.Context, string) host.Credential {
+	urls := make(map[string]string, len(cfg.Spaces))
+	for _, ref := range cfg.Spaces {
+		urls[ref.ID] = ref.RepoURL
+	}
+	return func(ctx context.Context, spaceID string) host.Credential {
+		if h, _, err := open(urls[spaceID]); err == nil && !h.Capabilities().NeedsCredential {
+			return host.Credential{}
+		}
+		return readMirrorCredential(ctx, spaceID, machine)
+	}
 }
 
 // readMirrorCredential resolves the credential a MIRROR REFRESH should carry
