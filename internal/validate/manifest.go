@@ -93,6 +93,11 @@ func (e *Engine) ValidateManifest(raw []byte) (Result, error) {
 	// `gates` or `flow` value. This path runs only when space.yaml itself
 	// changes (local-space-2026-10 spec 04 §T1.1, AC 1 and 2).
 	violations = append(violations, policyKeyViolations(raw)...)
+	// `previous_ids` (a space rename) is judged on this same path and for the
+	// same reason: it is a manifest policy key the frozen schema cannot type,
+	// and it is refused at the write that introduces a bad value, never on an
+	// unrelated pull request over an old one.
+	violations = append(violations, previousIDViolations(probe)...)
 	// Rule 4 (space-notify-2026-08 P1): the manifest's raw bytes carry no
 	// Telegram bot-token shape anywhere — not in a route, not in a
 	// comment, not in a stray key. Reuses POL-001/scanForSecrets rather
@@ -117,6 +122,63 @@ func policyKeyViolations(raw []byte) []Violation {
 		return nil
 	}
 	return checkGatesFlowVocabulary(map[string]any{"gates": keys.Gates, "flow": keys.Flow, "validation": keys.Validation})
+}
+
+// previousSpaceIDShape is the space id grammar of space.schema.json's `space`
+// pattern, without its scaffolding-sentinel carve-out: a previous id is a real
+// id the space once carried.
+var previousSpaceIDShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// previousIDViolations is POL-027 for the `previous_ids` key (`a2a space
+// rename`): it must be a list, each entry a valid space id, no entry repeated,
+// and the space's current id absent from it — an id that is both the name and a
+// previous name would resolve to two things. An absent key, or an explicit null,
+// is none and is clean. A value that cannot be read as a list is reported, not
+// skipped: previous_ids decides which ids resolve to this space, so a key
+// nothing could read is a key nothing should trust.
+func previousIDViolations(probe manifestProbe) []Violation {
+	var entries []any
+	switch v := probe.PreviousIDs.(type) {
+	case nil:
+		return nil
+	case []any:
+		entries = v
+	default:
+		return []Violation{previousIDViolation("previous_ids", "previous_ids must be a list of space ids")}
+	}
+	var violations []Violation
+	seen := make(map[string]int, len(entries))
+	for i, entry := range entries {
+		path := "previous_ids." + strconv.Itoa(i)
+		id, ok := entry.(string)
+		if !ok || !previousSpaceIDShape.MatchString(id) {
+			violations = append(violations, previousIDViolation(path, "a previous id must be a space id: lowercase letters and digits, hyphen-separated"))
+			continue
+		}
+		if prior, dup := seen[id]; dup {
+			violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" repeats previous_ids."+strconv.Itoa(prior)))
+			continue
+		}
+		seen[id] = i
+		if id == probe.Space {
+			violations = append(violations, previousIDViolation(path, "previous id "+strconv.Quote(id)+" is this space's current id"))
+		}
+	}
+	return violations
+}
+
+// previousIDViolation is POL-027 carrying a `previous_ids` finding. The code's
+// registry row names the key beside gates, flow and validation: all four are
+// manifest policy keys the frozen schema leaves open, refused at the write that
+// introduces the value.
+func previousIDViolation(path, message string) Violation {
+	return Violation{
+		Code:     "POL-027",
+		Class:    ClassPolicy,
+		Path:     path,
+		Message:  message,
+		Severity: SeverityReject,
+	}
 }
 
 // ValidateManifestPolicy runs the authority-map half of manifest validation
@@ -160,6 +222,11 @@ type manifestProbe struct {
 	// value itself, and each of its elements, reporting the malformation
 	// rather than going blind to it.
 	NotificationRoutes any `yaml:"notification_routes"`
+	// PreviousIDs decodes as `any` for the same reason as NotificationRoutes:
+	// the frozen schema leaves the key open, so a typed target would let one
+	// malformed value collapse the whole decode into a single POL-002.
+	// previousIDViolations type-asserts it and reports the malformation.
+	PreviousIDs any `yaml:"previous_ids"`
 }
 
 type manifestParticipantProbe struct {

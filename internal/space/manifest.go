@@ -35,6 +35,14 @@ type Manifest struct {
 	// held as `any` for the same reason as Gates and Flow. Read it through
 	// EffectiveValidation.
 	Validation any `yaml:"validation,omitempty"`
+	// PreviousIDs is the raw `previous_ids` key: the ids this space carried
+	// before a rename (`a2a space rename`). It decodes as `any` for the same
+	// reason as Gates: space.schema.json is byte-frozen, so nothing upstream
+	// guarantees a list, and a typed target would fail ParseManifest — and every
+	// read verb with it — on one malformed value. Read it through
+	// PreviousSpaceIDs; the verdict on a bad value is internal/validate's, at
+	// the write that introduces it.
+	PreviousIDs any `yaml:"previous_ids,omitempty"`
 
 	// Raw holds the exact bytes ParseManifest was given, so a caller can
 	// hand them, unmodified, to a ManifestValidator seam that needs the

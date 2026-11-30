@@ -134,6 +134,27 @@ type SpaceCommand struct {
 	// with --approve, removes through the very steps `a2a disconnect` runs.
 	// Nil refuses `delete` by name.
 	Disconnect spaceDisconnector
+
+	// --- `space rename` DI (devkit-asks-2026-11 P5) --------------------
+	//
+	// All zero-able: a command built without them refuses nothing it used to
+	// accept, and `rename` skips the step each one feeds (it never nil-panics).
+
+	// ProjectConfigPath is this project's `.a2a/config.yaml`. `rename` reads it
+	// to refuse an id another connected space already holds, and rewrites its
+	// entry for the renamed space once the rename has landed.
+	ProjectConfigPath string
+	// MachineConfigPath is the machine config, read only by `rename --dry-run`
+	// to name the credential entries keyed by the old id.
+	MachineConfigPath string
+	// CacheDir is the project's `.a2a/cache`, where the renamed space's pending
+	// markers and read projection live.
+	CacheDir string
+	// LookupEnv reports whether an environment variable is set (os.LookupEnv,
+	// DI'd from cmd/a2a: this package never reads the environment itself). Nil
+	// reads as "not set". `rename --dry-run` uses it for the name — never the
+	// value — of the old id's credential variable.
+	LookupEnv func(name string) (string, bool)
 }
 
 // spaceManifestValidator is this file's consumer-side seam over the manifest
@@ -159,19 +180,19 @@ func (c *SpaceCommand) Name() string { return "space" }
 
 // Synopsis implements cli.Command.
 func (c *SpaceCommand) Synopsis() string {
-	return "space scaffolding: init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>] | update [--space <id>] [--dry-run|--check] [--wait] [--approve] | join [--space <id>] [--approve] [--json] | set <gates|flow> <value> [--space <id>] [--approve] | leave <system> [--space <id>] [--approve] | delete --local <space-id> [--dir <path>] [--approve] — write/migrate a space tree from the embedded template, or create a local space, join it, set its policy, offboard a participant and delete it"
+	return "space scaffolding: init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>] | update [--space <id>] [--dry-run|--check] [--wait] [--approve] | join [--space <id>] [--approve] [--json] | set <gates|flow> <value> [--space <id>] [--approve] | leave <system> [--space <id>] [--approve] | rename <new-id> [--space <id>] [--dry-run] [--approve] | delete --local <space-id> [--dir <path>] [--approve] — write/migrate a space tree from the embedded template, or create a local space, join it, set its policy, offboard a participant, rename a local space and delete it"
 }
 
 // Run implements cli.Command.
 func (c *SpaceCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space <init|update|join|set|leave|delete> ...")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space <init|update|join|set|leave|rename|delete> ...")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-contract-change"))
 		return 2
 	}
 	sub, rest := args[0], args[1:]
 	if IsHelpArg(sub) {
-		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a space <init|update|join|set|leave|delete> ...")
+		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a space <init|update|join|set|leave|rename|delete> ...")
 		for _, s := range SpaceSubcommands() {
 			_, _ = fmt.Fprintf(stdio.Stdout, "  %-14s %s\n", s.Name, s.Synopsis)
 		}
@@ -188,6 +209,8 @@ func (c *SpaceCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return c.runSet(ctx, rest, stdio)
 	case "leave":
 		return c.runLeave(ctx, rest, stdio)
+	case "rename":
+		return c.runRename(ctx, rest, stdio)
 	case "delete":
 		return c.runDelete(ctx, rest, stdio)
 	default:
@@ -220,6 +243,7 @@ func SpaceSubcommands() []SpaceSubcommand {
 		{Name: "join", Synopsis: "add this project's system to a connected local space as an active participant, in one validated write"},
 		{Name: "set", Synopsis: "set the space's gates or flow policy in space.yaml, in one validated write (a manifest change, so it needs --approve in a confirm space)"},
 		{Name: "leave", Synopsis: "offboard a participant: set its manifest status to left, in one validated write (its section stays, read-only; `a2a submit` refuses a new request addressed to it)"},
+		{Name: "rename", Synopsis: "rename a local space: space.yaml takes the new id and keeps the old one in previous_ids, in one validated write; every member updates its config with `a2a sync`, and no artifact or event is rewritten (--dry-run lists everything it touches and changes nothing)"},
 		{Name: "delete", Synopsis: "delete a local space this machine holds (--local): shows its commits and other participants first, removes the repository only with --approve, and disconnects this project from it"},
 	}
 }
@@ -1999,6 +2023,11 @@ func spaceSetManifestKey(raw []byte, key, value string) ([]byte, error) {
 
 // spaceRawPolicy is a manifest's undecoded policy value for key.
 func spaceRawPolicy(m space.Manifest, key string) any {
+	if key == "space" {
+		// `space rename` sets the id through spaceSetManifestKey; the edit must
+		// read back as the new id.
+		return m.Space
+	}
 	if key == "gates" {
 		return m.Gates
 	}

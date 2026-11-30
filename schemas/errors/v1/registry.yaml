@@ -1254,7 +1254,7 @@ entries:
 
   - code: POL-027
     class: policy
-    title: A manifest's `gates`, `flow` or `validation` carries a value outside its vocabulary
+    title: A manifest's `gates`, `flow`, `validation` or `previous_ids` carries a value outside its vocabulary
     applies_to: >-
       internal/validate.checkGatesFlowVocabulary, run from
       (*Engine).ValidateManifest only (local-space-2026-10 spec 04 §T1.1, AC 1).
@@ -1268,6 +1268,12 @@ entries:
       ValidateManifestPolicy, which V3 runs on every pull request, so an old odd
       value never reds an unrelated PR (AC 2); the read side fails closed
       instead (an unknown `gates` reads as confirm, an unknown `flow` as full).
+      `previous_ids` (devkit-asks-2026-11 P5, `a2a space rename`) is the fourth
+      key it judges, by internal/validate.previousIDViolations, on the same
+      path and for the same reason: it must be a list, each entry a space id,
+      no entry repeated, and the space's current id absent from it. A value
+      that is not a list is refused rather than skipped, because the key decides
+      which ids resolve to the space.
     severity: reject
     mode_scope: v3-pr
     mode_scope_reason: >-

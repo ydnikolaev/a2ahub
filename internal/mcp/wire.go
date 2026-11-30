@@ -457,13 +457,26 @@ func buildWriteDeps(ctx context.Context, cfg space.ProjectConfig, machine space.
 
 	if len(cfg.Spaces) > 1 {
 		connected := spaceIDs(cfg.Spaces)
+		// A renamed space is still reachable by the id it carried before: the
+		// same lookup the CLI uses (space.ResolveConnectedSpace, ADR-019), so a
+		// caller holding the old id, or a config `a2a sync` has not healed,
+		// reaches the same space on both surfaces. An exact id never changes.
+		resolveAlias := func(id string) string {
+			ref, ok := space.ResolveConnectedSpace(cfg, id, func(r space.Ref) []string {
+				return space.MirrorPreviousIDs(space.ResolveMirrorLocation(p.ProjectRoot, r, machine))
+			})
+			if !ok {
+				return id
+			}
+			return ref.ID
+		}
 		primary.write.ResolveSpace = func(spaceID string) (WriteDeps, error) {
 			if spaceID == "" {
 				return WriteDeps{}, fmt.Errorf(
 					"mcp: space is required when multiple spaces are connected; connected spaces are %s",
 					strings.Join(connected, ", "))
 			}
-			b, ok := bySpace[spaceID]
+			b, ok := bySpace[resolveAlias(spaceID)]
 			if !ok {
 				return WriteDeps{}, fmt.Errorf(
 					"mcp: space %q is not connected; connected spaces are %s", spaceID, strings.Join(connected, ", "))
@@ -486,7 +499,7 @@ func buildWriteDeps(ctx context.Context, cfg space.ProjectConfig, machine space.
 					"mcp: space is required when multiple spaces are connected; connected spaces are %s",
 					strings.Join(connected, ", "))
 			}
-			b, ok := bySpace[spaceID]
+			b, ok := bySpace[resolveAlias(spaceID)]
 			if !ok {
 				return SubmitDeps{}, fmt.Errorf(
 					"mcp: space %q is not connected; connected spaces are %s", spaceID, strings.Join(connected, ", "))

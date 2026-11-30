@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/host"
@@ -56,6 +57,12 @@ type SyncCommand struct {
 	// injects the project-local avatar cache from cmd/a2a after mirrors have
 	// refreshed; errors are advisory because initials remain a complete UI.
 	refreshAvatars func(ctx context.Context) error
+	// cacheDir is the project's `.a2a/cache`: the heal below carries a renamed
+	// space's pending markers over to its new id and drops the old read
+	// projection. Empty skips that step (the config heal still runs).
+	cacheDir string
+	// writeFile is the config-write seam (the heal writes the project config).
+	writeFile func(path string, data []byte, perm os.FileMode) error
 }
 
 // NewSyncCommand constructs the sync command. pending must not be nil
@@ -75,8 +82,12 @@ func NewSyncCommand(projectConfigPath, machineConfigPath, projectRoot string, pe
 		resolveCredential: space.ResolveCredential,
 		refreshUpdate:     defaultRefreshUpdate(machineConfigPath),
 		refreshAvatars:    func(context.Context) error { return nil },
+		writeFile:         os.WriteFile,
 	}
 }
+
+// SetCacheDir injects the project's cache directory for the rename heal.
+func (c *SyncCommand) SetCacheDir(dir string) { c.cacheDir = dir }
 
 // defaultRefreshUpdate builds the production refreshUpdate seam: it
 // resolves the T3 update-repo (compiled default, overridable via this
@@ -166,12 +177,28 @@ func (c *SyncCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	}
 
 	allOK := true
-	for _, ref := range cfg.Spaces {
+	for i := range cfg.Spaces {
+		ref := cfg.Spaces[i]
 		dir := c.resolveMirror(c.projectRoot, ref, machine)
 		credential := mirrorCredential(ctx, c.resolveCredential, ref.ID, machine)
-		if err := c.cloneOrFetch(ctx, dir, ref.RepoURL, credential); err != nil {
+		fetchErr := c.cloneOrFetch(ctx, dir, ref.RepoURL, credential)
+		// A space renamed with `a2a space rename` now declares a new id and
+		// lists this config's id among its previous ids: bring the config up to
+		// it, before the id is used for anything below.
+		if fetchErr == nil {
+			if healed, ok := c.healRenamedSpace(stdio, &cfg, i, dir, machine); ok {
+				ref = healed
+				if newDir := c.resolveMirror(c.projectRoot, ref, machine); newDir != dir {
+					// An unpinnable mirror location (see spaceRenameHealer.heal):
+					// fetch it where the renamed entry now resolves.
+					dir = newDir
+					fetchErr = c.cloneOrFetch(ctx, dir, ref.RepoURL, credential)
+				}
+			}
+		}
+		if fetchErr != nil {
 			allOK = false
-			_, _ = fmt.Fprintf(stdio.Stderr, "sync: %s: %v\n", ref.ID, err)
+			_, _ = fmt.Fprintf(stdio.Stderr, "sync: %s: %v\n", ref.ID, fetchErr)
 			continue
 		}
 		if reconciler, ok := c.pending.(PendingMarkerReconciler); ok {
@@ -201,6 +228,35 @@ func (c *SyncCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 1
 	}
 	return 0
+}
+
+// healRenamedSpace updates cfg.Spaces[idx] — and the config file — when the
+// mirror in dir declares a new space id and lists the entry's id among its
+// previous ids (`a2a space rename`). It reports the healed ref. Any other
+// mismatch between the config id and the manifest is left alone: that is
+// `a2a connect`'s and `a2a doctor`'s to name, and the evidence this heal acts on
+// is the manifest's own previous_ids, never a guess. A failed heal is reported
+// and the old id keeps working (it resolves through previous_ids); a later sync
+// repeats it.
+func (c *SyncCommand) healRenamedSpace(stdio IO, cfg *space.ProjectConfig, idx int, dir string, machine space.MachineConfig) (space.Ref, bool) {
+	manifest, err := space.ReadMirrorManifest(dir)
+	if err != nil || !spaceRenameWanted(*cfg, idx, manifest) {
+		return space.Ref{}, false
+	}
+	oldID := cfg.Spaces[idx].ID
+	healer := spaceRenameHealer{configPath: c.projectConfigPath, cacheDir: c.cacheDir, machine: machine, writeFile: c.writeFile}
+	healed, err := healer.heal(cfg, oldID, manifest.Space)
+	if err != nil {
+		spaceRefuse(stdio, "sync: update "+c.projectConfigPath+" for the renamed space "+oldID,
+			fmt.Sprintf("the space was renamed to %s, but the config could not be updated: %v", manifest.Space, err),
+			"fix the cause named above and run `a2a sync` again; "+oldID+" keeps working meanwhile, because the space lists it in previous_ids")
+		return space.Ref{}, false
+	}
+	if !healed {
+		return space.Ref{}, false
+	}
+	_, _ = fmt.Fprintf(stdio.Stdout, "sync: %s: the space was renamed to %s — %s updated (mirror and pending writes kept)\n", oldID, manifest.Space, c.projectConfigPath)
+	return cfg.Spaces[idx], true
 }
 
 func (c *SyncCommand) refreshAuxiliaryCaches(ctx context.Context, stdio IO, refreshAvatars bool) {

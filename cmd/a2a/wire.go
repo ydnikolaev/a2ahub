@@ -230,9 +230,9 @@ func buildCommands() map[string]command {
 					}
 					cmd.Disconnect = cli.NewDisconnectCommand(p.projectConfig, p.machineConfig, p.projectRoot, cli.NewCacheBackedCacheRemover(cacheDirOf(p)))
 				}
-			case "update", "join", "set", "leave":
-				if args[0] == "set" || args[0] == "leave" {
-					// `set` and `leave` validate their edited manifest with the
+			case "update", "join", "set", "leave", "rename":
+				if args[0] == "set" || args[0] == "leave" || args[0] == "rename" {
+					// `set`, `leave` and `rename` validate their edited manifest with the
 					// product's engine before preparing the write (POL-027).
 					engine, err := newEngine()
 					if err != nil {
@@ -354,6 +354,7 @@ func buildCommands() map[string]command {
 			return fail(stderr, avatarErr)
 		}
 		cmd.SetAvatarRefresher(refreshAvatars)
+		cmd.SetCacheDir(cacheDirOf(p))
 		return cmd.Run(context.Background(), args, stdio(stdout, stderr))
 	}
 	m["await"] = func(args []string, stdout, stderr io.Writer) int {
@@ -1994,6 +1995,12 @@ func wireSpaceWrite(ctx context.Context, cmd *cli.SpaceCommand, verb string, arg
 	cmd.MirrorDir = mirrorDir
 	cmd.SpaceID = ref.ID
 	cmd.OwnSystem = cfg.System
+	// `space rename` reads and heals this project's config and cache, and names
+	// the id-keyed credentials; the other write verbs ignore all four.
+	cmd.ProjectConfigPath = p.projectConfig
+	cmd.MachineConfigPath = p.machineConfig
+	cmd.CacheDir = cacheDirOf(p)
+	cmd.LookupEnv = os.LookupEnv
 	cmd.HostCfg = cli.SubmitHostConfig{
 		RemoteURL:         ref.RepoURL,
 		Repo:              repo,
@@ -2091,13 +2098,22 @@ func spaceFlagValue(args []string) string {
 	return ""
 }
 
+// findSpace resolves an id to a connected space: an exact config id wins, and
+// otherwise the one space whose mirror manifest lists the id among its
+// `previous_ids` — so a draft minted before `a2a space rename`, or a config not
+// yet healed by `a2a sync`, still reaches its space. The lookup itself is
+// space.ResolveConnectedSpace, shared with the MCP server (ADR-019); only the
+// mirror path it reads is resolved here. A project whose paths cannot be
+// resolved gets the exact match alone.
 func findSpace(cfg space.ProjectConfig, spaceID string) (space.Ref, bool) {
-	for _, r := range cfg.Spaces {
-		if r.ID == spaceID {
-			return r, true
-		}
+	p, err := resolvePaths()
+	if err != nil {
+		return space.ResolveConnectedSpace(cfg, spaceID, nil)
 	}
-	return space.Ref{}, false
+	machine, _ := loadMachineConfigForWrite(p.machineConfig) // reason: an unreadable machine config only costs the alias lookup its mirror root; the exact match above does not need it
+	return space.ResolveConnectedSpace(cfg, spaceID, func(ref space.Ref) []string {
+		return space.MirrorPreviousIDs(space.ResolveMirrorLocation(p.projectRoot, ref, machine))
+	})
 }
 
 // connectedSpaceIDs lists the ids of every space registered in the project
