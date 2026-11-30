@@ -8,3 +8,132 @@ stdout '^\[\]$'
 
 exec a2a outbox --json
 stdout 'XR-axon-demo'
+
+# warm-read-spawns (devkit-asks-2026-11 P3): a read verb on an unchanged space
+# makes no history walk and no `gh`. A `git` and a `gh` shim go first on PATH,
+# log each spawn's argv and run the real thing; every verb below runs once to
+# warm the on-disk projection, the logs are removed, and the verb runs AGAIN on
+# the same mirror, binary and .a2a/cache. check-spawns.sh then judges that
+# second run only.
+#
+# The bounds are the spec's (03 §11): `rev-parse` at most once per index build
+# per mirror, `log` 0, `rev-list` 0, any other git subcommand 0, `gh` 0. They
+# are measured per verb, not guessed, and are upper bounds: a verb that gets
+# cheaper stays green, a verb that gains one spawn goes red naming itself.
+#
+# Nothing between a verb's warm-up and its measured run may touch .a2a/cache or
+# the binary: the projection key carries the executable's size and mtime and a
+# fingerprint of the mirror's working tree (spec 02 §11), and a changed key is
+# a rebuild, which spawns `git log`. `statusline` can launch a detached
+# `a2a sync` when the mirror or the update-check cache is stale, so the same two
+# staleness inputs statusline.txtar quiets are quieted here before any call, and
+# the lease is checked afterwards.
+exec sh -c 'i=0; while [ -e .a2a/cache/statusline-refresh.lease ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done'
+! exists .a2a/cache/statusline-refresh.lease
+exec sh -c 'touch .a2a/cache/mirrors/fixture-space/.git/HEAD .a2a/cache/mirrors/fixture-space/.git/FETCH_HEAD'
+exec sh -c 'for d in "$HOME/Library/Caches/a2a" "$HOME/.cache/a2a"; do mkdir -p "$d"; printf "{\"checked_at\":\"%s\",\"latest\":\"0.0.1\",\"source\":\"fixture\"}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$d/update-check.json"; done'
+mkdir shims spawns
+cp shim-git shims/git
+cp shim-gh shims/gh
+chmod 0755 shims/git
+chmod 0755 shims/gh
+env SPAWNS=$WORK/spawns SHIMS=$WORK/shims
+env PATH=$WORK/shims:$PATH
+# The configured credential reference (env:FIXTURE_TOKEN) is emptied, so a read
+# that resolved a credential would fall through to the machine's gh login and
+# reach the shim; with the token set, a regression would never reach `gh`.
+env FIXTURE_TOKEN=
+
+exec a2a inbox --json
+rm spawns/git.log
+rm spawns/gh.log
+exec a2a inbox --json
+exec sh check-spawns.sh inbox 2
+
+exec a2a outbox --json
+rm spawns/git.log
+rm spawns/gh.log
+exec a2a outbox --json
+exec sh check-spawns.sh outbox 2
+
+exec sh -c 'a2a statusline --json; echo "exit=$?"'
+rm spawns/git.log
+rm spawns/gh.log
+exec sh -c 'a2a statusline --json; echo "exit=$?"'
+stdout 'exit=11'
+exec sh check-spawns.sh statusline 1
+
+exec a2a show XR-axon-demo
+rm spawns/git.log
+rm spawns/gh.log
+exec a2a show XR-axon-demo
+exec sh check-spawns.sh show 1
+
+exec a2a thread thread:beta-20260722-c9h1
+rm spawns/git.log
+rm spawns/gh.log
+exec a2a thread thread:beta-20260722-c9h1
+exec sh check-spawns.sh thread 2
+
+exec a2a search --json demo
+rm spawns/git.log
+rm spawns/gh.log
+exec a2a search --json demo
+exec sh check-spawns.sh search 2
+
+exec a2a contracts --json
+rm spawns/git.log
+rm spawns/gh.log
+exec a2a contracts --json
+exec sh check-spawns.sh contracts 1
+
+! exists .a2a/cache/statusline-refresh.lease
+
+-- check-spawns.sh --
+# usage: check-spawns.sh <verb> <max rev-parse>
+# Judges the spawn logs the shims wrote during ONE warm run of <verb>.
+verb=$1
+max=$2
+git=$SPAWNS/git.log
+gh=$SPAWNS/gh.log
+[ -e "$git" ] || : > "$git"
+rev=$(grep -c '^rev-parse ' "$git")
+bad=$(grep -v '^rev-parse ' "$git")
+fail=0
+if [ "$rev" -gt "$max" ]; then
+  echo "warm $verb: $rev git rev-parse spawns, bound $max"
+  fail=1
+fi
+if [ -n "$bad" ]; then
+  echo "warm $verb: git spawns other than rev-parse (bound 0):"
+  echo "$bad"
+  fail=1
+fi
+if [ -e "$gh" ]; then
+  echo "warm $verb: gh spawned (bound 0):"
+  cat "$gh"
+  fail=1
+fi
+echo "warm $verb: rev-parse=$rev"
+exit $fail
+-- shim-git --
+#!/bin/sh
+# Logs "<subcommand> <argv>" then runs the real git: the first PATH entry is
+# this directory, so dropping it finds the git the harness would have used.
+sub=
+skip=0
+for a in "$@"; do
+  if [ "$skip" = 1 ]; then skip=0; continue; fi
+  case $a in
+    -C|-c|--git-dir|--work-tree) skip=1 ;;
+    -*) ;;
+    *) sub=$a; break ;;
+  esac
+done
+echo "$sub $*" >> "$SPAWNS/git.log"
+PATH=${PATH#"$SHIMS":}
+exec git "$@"
+-- shim-gh --
+#!/bin/sh
+echo "$*" >> "$SPAWNS/gh.log"
+exit 1
