@@ -162,6 +162,105 @@ func TestValidateAcceptsFlagAfterPositional(t *testing.T) {
 	}
 }
 
+// writePlaceholderQuestionDraft writes a question draft that is V1-VALID but
+// carries two template placeholders in free-text frontmatter fields (the shape
+// `a2a new` leaves behind): `title` is a schema string, so V1 accepts it, and
+// only POL-010 at submit refuses it.
+func writePlaceholderQuestionDraft(t *testing.T, dir, id string) string {
+	t.Helper()
+	content := "---\n" +
+		"schema: envelope/v1\n" +
+		"id: " + id + "\n" +
+		"type: question\n" +
+		"title: \"<one-line title>\"\n" +
+		"space: fixture-space\n" +
+		"from: axon\n" +
+		"to: [other]\n" +
+		"thread: " + cliFixtureThread + "\n" +
+		"actor: {kind: agent, name: bot}\n" +
+		"created: 2026-07-21T10:00:00Z\n" +
+		"category: clarification\n" +
+		"priority: p3\n" +
+		"blocking: true\n" +
+		"classification: internal\n" +
+		"needed_by: \"<YYYY-MM-DD>\"\n" +
+		"---\nbody\n"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	path := filepath.Join(dir, id+".md")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write draft: %v", err)
+	}
+	return path
+}
+
+// TestValidateAdvisesUnfilledPlaceholders is fb-20261123-96daf6's second half:
+// `a2a validate` said `valid: true` on a draft submit then refused with
+// POL-010, one placeholder at a time. V1 must stay clean (AC-401.1), so the
+// verb prints a NON-FAILING advisory per placeholder on stderr and leaves
+// stdout (the JSON), `valid` and the exit code exactly as they were.
+//
+// TEETH: deleting the adviseUnfilledPlaceholders call in ValidateCommand.Run
+// reds the stderr assertions; routing the advisory to stdout, or letting it
+// flip the exit code, reds the other three.
+func TestValidateAdvisesUnfilledPlaceholders(t *testing.T) {
+	t.Parallel()
+	stagingDir := t.TempDir()
+	writePlaceholderQuestionDraft(t, stagingDir, "XQ-axon-20260721-k500")
+
+	corpus, err := schema.Load()
+	if err != nil {
+		t.Fatalf("schema.Load: %v", err)
+	}
+	cmd := cli.NewValidateCommand(validate.New(corpus), stagingDir)
+
+	io, out, errOut := newIO()
+	code := cmd.Run(context.Background(), []string{"XQ-axon-20260721-k500"}, io)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (the advisory must never fail the verb); stdout=%s stderr=%s", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(out.String(), `"valid": true`) {
+		t.Fatalf("stdout must keep reporting valid: true; got %s", out.String())
+	}
+	if strings.Contains(out.String(), "POL-010") || strings.Contains(out.String(), "advisory") {
+		t.Fatalf("the JSON on stdout must stay byte-identical to a draft without placeholders; got %s", out.String())
+	}
+	for _, field := range []string{"needed_by", "title"} {
+		if !strings.Contains(errOut.String(), "advisory: ") || !strings.Contains(errOut.String(), field+" is still the template's own placeholder value") {
+			t.Fatalf("stderr must carry an advisory naming %q; got %q", field, errOut.String())
+		}
+	}
+	if got := strings.Count(errOut.String(), "will refuse this draft with POL-010"); got != 2 {
+		t.Fatalf("want one advisory line per placeholder (2), got %d: %q", got, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "--field title=") {
+		t.Fatalf("advisory must carry the --field fix; got %q", errOut.String())
+	}
+}
+
+// TestValidateNoAdvisoryOnFilledDraft is the other side: a draft with no
+// placeholder prints nothing extra, so the advisory is signal, not noise.
+func TestValidateNoAdvisoryOnFilledDraft(t *testing.T) {
+	t.Parallel()
+	stagingDir := t.TempDir()
+	writeQuestionDraft(t, stagingDir, "XQ-axon-20260721-k501", "axon", "other")
+
+	corpus, err := schema.Load()
+	if err != nil {
+		t.Fatalf("schema.Load: %v", err)
+	}
+	cmd := cli.NewValidateCommand(validate.New(corpus), stagingDir)
+
+	io, out, errOut := newIO()
+	if code := cmd.Run(context.Background(), []string{"XQ-axon-20260721-k501"}, io); code != 0 {
+		t.Fatalf("code = %d, want 0; stdout=%s stderr=%s", code, out.String(), errOut.String())
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("a filled draft must produce no advisory; got %q", errOut.String())
+	}
+}
+
 // TestSubmitForeignSectionRefusal is AC-201.3: an artifact whose `from`
 // does not match the configured own system is refused locally, exits
 // non-zero, and the write funnel is NEVER called (no git/network call).

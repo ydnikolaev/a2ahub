@@ -30,6 +30,26 @@ cp restricted.md .a2a/staging/restricted.md
 ! exec a2a submit .a2a/staging/restricted.md
 stderr 'POL-024'
 
+# fb-20261123-96daf6 (devkit-asks-2026-11 P4), stanza all-placeholders-once:
+# a work_request drafted the way the report drafts one leaves THREE template
+# placeholders (expected_response.shape, interim_behavior, needed_by). The
+# report read as "one placeholder per refusal, four submits for four fields".
+# On the real binary that does not reproduce: ONE refusal names every one of
+# them, each with its --field fix. The three codes are matched inside a single
+# regexp with no (?s), so they must all sit on the SAME refusal line — a
+# refusal that named one placeholder and left the rest to the next submit
+# cannot satisfy it.
+#
+# The draft goes through `a2a new` rather than a fixture file so the three
+# placeholders are the ones the shipped template really renders; the id is
+# minted, hence the shell glob.
+exec a2a new work_request --to beta --field title=repro --field space=fixture-space --field category=fix --acceptance-criterion 'AC one' --body-file body.md
+stdout 'drafted XW-'
+! exec sh -c 'a2a submit .a2a/staging/XW-axon-*.md'
+stderr 'POL-010 expected_response\.shape: .*--field expected_response\.shape=.*POL-010 interim_behavior: .*--field interim_behavior=.*POL-010 needed_by: .*--field needed_by='
+# one refusal, not three: the verb printed a single `submit:` line
+! stderr 'submit: .*submit: '
+
 -- foreign.md --
 ---
 schema: envelope/v1
@@ -67,3 +87,6 @@ blocking: true
 classification: restricted
 ---
 body
+
+-- body.md --
+The reproduction body.
