@@ -314,8 +314,8 @@ func TestSpaceInitResidualStepsOmitServerEnforcement(t *testing.T) {
 func TestSpaceSubcommandsMatchesDispatch(t *testing.T) {
 	t.Parallel()
 	subs := cli.SpaceSubcommands()
-	if len(subs) != 7 || subs[0].Name != "init" || subs[1].Name != "update" || subs[2].Name != "join" || subs[3].Name != "set" || subs[4].Name != "leave" || subs[5].Name != "rename" || subs[6].Name != "delete" {
-		t.Fatalf("SpaceSubcommands() = %+v, want exactly seven rows named \"init\", \"update\", \"join\", \"set\", \"leave\", \"rename\", \"delete\"", subs)
+	if len(subs) != 8 || subs[0].Name != "init" || subs[1].Name != "update" || subs[2].Name != "join" || subs[3].Name != "set" || subs[4].Name != "leave" || subs[5].Name != "rename" || subs[6].Name != "rename-system" || subs[7].Name != "delete" {
+		t.Fatalf("SpaceSubcommands() = %+v, want exactly eight rows named \"init\", \"update\", \"join\", \"set\", \"leave\", \"rename\", \"rename-system\", \"delete\"", subs)
 	}
 	for _, s := range subs {
 		if s.Synopsis == "" {

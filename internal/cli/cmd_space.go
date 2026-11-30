@@ -66,6 +66,14 @@ type SpaceCommand struct {
 	// Funnel is the write-funnel seam (submitFunnel, cmd_submit.go) — reused
 	// as-is, no second funnel entry point.
 	Funnel submitFunnel
+	// LandFunnelFor opens the write funnel whose host authors a local land as
+	// the given system. `rename-system` asks for the NEW id's: the land carries
+	// the rewrite of the participant's `local:<old>` owner to `local:<new>`, and
+	// V3 maps a land's author through the owners of the manifest that land
+	// carries, so a land authored as the old id would be refused as unmapped.
+	// Nil keeps Funnel, which is what a test double and a host that does not
+	// author lands by system want.
+	LandFunnelFor func(system string) (SpaceSubmitFunnel, error)
 	// MirrorDir is the connected space's local mirror clone working
 	// directory (same role as SubmitCommand.mirrorDir).
 	MirrorDir string
@@ -155,12 +163,27 @@ type SpaceCommand struct {
 	// reads as "not set". `rename --dry-run` uses it for the name — never the
 	// value — of the old id's credential variable.
 	LookupEnv func(name string) (string, bool)
+
+	// Artifacts is the cache's passive read model, which `rename-system
+	// --dry-run` lists the artifacts naming the old id from (devkit-asks-2026-11
+	// P6). Nil-able: the dry run then says the artifacts could not be read
+	// rather than reporting none.
+	Artifacts spaceArtifactReader
+	// ArtifactsErr is why Artifacts is nil when the wiring tried to build it and
+	// could not; the dry run prints it rather than reporting an empty list.
+	ArtifactsErr error
 }
 
 // spaceManifestValidator is this file's consumer-side seam over the manifest
 // validator (rails ISP/DI); *validate.Engine satisfies it structurally.
 type spaceManifestValidator interface {
 	ValidateManifest(raw []byte) (validate.Result, error)
+}
+
+// SpaceSubmitFunnel is the write-funnel seam `LandFunnelFor` hands back: the one
+// method the space verbs submit through (satisfied by *space.WriteFunnel).
+type SpaceSubmitFunnel interface {
+	Submit(ctx context.Context, req space.SubmitRequest) (space.WriteResult, error)
 }
 
 // NewSpaceCommand constructs the space command. templateFiles is the
@@ -180,19 +203,19 @@ func (c *SpaceCommand) Name() string { return "space" }
 
 // Synopsis implements cli.Command.
 func (c *SpaceCommand) Synopsis() string {
-	return "space scaffolding: init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>] | update [--space <id>] [--dry-run|--check] [--wait] [--approve] | join [--space <id>] [--approve] [--json] | set <gates|flow> <value> [--space <id>] [--approve] | leave <system> [--space <id>] [--approve] | rename <new-id> [--space <id>] [--dry-run] [--approve] | delete --local <space-id> [--dir <path>] [--approve] — write/migrate a space tree from the embedded template, or create a local space, join it, set its policy, offboard a participant, rename a local space and delete it"
+	return "space scaffolding: init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>] | update [--space <id>] [--dry-run|--check] [--wait] [--approve] | join [--space <id>] [--approve] [--json] | set <gates|flow> <value> [--space <id>] [--approve] | leave <system> [--space <id>] [--approve] | rename <new-id> [--space <id>] [--dry-run] [--approve] | rename-system <old> <new> [--space <id>] [--dry-run] [--approve] | delete --local <space-id> [--dir <path>] [--approve] — write/migrate a space tree from the embedded template, or create a local space, join it, set its policy, offboard a participant, rename a local space, rename one of its participants and delete it"
 }
 
 // Run implements cli.Command.
 func (c *SpaceCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space <init|update|join|set|leave|rename|delete> ...")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space <init|update|join|set|leave|rename|rename-system|delete> ...")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-contract-change"))
 		return 2
 	}
 	sub, rest := args[0], args[1:]
 	if IsHelpArg(sub) {
-		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a space <init|update|join|set|leave|rename|delete> ...")
+		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a space <init|update|join|set|leave|rename|rename-system|delete> ...")
 		for _, s := range SpaceSubcommands() {
 			_, _ = fmt.Fprintf(stdio.Stdout, "  %-14s %s\n", s.Name, s.Synopsis)
 		}
@@ -211,6 +234,8 @@ func (c *SpaceCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return c.runLeave(ctx, rest, stdio)
 	case "rename":
 		return c.runRename(ctx, rest, stdio)
+	case "rename-system":
+		return c.runRenameSystem(ctx, rest, stdio)
 	case "delete":
 		return c.runDelete(ctx, rest, stdio)
 	default:
@@ -244,6 +269,7 @@ func SpaceSubcommands() []SpaceSubcommand {
 		{Name: "set", Synopsis: "set the space's gates or flow policy in space.yaml, in one validated write (a manifest change, so it needs --approve in a confirm space)"},
 		{Name: "leave", Synopsis: "offboard a participant: set its manifest status to left, in one validated write (its section stays, read-only; `a2a submit` refuses a new request addressed to it)"},
 		{Name: "rename", Synopsis: "rename a local space: space.yaml takes the new id and keeps the old one in previous_ids, in one validated write; every member updates its config with `a2a sync`, and no artifact or event is rewritten (--dry-run lists everything it touches and changes nothing)"},
+		{Name: "rename-system", Synopsis: "rename a participant of a local space, run from that system's own repository: space.yaml gives it the new id and section and keeps the old id in its previous_ids, in one validated write; no artifact or event is rewritten (--dry-run lists everything it touches and changes nothing)"},
 		{Name: "delete", Synopsis: "delete a local space this machine holds (--local): shows its commits and other participants first, removes the repository only with --approve, and disconnects this project from it"},
 	}
 }

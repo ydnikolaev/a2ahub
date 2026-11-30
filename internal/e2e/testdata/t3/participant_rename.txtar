@@ -1,0 +1,250 @@
+# devkit-asks-2026-11 P6 (XW-devkit-20261130-07k3): `a2a space rename-system`
+# renames a participant of a local space. The renamed system writes every new
+# artifact under its new id and section; the old id still reaches it wherever an
+# id or address is read; artifacts written before the rename keep their ids,
+# paths and bytes, and an open thread carries on. The section moves with the id
+# (spec 06 §11): a participant owns its own section and the sections of its
+# previous ids, so `XC-beta-feed` 1.1.0 by gamma lands under beta/.
+#
+# No GitHub: the token variables are emptied and the API root is a closed port,
+# so a write that wrongly reached for GitHub fails loudly.
+env A2A_GITHUB_API=http://127.0.0.1:1
+env FIXTURE_TOKEN=
+env A2A_TOKEN_MASTER_SPACE=
+cd $WORK
+mkdir loop-a
+mkdir loop-b
+exec a2a space init loop --local --dir spaces/loop.git
+cd $WORK/loop-a
+exec a2a init --system axon --space $WORK/spaces/loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/loop.git
+exec a2a space join --approve
+stdout 'axon joined loop'
+cd $WORK/loop-b
+exec a2a init --system beta --space $WORK/spaces/loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/loop.git
+exec a2a space join --approve
+stdout 'beta joined loop'
+
+# Before the rename: beta publishes a contract and axon adopts it; axon asks
+# beta a question (an open thread addressed to the old id); beta stages a draft
+# whose `from:` is the old id.
+exec a2a contract new feed
+cp $WORK/feed-contract.md .a2a/staging/XC-beta-feed.md
+cp $WORK/feed-contract.md .a2a/staging/beta/provides/feed/contract.md
+exec a2a submit .a2a/staging/XC-beta-feed.md
+stdout 'merged it'
+exec a2a sync
+exec a2a contract publish --approve --version 1.0.0 --staging .a2a/staging/beta/provides/feed XC-beta-feed
+stdout 'submitted XC-beta-feed@1.0.0'
+cd $WORK/loop-a
+exec a2a sync
+exec a2a contract adopt XC-beta-feed
+stdout 'merged'
+mkdir .a2a/staging
+cp $WORK/q-axon.md .a2a/staging/XQ-axon-20261028-c0a1.md
+exec a2a submit .a2a/staging/XQ-axon-20261028-c0a1.md
+stdout 'merged it'
+cd $WORK/loop-b
+cp $WORK/q-pre-rename.md .a2a/staging/XQ-beta-20261028-d0b1.md
+exec a2a sync
+exec git --git-dir=$WORK/spaces/loop.git rev-parse main
+cp stdout $WORK/main-before-rename.txt
+exec git --git-dir=$WORK/spaces/loop.git show main:beta/provides/feed/contract.md
+cp stdout $WORK/feed-before.txt
+
+# ac1: the dry run lists the file it changes, the artifacts that name the old
+# id, and the member that must sync; it changes nothing and needs no --approve.
+exec a2a space rename-system beta gamma --dry-run
+stdout 'dry run'
+stdout 'beta -> gamma'
+stdout 'space.yaml'
+stdout 'XQ-axon-20261028-c0a1'
+stdout 'XC-beta-feed'
+stdout 'axon'
+exec git --git-dir=$WORK/spaces/loop.git rev-parse main
+cmp stdout $WORK/main-before-rename.txt
+grep '^system: beta$' .a2a/config.yaml
+
+# Only the renamed system renames itself.
+cd $WORK/loop-a
+! exec a2a space rename-system beta gamma --approve
+cd $WORK/loop-b
+
+# Apply: one land, G4. The participant reads gamma with its own section and the
+# old id among its previous ids; this repository's config follows.
+! exec a2a space rename-system beta gamma
+stderr 'G4'
+exec a2a space rename-system beta gamma --approve
+stdout 'renamed beta to gamma'
+exec git --git-dir=$WORK/spaces/loop.git show main:space.yaml
+stdout 'system: gamma'
+stdout 'section: gamma'
+stdout '- beta'
+# A local land authors as local:<system> and V3 maps that author to a system
+# through the participant's owners: the owner entry moved with the id, and the
+# land that carried it was itself authored as the new id (it would have been
+# refused as AUTHZ-001, "PR author local:beta is not mapped", otherwise).
+stdout 'local:gamma'
+! stdout 'local:beta'
+grep '^system: gamma$' .a2a/config.yaml
+exec a2a space rename-system beta gamma --approve
+stdout 'already renamed'
+
+# ac3: history untouched. The pre-rename artifacts keep their ids, paths and
+# bytes, and the first-parent history still holds the earlier lands.
+exec git --git-dir=$WORK/spaces/loop.git show main:beta/provides/feed/contract.md
+cmp stdout $WORK/feed-before.txt
+exec git --git-dir=$WORK/spaces/loop.git log --first-parent --merges --format=%s main
+stdout 'submit/XQ-axon-20261028-c0a1'
+
+-- feed-contract.md --
+---
+schema: envelope/v2
+id: XC-beta-feed
+type: contract
+title: The feed contract under test
+space: loop
+from: beta
+to: [axon]
+actor: {kind: agent, name: e2e}
+created: 2026-10-28T16:01:01Z
+category: api
+priority: p3
+blocking: false
+classification: internal
+version: 0.0.0
+schema_format: json-schema-2020-12
+compat_policy: default
+thread: thread:beta-20261028-feed
+artifacts:
+    - path: schema/feed.schema.json
+      role: schema
+      normative: true
+      media_type: application/schema+json
+    - path: fixtures/valid/feed.json
+      role: valid-fixture
+      normative: true
+      media_type: application/json
+      conforms_to: schema/feed.schema.json
+    - path: fixtures/invalid/feed.json
+      role: invalid-fixture
+      normative: true
+      media_type: application/json
+      conforms_to: schema/feed.schema.json
+---
+# Feed
+
+One paragraph describing the feed in the consumer's terms.
+
+## What it covers
+
+Feeds, with no deliberate exclusions.
+
+## Error shape
+
+The consumer reads a refusal as a typed error.
+
+-- feed-contract-v11.md --
+---
+schema: envelope/v2
+id: XC-beta-feed
+type: contract
+title: The feed contract under test
+space: loop
+from: beta
+to: [axon]
+actor: {kind: agent, name: e2e}
+created: 2026-10-28T16:01:01Z
+category: api
+priority: p3
+blocking: false
+classification: internal
+version: 1.0.0
+schema_format: json-schema-2020-12
+compat_policy: default
+thread: thread:beta-20261028-feed
+artifacts:
+    - path: schema/feed.schema.json
+      role: schema
+      normative: true
+      media_type: application/schema+json
+    - path: fixtures/valid/feed.json
+      role: valid-fixture
+      normative: true
+      media_type: application/json
+      conforms_to: schema/feed.schema.json
+    - path: fixtures/invalid/feed.json
+      role: invalid-fixture
+      normative: true
+      media_type: application/json
+      conforms_to: schema/feed.schema.json
+---
+# Feed
+
+One paragraph describing the feed in the consumer's terms, now with a note.
+
+## What it covers
+
+Feeds, with no deliberate exclusions.
+
+## Error shape
+
+The consumer reads a refusal as a typed error.
+
+-- q-axon.md --
+---
+schema: envelope/v1
+id: XQ-axon-20261028-c0a1
+type: question
+title: A question to beta before beta is renamed
+space: loop
+from: axon
+to: [beta]
+thread: thread:axon-20261028-c0a1
+actor: {kind: agent, name: bot}
+created: 2026-10-28T17:00:00Z
+category: clarification
+priority: p3
+blocking: true
+classification: internal
+---
+body
+
+-- q-axon-after.md --
+---
+schema: envelope/v1
+id: XQ-axon-20261028-c0a2
+type: question
+title: A question addressed to the old id after the rename
+space: loop
+from: axon
+to: [beta]
+thread: thread:axon-20261028-c0a2
+actor: {kind: agent, name: bot}
+created: 2026-10-28T17:30:00Z
+category: clarification
+priority: p3
+blocking: true
+classification: internal
+---
+body
+
+-- q-pre-rename.md --
+---
+schema: envelope/v1
+id: XQ-beta-20261028-d0b1
+type: question
+title: A draft staged before beta was renamed
+space: loop
+from: beta
+to: [axon]
+thread: thread:beta-20261028-d0b1
+actor: {kind: agent, name: bot}
+created: 2026-10-28T18:00:00Z
+category: clarification
+priority: p3
+blocking: true
+classification: internal
+---
+body

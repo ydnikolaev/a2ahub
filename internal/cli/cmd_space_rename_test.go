@@ -19,7 +19,9 @@ import (
 // space as acme. It returns the command, the funnel, and the project's paths.
 func renameCommand(t *testing.T, manifest string, configured ...space.Ref) (cmd renameFixture) {
 	t.Helper()
-	cmd.funnel = &fakeSubmitFunnel{}
+	// A land that merged in this call: the state the config heal waits for. A
+	// test of a land that has not merged sets funnel.result itself.
+	cmd.funnel = &fakeSubmitFunnel{result: space.WriteResult{State: space.WriteStateMerged, PRNumber: 1, PRURL: "https://example.invalid/pr/1"}}
 	cmd.SpaceCommand = policyCommand(t, manifest, spaceLocalCaps, cmd.funnel)
 	dir := t.TempDir()
 	cmd.configPath = filepath.Join(dir, ".a2a", "config.yaml")

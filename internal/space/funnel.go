@@ -220,6 +220,19 @@ type SubmitRequest struct {
 	// already parsed the manifest; the funnel does not parse YAML).
 	MinBinaryVersion string
 
+	// WriterPreviousIDs are the system ids the writing System carried before
+	// `a2a space rename-system` (space.yaml's participant `previous_ids`). Like
+	// MinBinaryVersion, the caller reads them from the manifest it already
+	// parsed: the funnel parses no YAML. The section guard then admits a path
+	// under one of them IN ADDITION TO System's own section, and nothing else,
+	// so a renamed system still writes to the sections its earlier artifacts
+	// live in (a new version of a contract it published under its old id)
+	// while a third system still cannot. Empty is the default and changes
+	// nothing: the guard, the prepared digest and the journal are
+	// byte-identical to a write that never had the field. It is frozen into the
+	// prepared write, so a resumed or recovered write re-checks the same set.
+	WriterPreviousIDs []string
+
 	// AllowSpaceInfrastructure opts THIS write into admitting the fixed set
 	// of space-infrastructure paths ("space.yaml", "CODEOWNERS",
 	// "BRANCH-PROTECTION.md", anything under ".github/") past the section
@@ -1685,14 +1698,28 @@ const manualForkAdvice = "no write access and no automatic fork — fork the rep
 // job is to enforce the single-writer boundary (D-002's single write funnel
 // + section ownership — plan §4.2; NOT D-014, which is the unrelated
 // data-never-instructions stance).
-func sectionOK(system, path string) bool {
+//
+// previousIDs are the system ids the writer carried before a rename
+// (SubmitRequest.WriterPreviousIDs): a path under one of them is the writer's
+// too, because a rename moves no artifact and its earlier ones keep their
+// section. Nothing else is widened: a previous id of ANOTHER system, or the
+// writer's own current name when it is not the path's directory, is not.
+func sectionOK(system string, previousIDs []string, path string) bool {
 	if !isCleanRelativePath(path) {
 		return false
 	}
 	if path == "decisions" || hasPathPrefix(path, "decisions/") {
 		return true
 	}
-	return path == system || hasPathPrefix(path, system+"/")
+	if path == system || hasPathPrefix(path, system+"/") {
+		return true
+	}
+	for _, previous := range previousIDs {
+		if previous != "" && (path == previous || hasPathPrefix(path, previous+"/")) {
+			return true
+		}
+	}
+	return false
 }
 
 // spaceInfraOK reports whether path is one of the fixed space-infrastructure

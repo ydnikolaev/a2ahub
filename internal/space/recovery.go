@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -42,6 +43,19 @@ type RecoveryFlagsV1 struct {
 	AllowForkFallback        bool `json:"allow_fork_fallback"`
 	AllowSpaceInfrastructure bool `json:"allow_space_infrastructure"`
 	ReplaceOrphanBranch      bool `json:"replace_orphan_branch"`
+	// WriterPreviousIDs freezes SubmitRequest.WriterPreviousIDs: it is part of
+	// the prepared digest, so a recovery that rebuilds the prepared write from
+	// this record must carry it or the recomputed digest never matches. Omitted
+	// when empty, so every record minted without one keeps its exact bytes.
+	WriterPreviousIDs []string `json:"writer_previous_ids,omitempty"`
+}
+
+// equal reports whether two flag sets freeze the same behavior.
+func (f RecoveryFlagsV1) equal(other RecoveryFlagsV1) bool {
+	return f.AllowForkFallback == other.AllowForkFallback &&
+		f.AllowSpaceInfrastructure == other.AllowSpaceInfrastructure &&
+		f.ReplaceOrphanBranch == other.ReplaceOrphanBranch &&
+		slices.Equal(f.WriterPreviousIDs, other.WriterPreviousIDs)
 }
 
 // RecoveryV1 is the closed, non-secret contract-publish lost-ack wire record.
@@ -249,6 +263,9 @@ func validateRecoveryV1(record RecoveryV1) error {
 	}
 	if record.Flags.AllowForkFallback || record.Flags.AllowSpaceInfrastructure || record.Flags.ReplaceOrphanBranch {
 		return invalid("contract-publish recovery-v1 flags must all be false")
+	}
+	if err := ValidateWriterPreviousIDs(record.System, record.Flags.WriterPreviousIDs); err != nil {
+		return invalid(err.Error())
 	}
 	if !validRecoveryRepository(record.Repository) {
 		return invalid("repository is not canonical owner/name")

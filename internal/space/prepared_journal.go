@@ -119,6 +119,7 @@ func DecodePreparedSubmissionJournal(raw []byte) (PreparedSubmission, error) {
 		allowForkFallback:        wire.Payload.AllowForkFallback,
 		allowSpaceInfrastructure: wire.Payload.AllowSpaceInfrastructure,
 		replaceOrphanBranch:      wire.Payload.ReplaceOrphanBranch,
+		writerPreviousIDs:        cloneWriterPreviousIDs(wire.Payload.WriterPreviousIDs),
 		preparedDigest:           wire.PreparedDigest, recoveryJSON: []byte(wire.RecoveryJSON),
 		recoveryDigest: wire.RecoveryDigest,
 	}
@@ -178,7 +179,7 @@ func (p PreparedSubmission) payload() preparedDigestPayload {
 		HeadBranch: data.headBranch, BaseBranch: data.baseBranch, BaseCommitSHA: data.baseCommitSHA,
 		PRTitle: data.prTitle, PRBody: data.prBody,
 		AllowForkFallback: data.allowForkFallback, AllowSpaceInfrastructure: data.allowSpaceInfrastructure,
-		ReplaceOrphanBranch: data.replaceOrphanBranch,
+		ReplaceOrphanBranch: data.replaceOrphanBranch, WriterPreviousIDs: cloneWriterPreviousIDs(data.writerPreviousIDs),
 	}
 }
 
