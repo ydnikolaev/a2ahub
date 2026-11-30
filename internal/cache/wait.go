@@ -976,7 +976,8 @@ func (w *Waiter) judgeRange(ctx context.Context, wt *spaceWatch, from, to string
 			got.Degraded = true
 			continue
 		}
-		if ev.Actor.System == me {
+		// An event this system wrote before it was renamed is still its own.
+		if wt.sm.Manifest.CanonicalSystem(ev.Actor.System) == me {
 			continue
 		}
 		candidates = append(candidates, waitCandidate{

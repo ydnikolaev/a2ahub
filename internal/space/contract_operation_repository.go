@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -218,7 +219,7 @@ func (r *ContractPublicationRepository) ReadContractPublicationPlanningContext(c
 	for _, snapshot := range history {
 		published = append(published, historicalPublishedContract(snapshot))
 	}
-	root, err := canonicalContractPublicationRoot(request.System, request.ContractID)
+	root, err := canonicalContractPublicationRoot(request.System, manifest.OwnedPreviousIDs(request.System), request.ContractID)
 	if err != nil {
 		return ContractPublicationPlanningContext{}, err
 	}
@@ -543,7 +544,7 @@ func visitScannedContractVersions(
 		case len(candidates) != 1:
 			result.Err = fmt.Errorf("%w: duplicate establishment", ErrContractHistoryInvalid)
 		default:
-			candidate, err := validateHistoricalContractEstablishment(ctx, repoDir, reader, descriptorPath, contractID, requestedVersion, descriptorHistory, candidates[0], validator)
+			candidate, err := validateHistoricalContractEstablishment(ctx, repoDir, reader, anchor, descriptorPath, contractID, requestedVersion, descriptorHistory, candidates[0], validator)
 			if err != nil {
 				result.Err = err
 				break
@@ -570,7 +571,7 @@ func validateHistoricalContractEstablishment(
 	ctx context.Context,
 	repoDir string,
 	reader *contractGitBatchReader,
-	descriptorPath, contractID, requestedVersion string,
+	anchor, descriptorPath, contractID, requestedVersion string,
 	descriptorHistory map[string]struct{},
 	candidate contractEstablishment,
 	validator ContractHistoryDocumentValidator,
@@ -588,8 +589,23 @@ func validateHistoricalContractEstablishment(
 	parts := strings.Split(candidate.EventPath, "/")
 	owner := parts[0]
 	parsedID, parseErr := artifact.ParseID(contractID)
-	if parseErr != nil || event.Actor.System != owner || owner != parsedID.System || strings.TrimSuffix(path.Base(candidate.EventPath), ".yaml") != event.Event {
+	if parseErr != nil || event.Actor.System != owner || strings.TrimSuffix(path.Base(candidate.EventPath), ".yaml") != event.Event {
 		return contractEstablishment{}, fmt.Errorf("%w: publish event %q has mismatched owner, actor, or event id", ErrContractHistoryInvalid, candidate.EventPath)
+	}
+	// The event lives in its actor's section. The contract id may have been minted
+	// under another system only when the actor owns that system's section at the
+	// anchor: a renamed participant publishing a contract it wrote under its old id.
+	// The answer is the manifest's (ownedPreviousIDsAt, the one accessor); a
+	// manifest that cannot be read is an error, not "owns nothing".
+	if owner != parsedID.System {
+		owned, err := ownedPreviousIDsAt(ctx, repoDir, anchor, owner)
+		if err != nil {
+			return contractEstablishment{}, fmt.Errorf("%w: cannot read the space manifest at %s to check that %s owns the %s section: %w", ErrContractHistoryInvalid, anchor, owner, parsedID.System, err)
+		}
+		if !slices.Contains(owned, parsedID.System) {
+			return contractEstablishment{}, fmt.Errorf("%w: publish event %q has mismatched owner, actor, or event id", ErrContractHistoryInvalid, candidate.EventPath)
+		}
+		candidate.ActorOwnedIDs = owned
 	}
 	profile, issues := contract.ResolveDigestProfile(event.Schema, event.DigestProfile)
 	if len(issues) != 0 {

@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -671,7 +672,7 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// AC-201.3: foreign-section refusal, BEFORE any git/network call,
 	// all-or-nothing across the whole batch.
 	for _, it := range items {
-		if it.env.From != c.ownSystem {
+		if it.env.From != c.ownSystem && !slices.Contains(c.legality.OwnPreviousIDs(), it.env.From) {
 			_, _ = fmt.Fprintf(stdio.Stderr, "submit: %s: refused (CC-002 foreign-section): artifact `from` %q does not match configured own system %q\n", it.path, it.env.From, c.ownSystem)
 			return 1
 		}
@@ -929,7 +930,14 @@ func (c *SubmitCommand) buildRequest(fresh []submitItem) (space.SubmitRequest, [
 	var ids []string
 	var carried []string
 	for _, it := range fresh {
-		sectionPath, err := submitSectionPath(layout, it.env.Type, it.env.ID)
+		// An artifact minted under a previous id keeps its directory: its new
+		// version is written beside it (space.Manifest.ArtifactSection), while
+		// the event always lands under the writer's own section (layout above).
+		idLayout, section, err := c.artifactLayout(it.env.ID)
+		if err != nil {
+			return space.SubmitRequest{}, nil, nil, fmt.Errorf("%s: %w", it.path, err)
+		}
+		sectionPath, err := submitSectionPath(idLayout, it.env.Type, it.env.ID)
 		if err != nil {
 			return space.SubmitRequest{}, nil, nil, fmt.Errorf("%s: %w", it.path, err)
 		}
@@ -947,7 +955,7 @@ func (c *SubmitCommand) buildRequest(fresh []submitItem) (space.SubmitRequest, [
 			if err != nil {
 				return space.SubmitRequest{}, nil, nil, fmt.Errorf("%s: %w", it.path, err)
 			}
-			sidecars, err := template.ContractSidecarsFromStaging(c.stagingDir, c.ownSystem, parsed.Slug)
+			sidecars, err := template.ContractSidecarsFromStaging(c.stagingDir, section, parsed.Slug)
 			if err != nil {
 				return space.SubmitRequest{}, nil, nil, fmt.Errorf("%s: %w", it.path, err)
 			}
@@ -970,6 +978,9 @@ func (c *SubmitCommand) buildRequest(fresh []submitItem) (space.SubmitRequest, [
 			ID: it.env.ID, Kind: kind, From: it.env.From,
 			To: toStringSlice(it.env.To), RequiredApprovers: it.env.RequiredApprovers,
 		}
+		// A draft minted before a rename says `from: <old id>`; the fold judges
+		// the author as the system that holds that id now.
+		env = c.legality.manifest.CanonicalEnvelope(env)
 		evaluation := fold.EvaluateCandidate(kind, fold.NewResult(kind), fold.Event{
 			Subject: it.env.ID, Transition: transition, Actor: actor,
 		}, env, c.legality.membershipView)
@@ -1097,6 +1108,16 @@ func submitSectionPath(layout space.Layout, envType, id string) (string, error) 
 	default:
 		return "", fmt.Errorf("unknown envelope type %q", envType)
 	}
+}
+
+// artifactLayout is the layout, and its section, the artifact id is written under.
+func (c *SubmitCommand) artifactLayout(id string) (space.Layout, string, error) {
+	section := c.ownSystem
+	if parsed, err := artifact.ParseID(id); err == nil {
+		section = c.legality.manifest.ArtifactSection(c.ownSystem, parsed.System)
+	}
+	layout, err := space.NewLayout(section)
+	return layout, section, err
 }
 
 var _ Command = (*SubmitCommand)(nil)

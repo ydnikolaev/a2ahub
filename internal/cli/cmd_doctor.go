@@ -2772,26 +2772,28 @@ func (c *DoctorCommand) doctorObservedProducerRows(cfg space.ProjectConfig, mach
 			continue // versions already reports a malformed manifest
 		}
 
-		matches, gerr := filepath.Glob(filepath.Join(dir, cfg.System, "provides", "*", "contract.md"))
-		if gerr != nil || len(matches) == 0 {
+		// "What this system provides" is space.ProvidedContractIDs — the one answer
+		// verify-published gives too — so a renamed system's contracts under its
+		// previous ids' sections are named here as well.
+		provided, gerr := space.ProvidedContractIDs(cfg.System, dir)
+		if gerr != nil {
+			// Not a silent skip: "could not list what this system provides" is not
+			// "provides nothing". The advisory stays WARN-only (it gates nothing), but
+			// it says that observed consumption was NOT checked for this space.
+			rows = append(rows, doctorObservedProducerRow{
+				SpaceID: ref.ID,
+				doctorVisibilityDecision: doctorVisibilityDecision{
+					Status: doctorVisibilityWARN,
+					Detail: fmt.Sprintf("could not list the contracts %s provides in %s (%v) — consumption of them was not checked; run `a2a sync` and retry", cfg.System, ref.ID, gerr),
+				},
+			})
 			continue
 		}
-		sort.Strings(matches)
-		for _, m := range matches {
-			rawContract, rerr := c.readFile(m)
-			if rerr != nil {
-				continue // best-effort per contract, same discipline as the scan itself
-			}
-			fm, ferr := artifact.ParseFrontmatter(rawContract)
-			if ferr != nil {
-				continue
-			}
-			var probe struct {
-				ID string `yaml:"id"`
-			}
-			if yaml.Unmarshal(fm.YAML, &probe) != nil || probe.ID == "" {
-				continue
-			}
+		if len(provided) == 0 {
+			continue
+		}
+		for _, id := range provided {
+			probe := struct{ ID string }{ID: id}
 
 			observed, oerr := cache.FindObservedConsumers(dir, probe.ID, manifest)
 			if oerr != nil {

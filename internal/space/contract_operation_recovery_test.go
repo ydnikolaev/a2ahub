@@ -228,7 +228,11 @@ func newContractRepairFixtureWithPrevious(t *testing.T, recoveryHost contractPub
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifestPath, []byte(strings.Replace(string(manifestRaw), `min_binary_version: "0.0.0"`, `min_binary_version: "0.19.0"`, 1)), 0o644); err != nil {
+	raised := strings.Replace(string(manifestRaw), `min_binary_version: "0.0.0"`, `min_binary_version: "0.19.0"`, 1)
+	if len(previousIDs) > 0 {
+		raised = manifestListingPreviousIDs(raised, "axon", previousIDs)
+	}
+	if err := os.WriteFile(manifestPath, []byte(raised), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	contractTestGit(t, source, "add", "space.yaml")
@@ -487,7 +491,8 @@ func contractPublicationHeadFixture(t *testing.T, fx *spacefixture.Fixture, sour
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifestPath, []byte(strings.Replace(string(manifestRaw), `min_binary_version: "0.0.0"`, `min_binary_version: "0.19.0"`, 1)), 0o644); err != nil {
+	raised := strings.Replace(string(manifestRaw), `min_binary_version: "0.0.0"`, `min_binary_version: "0.19.0"`, 1)
+	if err := os.WriteFile(manifestPath, []byte(raised), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	contractTestGit(t, source, "add", "space.yaml")

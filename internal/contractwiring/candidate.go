@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/contract"
@@ -19,11 +20,17 @@ import (
 // delegates to, moved here so cmd/a2a's own offline integration test can
 // call the identical function instead of carrying a hand copy of its
 // no-staging branch.
-func FreezePublicationCandidate(ctx context.Context, ownSystem, projectRoot, mirrorDir, contractID, staging string) (space.ContractPublicationCandidateReader, contract.CandidateSource, error) {
+//
+// ownedIDSystems are the previous ids ownSystem owns (space.Manifest.OwnedPreviousIDs):
+// a contract minted under one of them is still ownSystem's, and its provides/
+// tree is the one under that id's section, where its earlier versions live.
+func FreezePublicationCandidate(ctx context.Context, ownSystem string, ownedIDSystems []string, projectRoot, mirrorDir, contractID, staging string) (space.ContractPublicationCandidateReader, contract.CandidateSource, error) {
 	parsed, err := artifact.ParseID(contractID)
-	if err != nil || parsed.Prefix != "XC" || parsed.System != ownSystem {
+	if err != nil || parsed.Prefix != "XC" || (parsed.System != ownSystem && !slices.Contains(ownedIDSystems, parsed.System)) {
 		return nil, contract.CandidateSource{}, fmt.Errorf("contract publication id %q is not owned by %s", contractID, ownSystem)
 	}
+	// The section the contract's tree lives under: the system its id was minted under.
+	section := parsed.System
 	// US-1/AC-1-2: a staging tree the operator forgot to point at is the
 	// exact failure this guard exists to catch — silently falling back to
 	// the mirror would ship the previous version's bytes under a new
@@ -34,7 +41,7 @@ func FreezePublicationCandidate(ctx context.Context, ownSystem, projectRoot, mir
 	// tree (opening a non-directory fails) and an EMPTY staging directory
 	// still is (existence, not content, is what a forgotten flag misses).
 	if staging == "" {
-		conventional := path.Join(".a2a", "staging", ownSystem, "provides", parsed.Slug)
+		conventional := path.Join(".a2a", "staging", section, "provides", parsed.Slug)
 		if reader, openErr := space.OpenContractCandidateReader(projectRoot, space.ContractCandidateLocation{Path: conventional, Source: space.ContractCandidateSourceStaging}); openErr == nil {
 			_ = reader.Close()
 			return nil, contract.CandidateSource{}, fmt.Errorf(
@@ -43,7 +50,7 @@ func FreezePublicationCandidate(ctx context.Context, ownSystem, projectRoot, mir
 			)
 		}
 	}
-	layout, err := space.NewLayout(ownSystem)
+	layout, err := space.NewLayout(section)
 	if err != nil {
 		return nil, contract.CandidateSource{}, err
 	}

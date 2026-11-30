@@ -128,7 +128,7 @@ func TestRegistryClosure(t *testing.T) {
 	record(checkRefs(envelope{Refs: []refEntry{{Ref: "XC-axon-ingest"}}}, resolver))
 
 	// REF-005: from != own system (non-decision type).
-	record(checkAuthz(envelope{Type: "work_request", From: "seomatrix"}, "axon"))
+	record(checkAuthz(envelope{Type: "work_request", From: "seomatrix"}, "axon", nil))
 	// REF-006: to includes an unknown system.
 	record(checkAddressees(envelope{To: []any{"unknown-system"}}, resolver))
 	// REF-006 (left branch): to includes a system marked left.

@@ -3,7 +3,6 @@ package cache
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -646,7 +645,7 @@ func (s *Store) contractAdoptions(spaceID, contractID string) []adoptionFact {
 	if !ok {
 		return nil
 	}
-	matches, err := filepath.Glob(filepath.Join(mirror.Dir, "*", "consumes.yaml"))
+	matches, err := consumesRegistryPaths(mirror.Dir, mirror.Manifest)
 	if err != nil {
 		return nil
 	}
@@ -664,7 +663,7 @@ func (s *Store) contractAdoptions(spaceID, contractID string) []adoptionFact {
 			if dep.Contract != contractID {
 				continue
 			}
-			out = append(out, adoptionFact{System: registry.System, Major: dep.Major, Since: dep.Since})
+			out = append(out, adoptionFact{System: mirror.Manifest.CanonicalSystem(registry.System), Major: dep.Major, Since: dep.Since})
 		}
 	}
 	return out

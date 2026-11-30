@@ -1,5 +1,7 @@
 package validate
 
+import "slices"
+
 // checkAuthz is the V2 authz class (§10.3, §5.5): `from` must equal the
 // caller's own configured system, with a decision-type exception (§5.2:
 // `from` = drafting system, authz routed via the decision flow — G3's
@@ -7,7 +9,11 @@ package validate
 // transition-table legality + actor-class shape for decisions, per §7).
 // Reported under Class "referential" — see the Class type's doc comment
 // for why there is no separate "authz" enum value.
-func checkAuthz(env envelope, ownSystem string) []Violation {
+//
+// ownPreviousIDs are the ids ownSystem carried before a rename: a `from` that is
+// one of them is still the caller's own, because an artifact drafted before the
+// rename keeps the id it was minted under.
+func checkAuthz(env envelope, ownSystem string, ownPreviousIDs []string) []Violation {
 	if env.Type == "decision" {
 		// decision-type exception (§5.2): authz for decisions is routed
 		// via the decision flow (G3), never the generic from==section
@@ -21,7 +27,7 @@ func checkAuthz(env envelope, ownSystem string) []Violation {
 		// so a future direct caller of checkAuthz cannot fail-open.
 		return nil
 	}
-	if env.From != ownSystem {
+	if env.From != ownSystem && !slices.Contains(ownPreviousIDs, env.From) {
 		return []Violation{{
 			Code:     "REF-005",
 			Class:    ClassReferential,

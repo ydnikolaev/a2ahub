@@ -104,3 +104,54 @@ func TestProvidedContractIDsIgnoresPlainFiles(t *testing.T) {
 		t.Fatalf("ProvidedContractIDs = %v, want only XC-beta-real", ids)
 	}
 }
+
+// TestProvidedContractIDsIncludesThePreviousIDsSectionsTheSystemOwns: after
+// `a2a space rename-system beta gamma`, what gamma provides is its own
+// provides/ plus the sections of the previous ids it owns, one answer for
+// verify-published and doctor. A section no participant lists is not gamma's.
+func TestProvidedContractIDsIncludesThePreviousIDsSectionsTheSystemOwns(t *testing.T) {
+	t.Parallel()
+
+	mirror := writeProvides(t, "gamma", map[string]bool{"fresh": true})
+	for _, other := range []string{"beta", "stranger"} {
+		layout, err := space.NewLayout(other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		descriptor := filepath.Join(mirror, layout.ProvidesContract("feed"))
+		if err := os.MkdirAll(filepath.Dir(descriptor), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(descriptor, []byte("---\nid: x\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := "schema: space/v1\nid: s\nparticipants:\n  - system: gamma\n    status: member\n    previous_ids: [beta]\n  - system: axon\n    status: member\n"
+	if err := os.WriteFile(filepath.Join(mirror, "space.yaml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if parsed, err := space.ParseManifest([]byte(manifest)); err != nil || !slices.Equal(parsed.OwnedPreviousIDs("gamma"), []string{"beta"}) {
+		t.Fatalf("fixture manifest does not parse to gamma owning beta: %v %v", parsed.OwnedPreviousIDs("gamma"), err)
+	}
+
+	ids, err := space.ProvidedContractIDs("gamma", mirror)
+	if err != nil {
+		t.Fatalf("ProvidedContractIDs: %v", err)
+	}
+	want := []string{"XC-beta-feed", "XC-gamma-fresh"}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("ProvidedContractIDs(gamma) = %v, want %v (own + owned previous id's section, not stranger's)", ids, want)
+	}
+}
+
+func TestProvidedContractIDsRefusesAnUnparseableManifest(t *testing.T) {
+	t.Parallel()
+
+	mirror := writeProvides(t, "gamma", map[string]bool{"fresh": true})
+	if err := os.WriteFile(filepath.Join(mirror, "space.yaml"), []byte(":\n  - [unbalanced"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := space.ProvidedContractIDs("gamma", mirror); err == nil {
+		t.Fatalf("ProvidedContractIDs = %v, nil error; an unreadable manifest must not read as owning nothing", ids)
+	}
+}

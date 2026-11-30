@@ -369,6 +369,10 @@ func (a *LegalityAdapter) CheckLegality(candidate validate.CandidateEvent) (vali
 		ID: candidate.Subject, Kind: fold.Kind(candidate.Envelope.Kind), From: candidate.Envelope.From,
 		To: candidate.Envelope.To, RequiredApprovers: candidate.Envelope.RequiredApprovers,
 	}
+	// The fold judges current ids: a question addressed to a system's old id is
+	// the renamed system's to answer (space.Manifest.CanonicalEnvelope).
+	env = a.manifest.CanonicalEnvelope(env)
+	actorSystem := a.manifest.CanonicalSystem(candidate.Actor.System)
 
 	events, err := a.committedEvents(candidate.Subject)
 	if err != nil {
@@ -378,6 +382,7 @@ func (a *LegalityAdapter) CheckLegality(candidate validate.CandidateEvent) (vali
 	// prior carries the FULL fold.Result (not just its .State) so a
 	// contract on the per-version path (P4) can answer per-version rather
 	// than per-subject — see fold.CheckCandidate's own doc comment.
+	events = a.manifest.CanonicalEvents(events)
 	prior := fold.NewResult(env.Kind)
 	if len(events) == 0 {
 		// No committed history at all: the pre-entry-event state is
@@ -390,7 +395,7 @@ func (a *LegalityAdapter) CheckLegality(candidate validate.CandidateEvent) (vali
 		prior = fold.Fold(env.Kind, env, events, a.membershipView)
 	}
 
-	actorStatus := a.membershipView(candidate.Actor.System)
+	actorStatus := a.membershipView(actorSystem)
 	// successorFacts converts candidate.SuccessorEnvelope (validate's own
 	// plain-string vocabulary, seam.go) into internal/fold's own
 	// SuccessorFacts shape — the ONE place this conversion happens, per
@@ -407,7 +412,7 @@ func (a *LegalityAdapter) CheckLegality(candidate validate.CandidateEvent) (vali
 		}
 	}
 	verdict := fold.CheckCandidateWithSuccessor(env.Kind, prior, candidate.Transition, candidate.Version, env, fold.Actor{
-		Kind: candidate.Actor.Kind, Name: candidate.Actor.Name, System: candidate.Actor.System,
+		Kind: candidate.Actor.Kind, Name: candidate.Actor.Name, System: actorSystem,
 	}, actorStatus, successorFacts)
 
 	return mapFoldVerdict(verdict), nil
@@ -437,15 +442,14 @@ func mapFoldVerdict(v fold.Verdict) validate.Verdict {
 }
 
 func (a *LegalityAdapter) membershipView(system string) fold.MembershipStatus {
-	for _, p := range a.manifest.Participants {
-		if p.System == system {
-			if p.Status == fold.MembershipLeft {
-				return fold.MembershipLeft
-			}
-			return fold.MembershipMember
-		}
-	}
-	return fold.MembershipUnknown
+	return a.manifest.MembershipView(system)
+}
+
+// OwnPreviousIDs are the system ids this adapter's system carried before a
+// rename, from the manifest it was built over: the V2 authz class accepts a
+// draft whose `from` is one of them.
+func (a *LegalityAdapter) OwnPreviousIDs() []string {
+	return a.manifest.OwnedPreviousIDs(a.system)
 }
 
 // maxMirrorEventBytes bounds every committed-event file read (rails:
@@ -461,7 +465,7 @@ const maxMirrorEventBytes = 1 << 20 // 1 MiB
 // call them directly for unrelated reads, so they are not this method's to
 // remove.
 func (a *LegalityAdapter) committedEvents(subject string) ([]fold.Event, error) {
-	return cache.CommittedEvents(a.mirrorDir, a.system, subject)
+	return cache.CommittedEventsOfOwnSections(a.mirrorDir, a.manifest, a.system, subject)
 }
 
 // readBoundedFile is the SINGLE choke point every verb's bounded reads flow
@@ -584,12 +588,7 @@ func (r *MirrorResolver) ThreadExists(thread string) bool {
 
 // System implements validate.Resolver.
 func (r *MirrorResolver) System(system string) (member bool, left bool) {
-	for _, p := range r.manifest.Participants {
-		if p.System == system {
-			return true, p.Status == fold.MembershipLeft
-		}
-	}
-	return false, false
+	return r.manifest.ResolveSystem(system)
 }
 
 // Skipped reports every mirror file this resolver's own index build could
@@ -1095,7 +1094,7 @@ func (v *SubmitValidatorAdapter) ValidateSubmit(_ context.Context, files []space
 		result, err := v.engine.ValidateForSubmit(
 			validate.Draft{Path: d.Path, Raw: d.Content},
 			candidates,
-			validate.LocalContext{OwnSystem: v.ownSystem, Resolver: v.resolver, Legality: v.legality},
+			validate.LocalContext{OwnSystem: v.ownSystem, OwnPreviousIDs: v.legality.OwnPreviousIDs(), Resolver: v.resolver, Legality: v.legality},
 		)
 		if err != nil {
 			return fmt.Errorf("cli: SubmitValidatorAdapter: ValidateForSubmit %s: %w", d.Path, err)

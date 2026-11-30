@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1035,5 +1036,57 @@ func TestContractPublishEventWalkSeesRootMergeAndRenameLookalike(t *testing.T) {
 		if got[index] != want[index] {
 			t.Fatalf("walk[%d] = %+v, want %+v (oldest first, first-parent, renames not folded)", index, got[index], want[index])
 		}
+	}
+}
+
+// TestResolveContractVersionAcceptsAnEventWrittenByTheOwnerOfAnOwnedPreviousID:
+// gamma (renamed from axon) publishes XC-axon-widget from gamma/events/. The
+// event's section owner is its actor (unchanged); the actor may publish under
+// the id's system only when the space manifest at the anchor says it owns that
+// section, and a manifest that cannot be read is a refusal, not "owns nothing".
+func TestResolveContractVersionAcceptsAnEventWrittenByTheOwnerOfAnOwnedPreviousID(t *testing.T) {
+	t.Parallel()
+	const gammaEventPath = "gamma/events/2026/01K1A2B3C4D5E6F7G8H9J0K1M7.yaml"
+	manifest := func(previous string) string {
+		return "schema: space/v1\nid: test\nparticipants:\n  - system: gamma\n    status: member\n" + previous + "  - system: omega\n    status: member\n"
+	}
+	for _, test := range []struct {
+		name     string
+		manifest string // "" = no space.yaml at the anchor
+		wantErr  bool
+	}{
+		{name: "actor owns the id's section", manifest: manifest("    previous_ids: [axon]\n")},
+		{name: "actor lists no previous ids", manifest: manifest(""), wantErr: true},
+		{name: "no manifest at the anchor", wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newContractHistoryRepo(t)
+			descriptor, files, digest := contractV2Publication(t, "1.0.0", "schema\n")
+			event := strings.Replace(contractEventV2("1.0.0", digest), "system: axon", "system: gamma", 1)
+			commitContractPublicationAtPath(t, repo, gammaEventPath, descriptor, files, event)
+			if test.manifest != "" {
+				writeContractCandidateFile(t, repo, "space.yaml", test.manifest)
+				contractTestGit(t, repo, "add", "--", "space.yaml")
+				contractTestGit(t, repo, "commit", "-q", "-m", "manifest")
+				contractTestGit(t, repo, "push", "-q", "origin", "main")
+			}
+			got, err := ResolveContractVersion(t.Context(), repo, contractTestID, "1.0.0", contractHistoryValidator(t))
+			if test.wantErr {
+				if !errors.Is(err, ErrContractHistoryInvalid) {
+					t.Fatalf("ResolveContractVersion error = %v, want ErrContractHistoryInvalid", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolveContractVersion: %v", err)
+			}
+			if !slices.Equal(got.PublisherOwnedIDs, []string{"axon"}) {
+				t.Fatalf("PublisherOwnedIDs = %v, want [axon]", got.PublisherOwnedIDs)
+			}
+			if _, err := validateMaterializationSnapshot(got); err != nil {
+				t.Fatalf("a resolved snapshot must materialise: %v", err)
+			}
+		})
 	}
 }

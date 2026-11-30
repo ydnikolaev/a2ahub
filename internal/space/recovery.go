@@ -264,6 +264,8 @@ func validateRecoveryV1(record RecoveryV1) error {
 	if record.Flags.AllowForkFallback || record.Flags.AllowSpaceInfrastructure || record.Flags.ReplaceOrphanBranch {
 		return invalid("contract-publish recovery-v1 flags must all be false")
 	}
+	// Shape only: the journalled previous ids are not re-read against the tip
+	// manifest; V3 on the land is the backstop for a journal that went stale.
 	if err := ValidateWriterPreviousIDs(record.System, record.Flags.WriterPreviousIDs); err != nil {
 		return invalid(err.Error())
 	}

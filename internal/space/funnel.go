@@ -221,9 +221,11 @@ type SubmitRequest struct {
 	MinBinaryVersion string
 
 	// WriterPreviousIDs are the system ids the writing System carried before
-	// `a2a space rename-system` (space.yaml's participant `previous_ids`). Like
-	// MinBinaryVersion, the caller reads them from the manifest it already
-	// parsed: the funnel parses no YAML. The section guard then admits a path
+	// `a2a space rename-system` (space.yaml's participant `previous_ids`). The
+	// funnel itself parses no YAML: PrepareSubmission fills this from the base
+	// manifest's tip when the caller left it empty and a path leaves the own
+	// section, and confirms a supplied set against that tip (a set the tip does
+	// not grant is ErrPreparedInvalid). The section guard then admits a path
 	// under one of them IN ADDITION TO System's own section, and nothing else,
 	// so a renamed system still writes to the sections its earlier artifacts
 	// live in (a new version of a contract it published under its old id)

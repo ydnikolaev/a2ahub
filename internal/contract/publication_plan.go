@@ -404,7 +404,13 @@ type PublishedContract struct {
 
 // PublicationInput is part of the public package API.
 type PublicationInput struct {
-	System         string
+	System string
+	// OwnedIDSystems are the system ids System owns besides its own: the ids it
+	// carried before a participant rename. A contract minted under one of them
+	// (XC-<old>-<slug>) is still System's to publish; the id keeps the system it
+	// was minted under. Data, filled by the caller from the space manifest; this
+	// package reads no manifest.
+	OwnedIDSystems []string
 	ContractID     string
 	Selector       string
 	AuthoringFloor string
@@ -792,7 +798,7 @@ func parsePublicationSelector(selector string) (kind, target string, issues []Is
 func validatePublicationInput(input PublicationInput) []Issue {
 	issues := make([]Issue, 0)
 	parsedID, idErr := artifact.ParseID(input.ContractID)
-	if idErr != nil || parsedID.Prefix != "XC" || parsedID.Class != artifact.ClassStanding || parsedID.System != input.System || input.ContractID != input.Candidate.ContractID() {
+	if idErr != nil || parsedID.Prefix != "XC" || parsedID.Class != artifact.ClassStanding || (parsedID.System != input.System && !slices.Contains(input.OwnedIDSystems, parsedID.System)) || input.ContractID != input.Candidate.ContractID() {
 		issues = append(issues, Issue{Kind: IssueInvalidPublication, Path: "contract", Detail: "contract ID must match the frozen XC candidate"})
 	}
 	if !sha256DigestPattern.MatchString(input.Candidate.Digest()) {

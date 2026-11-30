@@ -532,7 +532,7 @@ func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, mani
 			responsesBySeqAndParent[s][a.Env.Parent] = append(responsesBySeqAndParent[s][a.Env.Parent], a.Env.ID)
 			if a.Env.BlockedBy.Owner != "" {
 				if _, exists := blockedOwnerCandidate[a.Env.Parent]; !exists {
-					blockedOwnerCandidate[a.Env.Parent] = a.Env.BlockedBy.Owner
+					blockedOwnerCandidate[a.Env.Parent] = manifest.CanonicalSystem(a.Env.BlockedBy.Owner)
 				}
 			}
 		}
@@ -629,8 +629,11 @@ func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, mani
 			To:                normalizeTo(a.Env.To),
 			RequiredApprovers: a.Env.RequiredApprovers,
 		}
+		// The fold is handed current ids (see space.Manifest.CanonicalEnvelope);
+		// what is stored below keeps the ids the documents were written with.
+		env = manifest.CanonicalEnvelope(env)
 		evs := gatherEvents(a.Env.ID, parentOf, eventsBySubject)
-		result, mismatches, origin := foldWithReceiptEvidence(env.Kind, env, evs, membership, eventEvidence)
+		result, mismatches, origin := foldWithReceiptEvidence(env.Kind, env, manifest.CanonicalEvents(evs), membership, eventEvidence)
 		for eventULID, mismatch := range mismatches {
 			receiptMismatches[eventULID] = mismatch
 		}
@@ -1361,17 +1364,7 @@ func deliveryUnresolvable(parentID string, delivered map[string]bool, handoffFul
 // simplification vs. "as of the event's own commit"; see v1-min spec 07
 // §11).
 func membershipView(manifest space.Manifest) fold.MembershipView {
-	return func(system string) fold.MembershipStatus {
-		for _, p := range manifest.Participants {
-			if p.System == system {
-				if p.Status == fold.MembershipLeft {
-					return fold.MembershipLeft
-				}
-				return fold.MembershipMember
-			}
-		}
-		return fold.MembershipUnknown
-	}
+	return manifest.MembershipView
 }
 
 // walkArtifacts walks dir for every artifact-candidate *.md file (excluding

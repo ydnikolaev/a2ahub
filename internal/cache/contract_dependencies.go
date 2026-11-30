@@ -120,11 +120,7 @@ func projectContractDependencies(mirrors []SpaceMirror, contracts []ContractInfo
 		return orderedMirrors[i].Dir < orderedMirrors[j].Dir
 	})
 	for _, mirror := range orderedMirrors {
-		statuses := make(map[string]fold.MembershipStatus, len(mirror.Manifest.Participants))
 		participants := append([]space.Participant(nil), mirror.Manifest.Participants...)
-		for _, participant := range participants {
-			statuses[participant.System] = participant.Status
-		}
 		sort.Slice(participants, func(i, j int) bool {
 			if participants[i].System != participants[j].System {
 				return participants[i].System < participants[j].System
@@ -183,12 +179,15 @@ func projectContractDependencies(mirrors []SpaceMirror, contracts []ContractInfo
 					continue
 				}
 				edge := ContractDependencyEdge{
-					From: participant.System, To: provider, Space: mirror.SpaceID,
+					// The provider is named by the contract id, which keeps the system
+					// it was minted under; the edge points at the participant that
+					// holds that id now.
+					From: participant.System, To: mirror.Manifest.CanonicalSystem(provider), Space: mirror.SpaceID,
 					Contract: dependency.Contract, PinnedMajor: dependency.Major,
 					AvailableMajors: []int{},
 				}
 				contract, found := contractByID[dependencyContractKey{space: mirror.SpaceID, id: dependency.Contract}]
-				if !found || statuses[provider] == fold.MembershipLeft {
+				if !found || mirror.Manifest.MembershipView(provider) == fold.MembershipLeft {
 					edge.Drift = DependencyDriftDangling
 				} else {
 					edge.ProviderVersion = contract.Version

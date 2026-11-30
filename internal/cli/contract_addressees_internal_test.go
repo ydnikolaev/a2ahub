@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
+	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
 // AC-971.2, asserted directly rather than through a proxy.
@@ -99,7 +100,7 @@ func TestDeprecateAddresseesAreTheRetireBlockingSet(t *testing.T) {
 	// ONE implementation, which is the invariant this test protects — see
 	// this file's own header for why "same query" no longer means
 	// "identical scope" post P4 wave 5.
-	blocking, err := cache.FindRegisteredConsumers(mirrorDir, contractID)
+	blocking, err := cache.FindRegisteredConsumers(mirrorDir, contractID, space.Manifest{})
 	if err != nil {
 		t.Fatalf("cache.FindRegisteredConsumers: %v", err)
 	}
@@ -113,7 +114,7 @@ func TestDeprecateAddresseesAreTheRetireBlockingSet(t *testing.T) {
 	sort.Strings(want)
 
 	// The set a deprecation addresses.
-	got, err := contractDeprecateAddressees(mirrorDir, contractID, from, descriptorTo)
+	got, err := contractDeprecateAddressees(mirrorDir, space.Manifest{}, contractID, from, descriptorTo)
 	if err != nil {
 		t.Fatalf("contractDeprecateAddressees: %v", err)
 	}
@@ -151,7 +152,7 @@ func TestDeprecateAddresseesExcludeTheProducer(t *testing.T) {
 	t.Parallel()
 	mirrorDir, contractID, from, descriptorTo := contractAddresseeFixture(t)
 
-	blocking, err := cache.FindRegisteredConsumers(mirrorDir, contractID)
+	blocking, err := cache.FindRegisteredConsumers(mirrorDir, contractID, space.Manifest{})
 	if err != nil {
 		t.Fatalf("cache.FindRegisteredConsumers: %v", err)
 	}
@@ -159,7 +160,7 @@ func TestDeprecateAddresseesExcludeTheProducer(t *testing.T) {
 		t.Fatalf("fixture is not discriminating: %q must be in the registered set for this test to mean anything", from)
 	}
 
-	got, err := contractDeprecateAddressees(mirrorDir, contractID, from, descriptorTo)
+	got, err := contractDeprecateAddressees(mirrorDir, space.Manifest{}, contractID, from, descriptorTo)
 	if err != nil {
 		t.Fatalf("contractDeprecateAddressees: %v", err)
 	}
@@ -187,7 +188,7 @@ func TestDeprecateAddresseesFallBackOnlyWhenNobodyRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := contractDeprecateAddressees(mirrorDir, "XC-axon-widget", "axon", []string{"delta"})
+	got, err := contractDeprecateAddressees(mirrorDir, space.Manifest{}, "XC-axon-widget", "axon", []string{"delta"})
 	if err != nil {
 		t.Fatalf("contractDeprecateAddressees: %v", err)
 	}
@@ -197,7 +198,7 @@ func TestDeprecateAddresseesFallBackOnlyWhenNobodyRegistered(t *testing.T) {
 
 	// With no fallback either, it refuses rather than authoring an
 	// announcement the space would reject.
-	if _, err := contractDeprecateAddressees(mirrorDir, "XC-axon-widget", "axon", nil); err == nil {
+	if _, err := contractDeprecateAddressees(mirrorDir, space.Manifest{}, "XC-axon-widget", "axon", nil); err == nil {
 		t.Fatal("expected a refusal when there is neither a registered consumer nor a fallback recipient")
 	}
 }

@@ -168,3 +168,43 @@ func TestContracts_ProjectsDescriptorAndDeprecationFacts(t *testing.T) {
 		t.Fatalf("deprecation join wrong: %+v", v)
 	}
 }
+
+// TestContracts_ProviderFilterResolvesAPreviousID: `a2a contracts --provider
+// <old-id>` finds the contracts of the participant that holds that id now; the
+// listed Provider is the current id, and an unrelated provider still excludes.
+func TestContracts_ProviderFilterResolvesAPreviousID(t *testing.T) {
+	t.Parallel()
+	fx := newFixtureSpace(t, fixtureParticipant{System: "axon"}, fixtureParticipant{System: "seomatrix"})
+	base := time.Date(2026, 7, 1, 8, 0, 0, 0, time.UTC)
+	fx.commitArtifact("axon/provides/ingest/contract.md", map[string]any{
+		"schema": "envelope/v1", "id": "XC-axon-ingest", "type": "contract", "title": "ingest",
+		"space": "fixture-space", "from": "axon", "to": []string{"seomatrix"},
+		"actor": map[string]any{"kind": "agent", "name": "axon-bot"}, "created": fxAt(base),
+		"priority": "p2", "blocking": false, "classification": "internal",
+	}, "contract body")
+	ev := evt("XC-axon-ingest", "publish", "axon", base)
+	ev["version"] = "1.0.0"
+	fx.commitEvent("axon", fxULID(921), ev)
+
+	manifest := mustManifest(t, fx)
+	for i := range manifest.Participants {
+		if manifest.Participants[i].System == "axon" {
+			manifest.Participants[i].PreviousIDs = []any{"oldaxon"}
+		}
+	}
+	store := NewStore("seomatrix", t.TempDir(), []SpaceMirror{{SpaceID: "sp1", Dir: fx.dir, Manifest: manifest}}, func() time.Time { return base.Add(time.Hour) }, 0)
+
+	for _, provider := range []string{"axon", "oldaxon"} {
+		got, err := store.Contracts(context.Background(), provider)
+		if err != nil {
+			t.Fatalf("Contracts(%q): %v", provider, err)
+		}
+		if len(got) != 1 || got[0].Provider != "axon" {
+			t.Fatalf("Contracts(%q) = %+v, want the one contract provided by axon", provider, got)
+		}
+	}
+	none, err := store.Contracts(context.Background(), "seomatrix")
+	if err != nil || len(none) != 0 {
+		t.Fatalf("an unrelated provider must exclude: %+v, %v", none, err)
+	}
+}

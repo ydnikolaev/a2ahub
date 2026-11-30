@@ -54,6 +54,35 @@ func TestAuthzFromOwnSection(t *testing.T) {
 		}
 	})
 
+	// A draft minted before `a2a space rename-system` keeps the id it was minted
+	// under: `from: axon` is still the caller's own once the caller is called
+	// seomatrix, but only when axon is one of ITS previous ids.
+	t.Run("an own previous id passes authz, another system's does not", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name     string
+			previous []string
+			wantRef5 bool
+		}{
+			{"own previous id", []string{"axon"}, false},
+			{"a chained rename", []string{"orion", "axon"}, false},
+			{"previous ids that do not include from", []string{"orion"}, true},
+			{"no previous ids", nil, true},
+		} {
+			result, err := engine.ValidateForSubmit(
+				Draft{Path: "axon/exchanges/XW-axon-20260731-p9d3.md", Raw: []byte(validWorkRequestBody)},
+				nil,
+				LocalContext{OwnSystem: "seomatrix", OwnPreviousIDs: tc.previous},
+			)
+			if err != nil {
+				t.Fatalf("%s: ValidateForSubmit: %v", tc.name, err)
+			}
+			if got := hasCode(result.Violations, "REF-005"); got != tc.wantRef5 {
+				t.Errorf("%s: REF-005 present = %v, want %v (%+v)", tc.name, got, tc.wantRef5, result.Violations)
+			}
+		}
+	})
+
 	t.Run("matching own system passes authz", func(t *testing.T) {
 		t.Parallel()
 		result, err := engine.ValidateForSubmit(

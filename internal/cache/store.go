@@ -388,6 +388,7 @@ func (s *Store) index(ctx context.Context) (map[string][]foldedArtifact, map[str
 		}
 		fa := slices.Clone(entry.artifacts)
 		applyExpiredOverlay(fa, s.now())
+		canonicalizeAddresses(fa, sm.Manifest)
 		out[sm.SpaceID] = fa
 		skips[sm.SpaceID] = slices.Clone(entry.skips)
 	}
@@ -445,6 +446,51 @@ func mirrorHead(ctx context.Context, dir string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+// canonicalizeAddresses is the query layer's half of a participant rename (spec
+// 06 §11): after the projection is read, every artifact's `from`, `to` and required approvers name
+// the participant that holds the id now, so "mine", "addressed to me" and every
+// per-system grouping answer for the renamed system under either id. It runs on
+// index's clone, over the manifest of the space the artifact was read from, and
+// replaces `to` with a fresh slice rather than editing the shared one, so the
+// memo and the stored projection keep the ids the documents were written with.
+func canonicalizeAddresses(artifacts []foldedArtifact, manifest space.Manifest) {
+	if !manifest.HasPreviousSystemIDs() {
+		return
+	}
+	for i := range artifacts {
+		env := &artifacts[i].Env
+		env.From = manifest.CanonicalSystem(env.From)
+		env.To = canonicalizeTo(manifest, env.To)
+		if len(env.RequiredApprovers) > 0 {
+			env.RequiredApprovers = manifest.CanonicalAddressees(env.RequiredApprovers)
+		}
+	}
+}
+
+// canonicalizeTo canonicalises the addressees of an envelope's `to`, which is
+// either the scalar "all" broadcast or a list. A scalar is left exactly as
+// written — the broadcast readers (envelopeProbe.isBroadcast) assert a string —
+// and a list keeps the element shape it was decoded in ([]any from YAML,
+// []string from a caller) so no reader sees a different type than before.
+func canonicalizeTo(manifest space.Manifest, to any) any {
+	switch typed := to.(type) {
+	case []any:
+		out := make([]any, len(typed))
+		for i, element := range typed {
+			if name, ok := element.(string); ok {
+				out[i] = manifest.CanonicalSystem(name)
+			} else {
+				out[i] = element
+			}
+		}
+		return out
+	case []string:
+		return manifest.CanonicalAddressees(typed)
+	default:
+		return to
+	}
 }
 
 // applyExpiredOverlay is F5's own wiring (defects-fix-2026-08 P5,
@@ -1229,11 +1275,15 @@ func (s *Store) Contracts(ctx context.Context, provider string) ([]ContractInfo,
 	out := []ContractInfo{}
 	for spaceID, artifacts := range idx {
 		deprecations := contractDeprecationIndex(artifacts)
+		// fa.Env.From is already the participant that holds the id now (index's
+		// canonicalizeAddresses), so the requested provider is resolved the same way:
+		// `--provider <old-id>` finds the renamed system's contracts.
+		wantProvider := s.manifestFor(spaceID).CanonicalSystem(provider)
 		for _, fa := range artifacts {
 			if fa.kind() != fold.KindContract {
 				continue
 			}
-			if provider != "" && fa.Env.From != provider {
+			if provider != "" && fa.Env.From != wantProvider {
 				continue
 			}
 			versions := contractVersionWindow(fa.Result)

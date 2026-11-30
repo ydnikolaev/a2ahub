@@ -111,7 +111,7 @@ func (e *Engine) ValidateForSubmit(d Draft, events []CandidateEvent, ctx LocalCo
 	violations = append(violations, checkRefs(env, ctx.Resolver)...)
 	violations = append(violations, checkFork(env, ctx.Resolver)...)
 	violations = append(violations, checkForeignMint(env, ctx.Resolver)...)
-	violations = append(violations, checkAuthz(env, ctx.OwnSystem)...)
+	violations = append(violations, checkAuthz(env, ctx.OwnSystem, ctx.OwnPreviousIDs)...)
 	violations = append(violations, checkAddressees(env, ctx.Resolver)...)
 
 	// no-silent-yes-2026-08/P3 stage 2 (spec 03 §8 AC 4/5/13): §10.4's

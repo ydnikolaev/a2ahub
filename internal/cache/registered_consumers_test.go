@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/datapackage"
+	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
 // rcWriteFile writes content at mirrorDir/relPath, creating parent
@@ -45,7 +46,7 @@ func TestFindRegisteredConsumers_ConsumesYAML(t *testing.T) {
 	mirrorDir := t.TempDir()
 	rcWriteConsumesYAML(t, mirrorDir, "beta", "XC-axon-widget", 1)
 
-	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget")
+	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget", space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumers: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestFindRegisteredConsumers_ConsumesYAML(t *testing.T) {
 func TestFindRegisteredConsumers_NoMatches(t *testing.T) {
 	t.Parallel()
 	mirrorDir := t.TempDir()
-	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget")
+	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget", space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumers: %v", err)
 	}
@@ -83,7 +84,7 @@ func TestFindRegisteredConsumersForMajor_FiltersConsumesYAMLByMajor(t *testing.T
 	rcWriteConsumesYAML(t, mirrorDir, "beta", "XC-axon-widget", 1)
 	rcWriteConsumesYAML(t, mirrorDir, "gamma", "XC-axon-widget", 2)
 
-	forMajor1, err := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", 1)
+	forMajor1, err := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", 1, space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumersForMajor(1): %v", err)
 	}
@@ -91,7 +92,7 @@ func TestFindRegisteredConsumersForMajor_FiltersConsumesYAMLByMajor(t *testing.T
 		t.Fatalf("major 1: got %v, want exactly {beta: true}", forMajor1)
 	}
 
-	forMajor2, err := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", 2)
+	forMajor2, err := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", 2, space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumersForMajor(2): %v", err)
 	}
@@ -99,7 +100,7 @@ func TestFindRegisteredConsumersForMajor_FiltersConsumesYAMLByMajor(t *testing.T
 		t.Fatalf("major 2: got %v, want exactly {gamma: true}", forMajor2)
 	}
 
-	unscoped, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget")
+	unscoped, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget", space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumers: %v", err)
 	}
@@ -117,7 +118,7 @@ func TestFindRegisteredConsumersForMajor_UnrelatedContractExcluded(t *testing.T)
 	mirrorDir := t.TempDir()
 	rcWriteConsumesYAML(t, mirrorDir, "beta", "XC-axon-other", 1)
 
-	got, err := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", 1)
+	got, err := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", 1, space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumersForMajor: %v", err)
 	}
@@ -148,7 +149,7 @@ func TestFindRegisteredConsumers_RequirementNotSatisfiedDoesNotCount(t *testing.
 			"subject: XR-beta-abc\ntransition: publish\nactor: {kind: agent, name: bot, system: beta}\n"+
 			"at: 2026-07-21T11:00:00Z\n")
 
-	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget")
+	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget", space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumers: %v", err)
 	}
@@ -198,7 +199,7 @@ func TestFindRegisteredConsumers_SatisfiedRequirementCounts(t *testing.T) {
 				"at: %s\n", i+1, ev.transition, ev.system, ev.at))
 	}
 
-	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget")
+	got, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget", space.Manifest{})
 	if err != nil {
 		t.Fatalf("FindRegisteredConsumers: %v", err)
 	}
@@ -211,7 +212,7 @@ func TestFindRegisteredConsumers_SatisfiedRequirementCounts(t *testing.T) {
 	// version, so it counts against EVERY major. That rule is only worth
 	// anything now that the branch can fire at all.
 	for _, major := range []int{1, 2, 7} {
-		scoped, serr := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", major)
+		scoped, serr := FindRegisteredConsumersForMajor(mirrorDir, "XC-axon-widget", major, space.Manifest{})
 		if serr != nil {
 			t.Fatalf("FindRegisteredConsumersForMajor(%d): %v", major, serr)
 		}
@@ -480,7 +481,7 @@ func TestFindRegisteredConsumers_MalformedConsumesFailsClosed(t *testing.T) {
 			mirrorDir := t.TempDir()
 			rcWriteFile(t, mirrorDir, "beta/consumes.yaml", registry)
 
-			_, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget")
+			_, err := FindRegisteredConsumers(mirrorDir, "XC-axon-widget", space.Manifest{})
 			if err == nil {
 				t.Fatal("expected an error: the registry could not be read as consumes/v1")
 			}

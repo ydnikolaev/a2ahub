@@ -197,25 +197,28 @@ func (b *contractPublicationEventBuilder) BuildContractPublicationEvent(_ contex
 	if err := yaml.Unmarshal(frontmatter.YAML, &probe); err != nil {
 		return space.FileWrite{}, fmt.Errorf("decode finalized descriptor: %w", err)
 	}
-	if probe.ID != plan.Contract || probe.From != b.ownSystem || probe.Space != b.spaceID {
+	if probe.ID != plan.Contract || !manifest.OwnsSection(b.ownSystem, probe.From) || probe.Space != b.spaceID {
 		return space.FileWrite{}, fmt.Errorf("finalized descriptor identity does not match publication wiring")
 	}
-	env := fold.Envelope{
+	// The fold judges current ids: a contract minted under a previous id of this
+	// system is this system's to publish (space.Manifest.CanonicalEnvelope).
+	env := manifest.CanonicalEnvelope(fold.Envelope{
 		ID: plan.Contract, Kind: fold.KindContract, From: probe.From,
 		To: contractPublicationToStrings(probe.To), RequiredApprovers: probe.RequiredApprovers,
-	}
+	})
 	events, err := b.committedEvents(manifest, plan.Contract)
 	if err != nil {
 		return space.FileWrite{}, err
 	}
+	events = manifest.CanonicalEvents(events)
 	prior := fold.NewResult(fold.KindContract)
 	if len(events) != 0 {
-		prior = fold.Fold(fold.KindContract, env, events, contractPublicationMembership(manifest))
+		prior = fold.Fold(fold.KindContract, env, events, manifest.MembershipView)
 	}
 	actor := fold.Actor{Kind: b.actor.Kind, Name: b.actor.Name, System: b.ownSystem}
 	evaluation := fold.EvaluateCandidate(fold.KindContract, prior, fold.Event{
 		Subject: plan.Contract, Transition: fold.TPublish, Version: plan.TargetVersion, Actor: actor,
-	}, env, contractPublicationMembership(manifest))
+	}, env, manifest.MembershipView)
 	if evaluation.Verdict != fold.VerdictLegal {
 		return space.FileWrite{}, fmt.Errorf("contract publish evaluation refused: %s", evaluation.Verdict)
 	}
@@ -254,6 +257,10 @@ func (b *contractPublicationEventBuilder) BuildContractPublicationEvent(_ contex
 	return space.FileWrite{Path: b.eventPath, Content: raw}, nil
 }
 
+// committedEvents reads the subject's committed history from every participant's
+// section and, for the publishing system, from the sections of its previous ids
+// too: a contract it published under an old id has its events under that id's
+// directory (cache.CommittedEventsOfOwnSections, the one accessor).
 func (b *contractPublicationEventBuilder) committedEvents(manifest space.Manifest, subject string) ([]fold.Event, error) {
 	systems := make(map[string]struct{}, len(manifest.Participants)+1)
 	systems[b.ownSystem] = struct{}{}
@@ -262,27 +269,13 @@ func (b *contractPublicationEventBuilder) committedEvents(manifest space.Manifes
 	}
 	var events []fold.Event
 	for system := range systems {
-		committed, err := cache.CommittedEvents(b.mirrorDir, system, subject)
+		committed, err := cache.CommittedEventsOfOwnSections(b.mirrorDir, manifest, system, subject)
 		if err != nil {
 			return nil, fmt.Errorf("read committed contract events for %s: %w", system, err)
 		}
 		events = append(events, committed...)
 	}
 	return events, nil
-}
-
-func contractPublicationMembership(manifest space.Manifest) fold.MembershipView {
-	return func(system string) fold.MembershipStatus {
-		for _, participant := range manifest.Participants {
-			if participant.System == system {
-				if participant.Status == fold.MembershipLeft {
-					return fold.MembershipLeft
-				}
-				return fold.MembershipMember
-			}
-		}
-		return fold.MembershipUnknown
-	}
 }
 
 func contractPublicationToStrings(value any) []string {

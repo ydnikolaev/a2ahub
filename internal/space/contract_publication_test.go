@@ -1406,3 +1406,27 @@ func TestContractPublicationPreflightExitsNonZeroOnViolations(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonicalContractPublicationRootAcceptsAnOwnedPreviousID(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, system string
+		owned        []string
+		id, want     string
+		wantErr      bool
+	}{
+		{name: "own id", system: "gamma", id: "XC-gamma-feed", want: "gamma/provides/feed"},
+		{name: "owned previous id", system: "gamma", owned: []string{"beta"}, id: "XC-beta-feed", want: "beta/provides/feed"},
+		{name: "previous id not owned", system: "gamma", id: "XC-beta-feed", wantErr: true},
+		{name: "another system's id", system: "gamma", owned: []string{"beta"}, id: "XC-delta-feed", wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := canonicalContractPublicationRoot(test.system, test.owned, test.id)
+			if test.wantErr != (err != nil) || got != test.want {
+				t.Fatalf("canonicalContractPublicationRoot(%q, %v, %q) = %q, %v; want %q, error=%v", test.system, test.owned, test.id, got, err, test.want, test.wantErr)
+			}
+		})
+	}
+}

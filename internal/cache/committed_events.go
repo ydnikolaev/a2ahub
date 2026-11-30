@@ -17,6 +17,7 @@ import (
 
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/provenance"
+	"github.com/ydnikolaev/a2ahub/internal/space"
 	"gopkg.in/yaml.v3"
 )
 
@@ -63,6 +64,24 @@ func CommittedEvents(mirrorDir, system, subject string) ([]fold.Event, error) {
 		return nil, err
 	}
 	return history.Events, nil
+}
+
+// CommittedEventsOfOwnSections is CommittedEvents over every section system owns
+// in manifest: its own, and the ones it wrote under before a rename (a
+// participant owns its previous ids' sections, spec 06 §11). The legality
+// adapters read a subject's history through it, so an artifact minted under an
+// old id — its events under <old>/events/ — is still "already submitted" and
+// still folds from its real state after the rename.
+func CommittedEventsOfOwnSections(mirrorDir string, manifest space.Manifest, system, subject string) ([]fold.Event, error) {
+	var out []fold.Event
+	for _, section := range append([]string{system}, manifest.OwnedPreviousIDs(system)...) {
+		events, err := CommittedEvents(mirrorDir, section, subject)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, events...)
+	}
+	return out, nil
 }
 
 // CommittedEventsAllSections is CommittedEvents' cross-section sibling

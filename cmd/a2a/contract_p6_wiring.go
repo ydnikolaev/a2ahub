@@ -248,8 +248,12 @@ func (c *contractP6Core) publicationRequest(ctx context.Context, input contractP
 		}
 		observedFloor = manifest.MinBinaryVersion
 	}
+	owned, err := c.ownedIDSystems(input.id)
+	if err != nil {
+		return space.ContractPublicationRequest{}, err
+	}
 	request := space.ContractPublicationRequest{
-		System: c.ownSystem, ContractID: input.id, Selector: selector,
+		System: c.ownSystem, OwnedIDSystems: owned, ContractID: input.id, Selector: selector,
 		Candidate: candidate, CandidateSource: source, ExpectPlan: input.expectPlan,
 		ProducerCompatibility: c.binary, AllowEmptyBump: input.allowEmptyBump,
 	}
@@ -289,7 +293,31 @@ func contractPublicationSelector(explicit, bump string) (string, error) {
 // the shared production logic cmd/a2a's own offline integration test calls
 // directly rather than carrying a hand copy of it.
 func (c *contractP6Core) freezePublicationCandidate(ctx context.Context, contractID, staging string) (space.ContractPublicationCandidateReader, contract.CandidateSource, error) {
-	return contractwiring.FreezePublicationCandidate(ctx, c.ownSystem, c.projectRoot, c.mirrorDir, contractID, staging)
+	owned, err := c.ownedIDSystems(contractID)
+	if err != nil {
+		return nil, contract.CandidateSource{}, err
+	}
+	return contractwiring.FreezePublicationCandidate(ctx, c.ownSystem, owned, c.projectRoot, c.mirrorDir, contractID, staging)
+}
+
+// ownedIDSystems returns the previous ids this system owns in the space manifest
+// at the tip (Manifest.OwnedPreviousIDs) — never config or a flag, so no caller
+// can widen what it may publish. The manifest is read only for an id minted
+// under another system: a contract under this system's own id needs nothing, and
+// a manifest that cannot be read is an error there, not "owns nothing".
+func (c *contractP6Core) ownedIDSystems(contractID string) ([]string, error) {
+	parsed, err := artifact.ParseID(contractID)
+	if err != nil {
+		return nil, fmt.Errorf("contract id %q: %w", contractID, err)
+	}
+	if parsed.System == c.ownSystem {
+		return nil, nil
+	}
+	manifest, err := c.loadManifest()
+	if err != nil {
+		return nil, fmt.Errorf("load the space manifest to resolve the systems %s owns: %w", c.ownSystem, err)
+	}
+	return manifest.OwnedPreviousIDs(c.ownSystem), nil
 }
 
 type contractManifestEngine struct{ engine *validate.Engine }

@@ -241,6 +241,14 @@ func runV3Check(ctx context.Context, engine *validate.Engine, root string, git g
 			contractIDs = append(contractIDs, id)
 			contractDescPaths[id] = descPath
 		}
+		if sectionOwnedByNobody(manifest, p) {
+			// Read-only history: nothing to classify, and no author may write
+			// it. Without this the path mapped to no system, never reached
+			// diffAuthz, and any member could land a write under a section
+			// whose owner had left.
+			authzPaths = append(authzPaths, p)
+			continue
+		}
 		if _, ok := systemForPath(manifest, p); ok {
 			authzPaths = append(authzPaths, p)
 			// A data package's own payload (space.DataPackageForPath's
@@ -759,7 +767,7 @@ func validateCIArtifact(ctx context.Context, engine *validate.Engine, root, relP
 	result, err := engine.ValidateForSubmit(
 		validate.Draft{Path: relPath, Raw: raw},
 		nil, // empty candidate events — see the lifecycle-scope note above.
-		validate.LocalContext{OwnSystem: ownSystem, Resolver: resolver, Legality: legality},
+		validate.LocalContext{OwnSystem: ownSystem, OwnPreviousIDs: manifest.OwnedPreviousIDs(ownSystem), Resolver: resolver, Legality: legality},
 	)
 	if err != nil {
 		return &validateReport{Path: relPath, Error: err.Error()}, false
@@ -934,8 +942,10 @@ func workCheckpointIntroductionCommit(ctx context.Context, root, relPath string)
 // not just *.md artifacts — is under the PR author's section (§8 diff-authz).
 // An author not mapped to any system is a CC-097 violation; a changed path
 // under another system's section is a diff-authz violation. Callers pass only
-// paths that already resolve to a section (systemForPath ok); paths under no
-// section are space infrastructure, out of author-diff-authz scope.
+// paths that already resolve to a section (systemForPath ok) or lie under a
+// section nobody owns any more (sectionOwnedByNobody: refused for every author);
+// paths under no section are space infrastructure, out of author-diff-authz
+// scope.
 func diffAuthz(manifest space.Manifest, author string, paths []string) []ciAuthzViolation {
 	authorSystem, ok := manifest.SystemForLogin(author)
 	if !ok {
@@ -951,13 +961,17 @@ func diffAuthz(manifest space.Manifest, author string, paths []string) []ciAuthz
 	for _, relPath := range paths {
 		sys, _ := systemForPath(manifest, relPath)
 		if sys != authorSystem {
+			message := fmt.Sprintf("changed path is outside the author's section (author system %q, path in system %q)", authorSystem, sys)
+			if sectionOwnedByNobody(manifest, relPath) {
+				message = fmt.Sprintf("changed path is under a section no member owns any more (a participant that left): it is read-only for every author (author system %q)", authorSystem)
+			}
 			out = append(out, ciAuthzViolation{
 				Code:       "AUTHZ-001",
 				Path:       relPath,
 				Severity:   "reject",
 				ArtifactID: artifactIDFromPath(relPath),
 				Author:     author,
-				Message:    fmt.Sprintf("changed path is outside the author's section (author system %q, path in system %q)", authorSystem, sys),
+				Message:    message,
 			})
 		}
 	}
@@ -975,27 +989,36 @@ func artifactIDFromPath(relPath string) string {
 	return candidate
 }
 
-// systemForPath resolves a space-relative path to the system whose
-// participant section contains it, per the manifest's `section` entries
-// (e.g. "axon/"). Returns ("", false) for a path under no section.
+// systemForPath resolves a space-relative path to the member system whose
+// section holds it: that participant's own `section` (e.g. "axon/") or the
+// section of one of its previous ids (a renamed system keeps writing under the
+// sections it wrote under before the rename). space.Manifest.PathSectionOwner
+// keys on Participant.Section plus the participant's OwnedPreviousIDs; the
+// funnel's section guard keys on the writer's system id plus the same
+// OwnedPreviousIDs (SubmitRequest.WriterPreviousIDs). The two predicates differ
+// in how they name the participant's current section, but both take the previous
+// ids from the one accessor, Manifest.OwnedPreviousIDs, so they cannot disagree
+// about which old sections a participant owns.
+// Returns ("", false) for a path under no member's section: a space-level path,
+// an unknown top-level name, a path two participants both claim, and a path
+// under a section nobody currently owns (see sectionOwnedByNobody).
 func systemForPath(manifest space.Manifest, p string) (string, bool) {
-	system := ""
-	for _, part := range manifest.Participants {
-		if part.Status != fold.MembershipMember {
-			continue
-		}
-		sec := strings.TrimSuffix(part.Section, "/")
-		if sec == "" {
-			continue
-		}
-		if p == sec || strings.HasPrefix(p, sec+"/") {
-			if system != "" && system != part.System {
-				return "", false
-			}
-			system = part.System
-		}
+	owner, ok := manifest.PathSectionOwner(p)
+	if !ok || owner.Status != fold.MembershipMember {
+		return "", false
 	}
-	return system, system != ""
+	return owner.System, true
+}
+
+// sectionOwnedByNobody reports whether p lies under a participant's section
+// (its own, or one of its previous ids') whose participant is not a member any
+// more. Such a section stays read-only (the 0.27.5 note: a left participant's
+// history is kept, not writable), so a changed path under it belongs to no
+// author: diffAuthz refuses it for every one of them. It is distinct from a
+// path under NO section, which stays outside author-diff-authz as before.
+func sectionOwnedByNobody(manifest space.Manifest, p string) bool {
+	owner, ok := manifest.PathSectionOwner(p)
+	return ok && owner.Status != fold.MembershipMember
 }
 
 // validateCIConsumes runs the consumes/v1 schema check over one

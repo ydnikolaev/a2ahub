@@ -241,17 +241,7 @@ func foldEvents(all []eventDoc, primaryID string) []fold.Event {
 
 // membership adapts a space.Manifest into a fold.MembershipView.
 func membership(manifest space.Manifest) fold.MembershipView {
-	return func(system string) fold.MembershipStatus {
-		for _, p := range manifest.Participants {
-			if p.System == system {
-				if p.Status == fold.MembershipLeft {
-					return fold.MembershipLeft
-				}
-				return fold.MembershipMember
-			}
-		}
-		return fold.MembershipUnknown
-	}
+	return manifest.MembershipView
 }
 
 // evaluateCandidate is the generic (non-response-scoped, no-successor-facts)
@@ -302,7 +292,10 @@ func evaluateCandidate(mirrorDir string, manifest space.Manifest, id string, can
 	if err != nil {
 		return fold.CandidateEvaluation{}, env, nil, err
 	}
-	events := foldEvents(all, id)
+	// The fold judges current ids (space.Manifest.CanonicalEnvelope): an item
+	// addressed to a system's old id is the renamed system's to answer.
+	env = manifest.CanonicalEnvelope(env)
+	events := manifest.CanonicalEvents(foldEvents(all, id))
 	memb := membership(manifest)
 
 	prior := fold.NewResult(env.Kind)
@@ -392,7 +385,8 @@ func evaluateResponseCandidate(mirrorDir string, manifest space.Manifest, respon
 	if err != nil {
 		return fold.CandidateEvaluation{}, parentEnv, parentID, fold.Result{}, err
 	}
-	events := foldEvents(all, parentID)
+	parentEnv = manifest.CanonicalEnvelope(parentEnv)
+	events := manifest.CanonicalEvents(foldEvents(all, parentID))
 	memb := membership(manifest)
 	result := fold.Fold(parentEnv.Kind, parentEnv, events, memb)
 	candidate.Subject = responseID
