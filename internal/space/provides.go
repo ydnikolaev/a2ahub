@@ -5,9 +5,11 @@ package space
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 )
 
@@ -35,7 +37,39 @@ import (
 // nothing is a legitimate state, and the caller prints its denominator either
 // way; a reader who cannot tell "provides nothing" from "the walk failed" is
 // the failure this whole verb exists to remove.
+//
+// "This system" is the system's own section plus the sections of the previous
+// ids it owns in the mirror's space.yaml (Manifest.OwnedPreviousIDs): after a
+// rename the section moves with the id, so the contracts gamma publishes under
+// `beta/provides/` are gamma's. The manifest is read from mirrorDir itself; a
+// mirror with no space.yaml has no previous ids, but one that cannot be parsed
+// is an error — "could not tell what this system owns" is never "owns nothing".
 func ProvidedContractIDs(system, mirrorDir string) ([]string, error) {
+	sections := []string{system}
+	raw, err := readBounded(filepath.Join(mirrorDir, "space.yaml"))
+	switch {
+	case err == nil:
+		manifest, parseErr := ParseManifest(raw)
+		if parseErr != nil {
+			return nil, fmt.Errorf("read the previous ids %s owns: %w", system, parseErr)
+		}
+		sections = append(sections, manifest.OwnedPreviousIDs(system)...)
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	}
+	ids := []string{}
+	for _, section := range sections {
+		found, err := providedContractIDsInSection(section, mirrorDir)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, found...)
+	}
+	sort.Strings(ids)
+	return slices.Compact(ids), nil
+}
+
+func providedContractIDsInSection(system, mirrorDir string) ([]string, error) {
 	layout, err := NewLayout(system)
 	if err != nil {
 		return nil, err
@@ -62,6 +96,5 @@ func ProvidedContractIDs(system, mirrorDir string) ([]string, error) {
 		}
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
 	return ids, nil
 }

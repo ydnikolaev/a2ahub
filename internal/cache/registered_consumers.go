@@ -136,24 +136,26 @@ func myDependencyContracts(dir, ownSystem string) (map[string]bool, *SkippedFile
 	return out, nil
 }
 
-// FindRegisteredConsumers returns every registered consumer of contractID,
-// UNSCOPED by major — this is contractDeprecateAddressees' own query (WHO a
+// FindRegisteredConsumers returns every registered consumer of contractID
+// (the manifest is the space's own, as the caller holds it: it says which
+// sections are a renamed participant's previous ids), UNSCOPED by major —
+// this is contractDeprecateAddressees' own query (WHO a
 // deprecation announcement is addressed to; Edge 1 scopes the RETIRE gate
 // only, spec 04 §4, so a deprecation's addressee set is unchanged). See
 // FindRegisteredConsumersForMajor for the version-scoped variant.
-func FindRegisteredConsumers(mirrorDir, contractID string) (map[string]bool, error) {
-	return findRegisteredConsumers(mirrorDir, contractID, -1)
+func FindRegisteredConsumers(mirrorDir, contractID string, manifest space.Manifest) (map[string]bool, error) {
+	return findRegisteredConsumers(mirrorDir, contractID, -1, manifest)
 }
 
 // FindRegisteredConsumersForMajor is the same D-022 union, scoped to major
 // (Edge 1): a consumes.yaml dependency counts only when its own `major`
 // equals major; a satisfied requirement counts regardless of major (see
 // this file's own doc comment for why).
-func FindRegisteredConsumersForMajor(mirrorDir, contractID string, major int) (map[string]bool, error) {
-	return findRegisteredConsumers(mirrorDir, contractID, major)
+func FindRegisteredConsumersForMajor(mirrorDir, contractID string, major int, manifest space.Manifest) (map[string]bool, error) {
+	return findRegisteredConsumers(mirrorDir, contractID, major, manifest)
 }
 
-func findRegisteredConsumers(mirrorDir, contractID string, major int) (map[string]bool, error) {
+func findRegisteredConsumers(mirrorDir, contractID string, major int, manifest space.Manifest) (map[string]bool, error) {
 	out := map[string]bool{}
 
 	reqMatches, err := filepath.Glob(filepath.Join(mirrorDir, "*", "requires", "XR-*.md"))
@@ -212,7 +214,7 @@ func findRegisteredConsumers(mirrorDir, contractID string, major int) (map[strin
 		}
 	}
 
-	consumesMatches, err := filepath.Glob(filepath.Join(mirrorDir, "*", "consumes.yaml"))
+	consumesMatches, err := consumesRegistryPaths(mirrorDir, manifest)
 	if err != nil {
 		return nil, fmt.Errorf("cache: %w", err)
 	}
@@ -237,7 +239,7 @@ func findRegisteredConsumers(mirrorDir, contractID string, major int) (map[strin
 			if major >= 0 && d.Major != major {
 				continue
 			}
-			out[registry.System] = true
+			out[manifest.CanonicalSystem(registry.System)] = true
 		}
 	}
 	return out, nil
@@ -284,11 +286,34 @@ func contractOperationalDebtOwed(mirrorDir string, manifest space.Manifest, cont
 	if merr != nil {
 		return false
 	}
-	consumers, cerr := FindRegisteredConsumersForMajor(mirrorDir, contractID, major)
+	consumers, cerr := FindRegisteredConsumersForMajor(mirrorDir, contractID, major, manifest)
 	if cerr != nil {
 		return false
 	}
 	return len(consumers) > 0
+}
+
+// consumesRegistryPaths lists the consumes.yaml of every participant's CURRENT
+// section under dir. A section that is only a renamed participant's previous id
+// is history: its registry is not that participant's dependencies any more (the
+// one that counts moved to the current section, which a rename moves with the
+// id), so it is skipped rather than read as a second, stale registry.
+// A directory no participant claims is read as before, so a mirror without a
+// manifest behaves exactly as it always did.
+func consumesRegistryPaths(dir string, manifest space.Manifest) ([]string, error) {
+	matches, err := filepath.Glob(filepath.Join(dir, "*", "consumes.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	out := matches[:0:0]
+	for _, m := range matches {
+		section := filepath.Base(filepath.Dir(m))
+		if p, ok := manifest.ParticipantFor(section); ok && p.System != section {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
 // parseConsumesStrict parses a committed consumes.yaml and REFUSES anything
@@ -629,7 +654,7 @@ func FindObservedConsumers(mirrorDir, contractID string, manifest space.Manifest
 	if contractID == "" {
 		return nil, nil
 	}
-	declared, err := FindRegisteredConsumers(mirrorDir, contractID)
+	declared, err := FindRegisteredConsumers(mirrorDir, contractID, manifest)
 	if err != nil {
 		return nil, err
 	}

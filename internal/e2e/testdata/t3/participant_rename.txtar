@@ -98,6 +98,95 @@ cmp stdout $WORK/feed-before.txt
 exec git --git-dir=$WORK/spaces/loop.git log --first-parent --merges --format=%s main
 stdout 'submit/XQ-axon-20261028-c0a1'
 
+# ac2: the old id reaches the renamed system. axon addresses beta; gamma's inbox
+# carries it.
+cd $WORK/loop-a
+exec a2a sync
+cp $WORK/q-axon-after.md .a2a/staging/XQ-axon-20261028-c0a2.md
+exec a2a submit .a2a/staging/XQ-axon-20261028-c0a2.md
+stdout 'merged it'
+cd $WORK/loop-b
+exec a2a sync
+exec a2a inbox
+stdout 'XQ-axon-20261028-c0a1'
+stdout 'XQ-axon-20261028-c0a2'
+
+# ac3: the open thread continues. gamma acks and answers the question axon
+# addressed to beta before the rename; the events land under gamma/, and axon's
+# thread view shows them.
+exec a2a ack XQ-axon-20261028-c0a1
+exec a2a respond --result answered XQ-axon-20261028-c0a1
+exec git --git-dir=$WORK/spaces/loop.git ls-tree -r --name-only main
+stdout '^gamma/events/'
+cd $WORK/loop-a
+exec a2a sync
+exec a2a thread thread:axon-20261028-c0a1
+stdout 'gamma'
+stdout 'respond'
+
+# The draft staged before the rename says `from: beta`; it lands as written,
+# under beta/.
+cd $WORK/loop-b
+exec a2a submit .a2a/staging/XQ-beta-20261028-d0b1.md
+stdout 'merged it'
+exec git --git-dir=$WORK/spaces/loop.git ls-tree -r --name-only main
+stdout 'beta/exchanges/XQ-beta-20261028-d0b1.md'
+
+# The sharpest case: gamma publishes a new version of the contract it wrote as
+# beta. The id's system is beta, the writer is gamma, and the path is beta/.
+# It lands, and axon sees it.
+exec a2a sync
+cp $WORK/feed-contract-v11.md .a2a/staging/beta/provides/feed/contract.md
+exec a2a contract publish --approve --allow-empty-bump --version 1.1.0 --staging .a2a/staging/beta/provides/feed XC-beta-feed
+stdout 'submitted XC-beta-feed@1.1.0'
+cd $WORK/loop-a
+exec a2a sync
+exec a2a contracts
+stdout 'XC-beta-feed\tgamma\t1.1.0\tpublished'
+
+# The history reader judges the same case: a second version by gamma proves the
+# publication history reads a gamma-written publish event for a beta-minted id,
+# and axon materialises both versions exactly (`contract materialize` revalidates
+# the snapshot, whose id system and actor differ by a rename).
+cd $WORK/loop-b
+exec a2a sync
+cp $WORK/feed-contract-v12.md .a2a/staging/beta/provides/feed/contract.md
+exec a2a contract publish --approve --allow-empty-bump --version 1.2.0 --staging .a2a/staging/beta/provides/feed XC-beta-feed
+stdout 'submitted XC-beta-feed@1.2.0'
+cd $WORK/loop-a
+exec a2a sync
+mkdir vendor
+exec a2a contract materialize XC-beta-feed@1.1.0 --to vendor/feed-1.1.0
+exec a2a contract materialize XC-beta-feed@1.2.0 --to vendor/feed-1.2.0
+exists vendor/feed-1.1.0/contract.md
+exists vendor/feed-1.2.0/contract.md
+
+# A new artifact by gamma is minted under the new id and lands in gamma/.
+cd $WORK/loop-b
+exec a2a new question --to axon --field title=after --field space=loop --field category=clarification
+stdout 'XQ-gamma-'
+
+# The V3 full-repository audit over a checkout of the space is green: the
+# pre-rename artifacts under beta/ and the new ones under gamma/ both judge.
+cd $WORK
+exec git clone -q spaces/loop.git loop-audit
+cd $WORK/loop-audit
+exec a2a validate --ci --mode=v3-full-repo
+! stdout 'REF-00[256]'
+stdout '"valid": true'
+stdout 'beta/exchanges/XQ-beta-20261028-d0b1'
+
+# AC-201.3: a `from` that is neither this system nor one of its previous ids is
+# refused (CC-002) BEFORE any clone or network. axon's mirror remote is pointed at
+# a path that does not exist, so a fetch before the refusal would say "mirror sync
+# failed" instead.
+cd $WORK/loop-a
+exec git -C .a2a/cache/mirrors/loop remote set-url origin /nonexistent/unreachable.git
+cp $WORK/q-foreign.md .a2a/staging/XQ-delta-20261028-e0f1.md
+! exec a2a submit .a2a/staging/XQ-delta-20261028-e0f1.md
+stderr 'CC-002'
+! stderr 'mirror sync failed'
+
 -- feed-contract.md --
 ---
 schema: envelope/v2
@@ -192,6 +281,54 @@ Feeds, with no deliberate exclusions.
 
 The consumer reads a refusal as a typed error.
 
+-- feed-contract-v12.md --
+---
+schema: envelope/v2
+id: XC-beta-feed
+type: contract
+title: The feed contract under test
+space: loop
+from: beta
+to: [axon]
+actor: {kind: agent, name: e2e}
+created: 2026-10-28T16:01:01Z
+category: api
+priority: p3
+blocking: false
+classification: internal
+version: 1.0.0
+schema_format: json-schema-2020-12
+compat_policy: default
+thread: thread:beta-20261028-feed
+artifacts:
+    - path: schema/feed.schema.json
+      role: schema
+      normative: true
+      media_type: application/schema+json
+    - path: fixtures/valid/feed.json
+      role: valid-fixture
+      normative: true
+      media_type: application/json
+      conforms_to: schema/feed.schema.json
+    - path: fixtures/invalid/feed.json
+      role: invalid-fixture
+      normative: true
+      media_type: application/json
+      conforms_to: schema/feed.schema.json
+---
+# Feed
+
+One paragraph describing the feed in the consumer's terms, now with a note.
+
+## What it covers
+
+Feeds, with no deliberate exclusions.
+
+## Error shape
+
+The consumer reads a refusal as a typed error.
+
+A second revision, published by the renamed system.
 -- q-axon.md --
 ---
 schema: envelope/v1
@@ -242,6 +379,25 @@ to: [axon]
 thread: thread:beta-20261028-d0b1
 actor: {kind: agent, name: bot}
 created: 2026-10-28T18:00:00Z
+category: clarification
+priority: p3
+blocking: true
+classification: internal
+---
+body
+
+-- q-foreign.md --
+---
+schema: envelope/v1
+id: XQ-delta-20261028-e0f1
+type: question
+title: A draft from a system that is not this one
+space: loop
+from: delta
+to: [beta]
+thread: thread:delta-20261028-e0f1
+actor: {kind: agent, name: bot}
+created: 2026-10-28T19:00:00Z
 category: clarification
 priority: p3
 blocking: true

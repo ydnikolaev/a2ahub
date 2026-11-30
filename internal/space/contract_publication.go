@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -492,7 +493,13 @@ type ContractPublicationEventBuilder interface {
 
 // ContractPublicationRequest is part of the public package API.
 type ContractPublicationRequest struct {
-	System          string
+	System string
+	// OwnedIDSystems are the system ids System owns besides its own (its
+	// previous ids, space.Manifest.OwnedPreviousIDs): a contract minted under one
+	// of them is still System's to publish, and its descriptor lives under that
+	// id's section. The caller fills it from the space manifest at the tip, never
+	// from config or a flag.
+	OwnedIDSystems  []string
 	ContractID      string
 	Selector        string
 	Candidate       ContractPublicationCandidateReader
@@ -913,12 +920,12 @@ func (s *ContractPublicationService) plan(ctx context.Context, request ContractP
 	if authoritativeCommit != "" && planning.BaseCommitSHA != authoritativeCommit {
 		return contract.PublicationPlan{}, ContractPublicationPlanningContext{}, fmt.Errorf("%w: planning base is not refreshed main", ErrOperationConflict)
 	}
-	canonicalRoot, err := canonicalContractPublicationRoot(request.System, request.ContractID)
+	canonicalRoot, err := canonicalContractPublicationRoot(request.System, request.OwnedIDSystems, request.ContractID)
 	if err != nil || planning.ContractRoot != canonicalRoot {
 		return contract.PublicationPlan{}, ContractPublicationPlanningContext{}, fmt.Errorf("%w: planning contract root is not canonical", ErrOperationConflict)
 	}
 	input := contract.PublicationInput{
-		System: request.System, ContractID: request.ContractID, Selector: request.Selector,
+		System: request.System, OwnedIDSystems: request.OwnedIDSystems, ContractID: request.ContractID, Selector: request.Selector,
 		AuthoringFloor: planning.AuthoringFloor, Candidate: candidate, CandidateModes: modes,
 		Published: planning.Published, CandidateSource: request.CandidateSource,
 		ContractRoot: planning.ContractRoot, SourceDigestAssertion: planning.SourceDigestAssertion,
@@ -963,7 +970,7 @@ func (s *ContractPublicationService) verifyCompletion(request ContractPublicatio
 	if snapshot.ContractID != request.ContractID || snapshot.Version == "" || snapshot.DescriptorPath == "" {
 		return contract.PublicationPlan{}, fmt.Errorf("%w: completion identity mismatch", ErrOperationConflict)
 	}
-	canonicalRoot, err := canonicalContractPublicationRoot(request.System, request.ContractID)
+	canonicalRoot, err := canonicalContractPublicationRoot(request.System, request.OwnedIDSystems, request.ContractID)
 	if err != nil || path.Dir(snapshot.DescriptorPath) != canonicalRoot ||
 		!isContractEventPath(snapshot.PublishEventPath) || !strings.HasPrefix(snapshot.PublishEventPath, request.System+"/events/") {
 		return contract.PublicationPlan{}, fmt.Errorf("%w: completion paths are not canonical", ErrOperationConflict)
@@ -975,7 +982,7 @@ func (s *ContractPublicationService) verifyCompletion(request ContractPublicatio
 		return contract.PublicationPlan{}, fmt.Errorf("%w: completion profile is unsupported", ErrOperationConflict)
 	}
 	plan, issues := contract.PlanPublication(contract.PublicationInput{
-		System: request.System, ContractID: request.ContractID,
+		System: request.System, OwnedIDSystems: request.OwnedIDSystems, ContractID: request.ContractID,
 		Selector: request.Selector, AuthoringFloor: floor, Candidate: candidate, CandidateModes: modes,
 		Published: completion.PublishedBefore, CandidateSource: request.CandidateSource,
 		ContractRoot: path.Dir(snapshot.DescriptorPath),
@@ -1421,12 +1428,16 @@ func contractPublicationRepairRuntime(request ContractPublicationRequest) Submis
 	return runtime
 }
 
-func canonicalContractPublicationRoot(system, contractID string) (string, error) {
+// canonicalContractPublicationRoot is where a contract's descriptor lives: under
+// the section of the system its id was minted under, which is system itself or
+// one of the previous ids it owns (a renamed system's older contracts keep their
+// section). An id minted under any other system is not system's to publish.
+func canonicalContractPublicationRoot(system string, ownedIDSystems []string, contractID string) (string, error) {
 	parsed, err := artifact.ParseID(contractID)
-	if err != nil || parsed.Prefix != "XC" || parsed.System != system {
+	if err != nil || parsed.Prefix != "XC" || (parsed.System != system && !slices.Contains(ownedIDSystems, parsed.System)) {
 		return "", ErrContractPublicationInvalid
 	}
-	layout, err := NewLayout(system)
+	layout, err := NewLayout(parsed.System)
 	if err != nil {
 		return "", err
 	}

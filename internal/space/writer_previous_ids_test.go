@@ -3,7 +3,10 @@ package space
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/host"
@@ -14,16 +17,52 @@ import (
 // previous ids the writer's manifest participant lists.
 func writerPreviousRequest(t *testing.T, system, path string, previous []string, extra ...FileWrite) SubmitRequest {
 	t.Helper()
+	return writerPreviousRequestWithTip(t, system, path, previous, previous, extra...)
+}
+
+// writerPreviousRequestWithTip decouples what the request NAMES (supplied) from
+// what the tip manifest LISTS for the writer (tip).
+func writerPreviousRequestWithTip(t *testing.T, system, path string, supplied, tip []string, extra ...FileWrite) SubmitRequest {
+	t.Helper()
 	fx := spacefixture.New(t, system)
 	layout, err := NewLayout(system)
 	if err != nil {
 		t.Fatalf("NewLayout: %v", err)
 	}
+	if len(tip) > 0 {
+		listPreviousIDsAtTip(t, fx, system, tip)
+	}
 	req := newTestSubmitRequest(fx, system, layout)
 	req.MinBinaryVersion = "0.19.0"
 	req.Files = append([]FileWrite{{Path: path, Content: []byte("body\n")}}, extra...)
-	req.WriterPreviousIDs = previous
+	req.WriterPreviousIDs = supplied
 	return req
+}
+
+// manifestListingPreviousIDs is raw with `previous_ids` added to system's
+// participant, the shape `a2a space rename-system` lands.
+func manifestListingPreviousIDs(raw, system string, previous []string) string {
+	anchor := "    section: " + system + "\n"
+	return strings.Replace(raw, anchor, anchor+"    previous_ids: ["+strings.Join(previous, ", ")+"]\n", 1)
+}
+
+// listPreviousIDsAtTip lands, on the fixture's origin, a space.yaml whose
+// participant `system` lists previous, and fetches it into system's clone: the
+// tip manifest the funnel reads the writer's previous ids from.
+func listPreviousIDsAtTip(t testing.TB, fx *spacefixture.Fixture, system string, previous []string) {
+	t.Helper()
+	dir := fx.Clone(system)
+	path := filepath.Join(dir, "space.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(manifestListingPreviousIDs(string(raw), system, previous)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	contractTestGit(t, dir, "add", "space.yaml")
+	contractTestGit(t, dir, "commit", "-q", "-m", "rename: list previous ids")
+	contractTestGit(t, dir, "push", "-q", "origin", "main")
 }
 
 func prepareWriterPrevious(req SubmitRequest) (PreparedSubmission, error) {
@@ -102,7 +141,8 @@ func TestWriterPreviousIDsAreFrozenIntoThePreparedWrite(t *testing.T) {
 	t.Parallel()
 
 	// One request, so the remote identity (a per-fixture path) is the same in all.
-	base := writerPreviousRequest(t, "gamma", "gamma/x.md", nil)
+	// Its fixture's manifest lists beta as gamma's previous id.
+	base := writerPreviousRequest(t, "gamma", "gamma/x.md", []string{"beta"})
 	digestWith := func(previous []string) string {
 		req := base
 		req.WriterPreviousIDs = previous
@@ -222,5 +262,25 @@ func TestPreJournalWriterPreviousIDsFixtureStillDecodes(t *testing.T) {
 	again, err := EncodePreparedSubmissionJournal(decoded)
 	if err != nil || string(again) != preWriterPreviousIDsJournal {
 		t.Fatalf("round trip changed the bytes (err %v):\n%s\n%s", err, preWriterPreviousIDsJournal, again)
+	}
+}
+
+// TestResolveWriterPreviousIDsNamesAnUnreadableManifest: a write that leaves the
+// writer's own section can only be legal through a previous id the manifest
+// lists; when the manifest cannot be read the refusal carries that read error
+// instead of reading as a plain "outside the section", and a write that stays
+// in its own section never needs the manifest.
+func TestResolveWriterPreviousIDsNamesAnUnreadableManifest(t *testing.T) {
+	t.Parallel()
+	candidate := SubmitRequest{System: "gamma", RepoDir: ""}
+
+	_, err := resolveWriterPreviousIDs(t.Context(), candidate, PreparationContext{}, []Mutation{{Path: "beta/provides/feed/contract.md"}})
+	if !errors.Is(err, ErrPreparedInvalid) || !errors.Is(err, ErrWrongSection) || !strings.Contains(err.Error(), "could not be read") || !strings.Contains(err.Error(), "no mirror to read the space manifest from") {
+		t.Fatalf("err = %v, want ErrPreparedInvalid carrying the manifest read error", err)
+	}
+
+	owned, err := resolveWriterPreviousIDs(t.Context(), candidate, PreparationContext{}, []Mutation{{Path: "gamma/exchanges/x.md"}})
+	if err != nil || owned != nil {
+		t.Fatalf("an in-section write needs no manifest: owned=%v err=%v", owned, err)
 	}
 }

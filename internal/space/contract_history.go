@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -56,6 +57,11 @@ type HistoricalSnapshot struct {
 	Descriptor             contract.Descriptor
 	CarriedSet             contract.CarriedSet
 	Files                  []ContractSnapshotFile
+	// PublisherOwnedIDs are the previous ids the publish event's actor owned at
+	// the history anchor when the contract id was minted under one of them (see
+	// contractEstablishment.ActorOwnedIDs); empty when the actor published under
+	// its own id.
+	PublisherOwnedIDs []string
 }
 
 // HistoricalResolution is one borrowed exact-version result delivered by
@@ -136,10 +142,16 @@ type contractEstablishment struct {
 	EventMode  string
 	EventOID   string
 	Descriptor contractHistoricalDescriptor
-	EventPath  string
-	EventRaw   []byte
-	Event      contractHistoricalEvent
-	Profile    contract.DigestProfile
+	// ActorOwnedIDs are the previous ids the publishing actor owned in space.yaml
+	// at the history anchor, recorded only when the contract id was minted under a
+	// system other than the actor's own (a renamed system publishing a contract it
+	// wrote under its old id). The ownership check read it from the manifest; the
+	// snapshot carries the answer so a later re-validation needs no repository.
+	ActorOwnedIDs []string
+	EventPath     string
+	EventRaw      []byte
+	Event         contractHistoricalEvent
+	Profile       contract.DigestProfile
 }
 
 // ResolveContractVersion walks only origin/main's first-parent line. A merge
@@ -550,5 +562,6 @@ func readHistoricalContractSnapshot(ctx context.Context, repoDir string, reader 
 		DigestProfile: establishment.Profile, PublishedDigest: establishment.Event.Digest,
 		AggregateVerification: ContractVerificationEventDigest, DescriptorVerification: descriptorVerification,
 		Descriptor: descriptor, CarriedSet: set, Files: files,
+		PublisherOwnedIDs: slices.Clone(establishment.ActorOwnedIDs),
 	}, nil
 }

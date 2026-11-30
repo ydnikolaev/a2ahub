@@ -185,6 +185,10 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 	if err != nil {
 		return PreparedSubmission{}, &Error{Op: op, Err: err}
 	}
+	candidate.WriterPreviousIDs, err = resolveWriterPreviousIDs(ctx, candidate, preparation, mutations)
+	if err != nil {
+		return PreparedSubmission{}, &Error{Op: op, Input: candidate.ArtifactID, Err: err}
+	}
 	branchID, err := validatePreparedRequest(candidate, preparation, mutations)
 	if err != nil {
 		return PreparedSubmission{}, &Error{Op: op, Input: candidate.ArtifactID, Err: err}
@@ -457,6 +461,10 @@ func validatePreparedRequest(candidate SubmitRequest, preparation PreparationCon
 		return "", fmt.Errorf("%w: this write was prepared against space floor %s and the space now declares %s; re-run the command to prepare against the current floor",
 			ErrPreparedFloorStale, preparation.ObservedSpaceFloor, candidate.MinBinaryVersion)
 	}
+	// WriterPreviousIDs here are the journalled ones, checked for shape only: they
+	// are not re-read against the manifest at the tip. A journal that outlived a
+	// manifest change is caught by V3 on the land (which maps every path to its
+	// owner from the manifest at the merge), so no tip re-check is made here.
 	if err := ValidateWriterPreviousIDs(candidate.System, candidate.WriterPreviousIDs); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrPreparedInvalid, err)
 	}

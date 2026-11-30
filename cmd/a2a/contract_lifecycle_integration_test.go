@@ -382,7 +382,7 @@ func contractLifecyclePublish(
 	// delegates to — called here directly with the full contract id, so
 	// this test exercises the same ownership guard (artifact.ParseID's
 	// prefix/system check) production does, not a hand copy that skipped it.
-	candidate, source, err := contractwiring.FreezePublicationCandidate(ctx, contractLifecycleSystem, "", mirrorDir, contractID, "")
+	candidate, source, err := contractwiring.FreezePublicationCandidate(ctx, contractLifecycleSystem, nil, "", mirrorDir, contractID, "")
 	if err != nil {
 		t.Fatalf("freeze publication candidate: %v", err)
 	}

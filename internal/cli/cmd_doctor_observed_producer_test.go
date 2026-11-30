@@ -208,3 +208,22 @@ func TestDoctorUnadoptedConsumptionRows_TwoVersionsCollapseToOneRow(t *testing.T
 		t.Fatalf("Detail = %q, want the summed count across both versions", rows[0].Detail)
 	}
 }
+
+// TestDoctorObservedProducerRows_SaysWhenItCouldNotListWhatIsProvided: a mirror
+// whose provides tree cannot be read is reported as a WARN naming that
+// consumption was not checked — never silently the same as "provides nothing".
+func TestDoctorObservedProducerRows_SaysWhenItCouldNotListWhatIsProvided(t *testing.T) {
+	t.Parallel()
+	mirror := t.TempDir()
+	docWriteProducerSpace(t, mirror)
+	docWriteFile(t, mirror, "seomatrix/provides", "a file where the provides directory should be\n")
+
+	cmd := newTestDoctorCommand()
+	cmd.resolveMirror = func(string, space.Ref, space.MachineConfig) string { return mirror }
+	cfg := space.ProjectConfig{System: "seomatrix", Spaces: []space.Ref{{ID: "getvisa"}}}
+
+	rows := cmd.doctorObservedProducerRows(cfg, space.MachineConfig{})
+	if len(rows) != 1 || rows[0].Status != doctorVisibilityWARN || !strings.Contains(rows[0].Detail, "could not list the contracts seomatrix provides in getvisa") {
+		t.Fatalf("rows = %+v, want one WARN saying the provided contracts could not be listed", rows)
+	}
+}

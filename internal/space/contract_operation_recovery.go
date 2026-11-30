@@ -187,7 +187,11 @@ func (r *ContractPublicationRecovery) verifyPublicationTree(ctx context.Context,
 	if !ok || operation.ContractPublish(record.System, contractID, target) != record.OperationKey {
 		return remoteRecoveryConflict("publication-target-operation")
 	}
-	root, err := canonicalContractPublicationRoot(record.System, contractID)
+	owned, err := ownedPreviousIDsAt(ctx, r.repoDir, parent, record.System)
+	if err != nil {
+		return remoteRecoveryConflict("publication-contract-root")
+	}
+	root, err := canonicalContractPublicationRoot(record.System, owned, contractID)
 	if err != nil {
 		return remoteRecoveryConflict("publication-contract-root")
 	}
@@ -339,7 +343,7 @@ func (r *ContractPublicationRecovery) verifyRecomputedPublication(
 	for _, snapshot := range history {
 		published = append(published, historicalPublishedContract(snapshot))
 	}
-	root, err := canonicalContractPublicationRoot(record.System, contractID)
+	root, err := canonicalContractPublicationRoot(record.System, manifest.OwnedPreviousIDs(record.System), contractID)
 	if err != nil {
 		return remoteRecoveryConflict("publication-contract-root")
 	}
@@ -348,7 +352,7 @@ func (r *ContractPublicationRecovery) verifyRecomputedPublication(
 		assertion = generated.SourceDigest
 	}
 	plan, issues := contract.PlanPublication(contract.PublicationInput{
-		System: record.System, ContractID: contractID, Selector: record.VersionSelector,
+		System: record.System, OwnedIDSystems: manifest.OwnedPreviousIDs(record.System), ContractID: contractID, Selector: record.VersionSelector,
 		AuthoringFloor: manifest.MinBinaryVersion, Candidate: candidate, CandidateModes: candidateModes, Published: published,
 		CandidateSource: candidateSource, ContractRoot: root, SourceDigestAssertion: assertion,
 		Warnings: []contract.Finding{}, Violations: []contract.Finding{},

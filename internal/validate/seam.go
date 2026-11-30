@@ -209,6 +209,12 @@ type LocalContext struct {
 	// against this. Supplied by the caller (config/DI layer, never
 	// os.Getenv inside this package).
 	OwnSystem string
+	// OwnPreviousIDs are the system ids OwnSystem carried before `a2a space
+	// rename-system`, read by the caller from the space manifest's participant
+	// entry (space.Manifest.OwnedPreviousIDs). The authz class accepts a `from`
+	// that is one of them: a draft minted before the rename still names the
+	// system the writer was then. Empty is the default and changes nothing.
+	OwnPreviousIDs []string
 	// Resolver resolves IDs/refs/systems against the local cache.
 	Resolver Resolver
 	// Legality checks lifecycle legality for each accompanying event.

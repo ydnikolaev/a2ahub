@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -1606,10 +1607,13 @@ func runSubmit(args []string, stdout, stderr io.Writer) int {
 	// AC-201.3 (config-only, BEFORE any clone/network): refuse any
 	// foreign-section artifact whose `from` is not this system, and refuse
 	// a batch spanning multiple spaces (one submit = one space = one PR).
+	//
+	// A `from` that is not the configured system is refused here only when it
+	// cannot be this system's previous id: previous ids live in the space's own
+	// manifest, which needs the mirror, so that one case is decided right after
+	// the manifest is read, below (a draft minted before a rename keeps the id it
+	// was minted under).
 	for _, f := range facts {
-		if f.from != cfg.System {
-			return failf(stderr, "a2a submit: refused — artifact `from: %s` is not this system (%s) [CC-002]", f.from, cfg.System)
-		}
 		if f.space != facts[0].space {
 			return failf(stderr, "a2a submit: refused — batch spans multiple spaces (%q vs %q)", facts[0].space, f.space)
 		}
@@ -1636,6 +1640,37 @@ func runSubmit(args []string, stdout, stderr io.Writer) int {
 	}
 
 	mirrorDir := space.ResolveMirrorLocation(p.projectRoot, ref, machine)
+
+	// CC-002 before any clone or network (AC-201.3). A `from` that is neither this
+	// system nor one of its previous ids is refused here, from the mirror already
+	// on disk and without fetching it; with no local mirror there is no manifest
+	// to say a previous id is this system's, so it is refused as it always was. A
+	// previous id the local copy lists is let through to the fetch, and judged
+	// again below against the manifest at the tip, so a stale local copy cannot
+	// widen what the tip says. It can narrow it: a rename that landed but was not
+	// yet fetched refuses `from: <old>` here until `a2a sync`.
+	foreignFrom := func(manifest space.Manifest) error {
+		for _, f := range facts {
+			if f.from != cfg.System && !slices.Contains(manifest.OwnedPreviousIDs(cfg.System), f.from) {
+				return fmt.Errorf("a2a submit: refused — artifact `from: %s` is not this system (%s) [CC-002]", f.from, cfg.System)
+			}
+		}
+		return nil
+	}
+	local, localErr := loadManifest(mirrorDir)
+	switch {
+	case localErr == nil:
+		if err := foreignFrom(local); err != nil {
+			return failf(stderr, "%v", err)
+		}
+	case errors.Is(localErr, fs.ErrNotExist):
+		if err := foreignFrom(space.Manifest{}); err != nil {
+			return failf(stderr, "%v", err)
+		}
+	default:
+		return failf(stderr, "a2a submit: the local mirror's space manifest is unreadable: %v", localErr)
+	}
+
 	if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, ref.ID, machine)); err != nil {
 		return failf(stderr, "a2a submit: mirror sync failed: %v", err)
 	}
@@ -1650,6 +1685,9 @@ func runSubmit(args []string, stdout, stderr io.Writer) int {
 	manifest, err := loadManifest(mirrorDir)
 	if err != nil {
 		return failf(stderr, "a2a submit: %v", err)
+	}
+	if err := foreignFrom(manifest); err != nil {
+		return failf(stderr, "%v", err)
 	}
 
 	engine, err := newEngine()

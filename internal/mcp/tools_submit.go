@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -78,7 +79,7 @@ func newSubmitHandler(deps SubmitDeps) HandlerFunc {
 		}
 
 		for _, it := range items {
-			if it.env.From != deps.OwnSystem {
+			if it.env.From != deps.OwnSystem && !slices.Contains(deps.Manifest.OwnedPreviousIDs(deps.OwnSystem), it.env.From) {
 				return nil, "", fmt.Errorf("submit: %s: refused (CC-002 foreign-section): artifact `from` %q does not match configured own system %q", it.path, it.env.From, deps.OwnSystem)
 			}
 		}
@@ -210,6 +211,16 @@ func loadSubmitItems(readFile func(string) ([]byte, error), stagingDir string, i
 	return items, nil
 }
 
+// artifactLayout is the layout, and its section, the artifact id is written under.
+func artifactLayout(deps SubmitDeps, id string) (space.Layout, string, error) {
+	section := deps.OwnSystem
+	if parsed, err := artifact.ParseID(id); err == nil {
+		section = deps.Manifest.ArtifactSection(deps.OwnSystem, parsed.System)
+	}
+	layout, err := space.NewLayout(section)
+	return layout, section, err
+}
+
 // buildSubmitRequest assembles the ONE-commit SubmitRequest (D-026) —
 // mirrors internal/cli's SubmitCommand.buildRequest exactly (commit
 // message convention, sorted ids, min_binary_version read).
@@ -223,7 +234,14 @@ func buildSubmitRequest(deps SubmitDeps, fresh []submitItem) (space.SubmitReques
 	var files []space.FileWrite
 	var ids []string
 	for _, it := range fresh {
-		sectionPath, err := submitSectionPath(layout, it.env.Type, it.env.ID)
+		// An artifact minted under a previous id keeps its directory: its new
+		// version is written beside it (space.Manifest.ArtifactSection), while
+		// the event always lands under the writer's own section (layout above).
+		idLayout, section, err := artifactLayout(deps, it.env.ID)
+		if err != nil {
+			return space.SubmitRequest{}, nil, fmt.Errorf("%s: %w", it.path, err)
+		}
+		sectionPath, err := submitSectionPath(idLayout, it.env.Type, it.env.ID)
 		if err != nil {
 			return space.SubmitRequest{}, nil, fmt.Errorf("%s: %w", it.path, err)
 		}
@@ -240,7 +258,7 @@ func buildSubmitRequest(deps SubmitDeps, fresh []submitItem) (space.SubmitReques
 			if err != nil {
 				return space.SubmitRequest{}, nil, fmt.Errorf("%s: %w", it.path, err)
 			}
-			sidecars, err := template.ContractSidecarsFromStaging(deps.StagingDir, deps.OwnSystem, parsed.Slug)
+			sidecars, err := template.ContractSidecarsFromStaging(deps.StagingDir, section, parsed.Slug)
 			if err != nil {
 				return space.SubmitRequest{}, nil, fmt.Errorf("%s: %w", it.path, err)
 			}
@@ -264,6 +282,9 @@ func buildSubmitRequest(deps SubmitDeps, fresh []submitItem) (space.SubmitReques
 			ID: it.env.ID, Kind: kind, From: it.env.From,
 			To: toStringSlice(it.env.To), RequiredApprovers: it.env.RequiredApprovers,
 		}
+		// A draft minted before a rename says `from: <old id>`; the fold judges
+		// the author as the system that holds that id now.
+		env = deps.Manifest.CanonicalEnvelope(env)
 		evaluation := fold.EvaluateCandidate(kind, fold.NewResult(kind), fold.Event{
 			Subject: it.env.ID, Transition: transition, Actor: actor,
 		}, env, membership(deps.Manifest))

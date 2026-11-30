@@ -108,10 +108,12 @@ func SuccessorFacts(dir string, index map[string]ArtifactIndexEntry, manifest sp
 	kind := fold.Kind(probe.Type)
 	prior := fold.NewResult(kind)
 	if len(events) > 0 {
-		env := fold.Envelope{ID: successorID, Kind: kind, From: probe.From, RequiredApprovers: probe.RequiredApprovers}
-		prior = fold.Fold(kind, env, events, membershipView(manifest))
+		env := manifest.CanonicalEnvelope(fold.Envelope{ID: successorID, Kind: kind, From: probe.From, RequiredApprovers: probe.RequiredApprovers})
+		prior = fold.Fold(kind, env, manifest.CanonicalEvents(events), membershipView(manifest))
 	}
-	return probe.From, string(prior.State), true
+	// The author is the participant that holds the successor's `from` now, the
+	// same id the candidate's own envelope is compared against.
+	return manifest.CanonicalSystem(probe.From), string(prior.State), true
 }
 
 // SuccessorFactsForCandidate is the GATE around SuccessorFacts above, and

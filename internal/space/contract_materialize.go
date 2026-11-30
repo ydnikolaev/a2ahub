@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -243,7 +244,8 @@ func validateMaterializationSnapshot(snapshot HistoricalSnapshot) ([]ContractSna
 	}
 	layout, layoutErr := NewLayout(parsedID.System)
 	if layoutErr != nil || snapshot.DescriptorPath != layout.ProvidesContract(parsedID.Slug) ||
-		!strings.HasPrefix(snapshot.PublishEventPath, parsedID.System+"/events/") || event.Actor.System != parsedID.System {
+		!strings.HasPrefix(snapshot.PublishEventPath, event.Actor.System+"/events/") ||
+		(event.Actor.System != parsedID.System && !slices.Contains(snapshot.PublisherOwnedIDs, parsedID.System)) {
 		return nil, ErrContractMaterializationInvalid
 	}
 	set, issues := contract.ValidateCarriedSet(snapshot.DigestProfile, parsedDescriptor, core)

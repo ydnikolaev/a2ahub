@@ -23,7 +23,7 @@ func TestFreezePublicationCandidateNamesSubmitWhenContractNotInSpace(t *testing.
 	runFixtureGit(t, mirrorDir, "add", "-A")
 	runFixtureGit(t, mirrorDir, "commit", "-q", "-m", "seed")
 
-	_, _, err := FreezePublicationCandidate(context.Background(), "devkit", "", mirrorDir, "XC-devkit-secrets-layout", "")
+	_, _, err := FreezePublicationCandidate(context.Background(), "devkit", nil, "", mirrorDir, "XC-devkit-secrets-layout", "")
 	if err == nil {
 		t.Fatal("FreezePublicationCandidate succeeded for a contract absent from the space")
 	}
@@ -54,7 +54,7 @@ func TestFreezePublicationCandidateFreezesMirrorCandidate(t *testing.T) {
 	runFixtureGit(t, mirrorDir, "add", "-A")
 	runFixtureGit(t, mirrorDir, "commit", "-q", "-m", "seed candidate")
 
-	reader, source, err := FreezePublicationCandidate(context.Background(), "axon", "", mirrorDir, "XC-axon-orders", "")
+	reader, source, err := FreezePublicationCandidate(context.Background(), "axon", nil, "", mirrorDir, "XC-axon-orders", "")
 	if err != nil {
 		t.Fatalf("FreezePublicationCandidate: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestFreezePublicationCandidateOverlaysStagingOnMirror(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	reader, source, err := FreezePublicationCandidate(context.Background(), "axon", projectRoot, mirrorDir, "XC-axon-orders", stagingRel)
+	reader, source, err := FreezePublicationCandidate(context.Background(), "axon", nil, projectRoot, mirrorDir, "XC-axon-orders", stagingRel)
 	if err != nil {
 		t.Fatalf("FreezePublicationCandidate: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestFreezePublicationCandidateRefusesUnflaggedStagingTree(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	_, _, err := FreezePublicationCandidate(context.Background(), "axon", projectRoot, mirrorDir, "XC-axon-orders", "")
+	_, _, err := FreezePublicationCandidate(context.Background(), "axon", nil, projectRoot, mirrorDir, "XC-axon-orders", "")
 	if err == nil {
 		t.Fatal("FreezePublicationCandidate did not refuse a present, unflagged staging tree")
 	}
@@ -201,7 +201,7 @@ func TestFreezePublicationCandidateRefusesEvenAnEmptyStagingTree(t *testing.T) {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 
-	_, _, err := FreezePublicationCandidate(context.Background(), "axon", projectRoot, mirrorDir, "XC-axon-orders", "")
+	_, _, err := FreezePublicationCandidate(context.Background(), "axon", nil, projectRoot, mirrorDir, "XC-axon-orders", "")
 	if err == nil {
 		t.Fatal("FreezePublicationCandidate did not refuse a present-but-empty, unflagged staging tree")
 	}
@@ -236,7 +236,7 @@ func TestFreezePublicationCandidateIgnoresAFileAtTheConventionalStagingPath(t *t
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	_, source, err := FreezePublicationCandidate(context.Background(), "axon", projectRoot, mirrorDir, "XC-axon-orders", "")
+	_, source, err := FreezePublicationCandidate(context.Background(), "axon", nil, projectRoot, mirrorDir, "XC-axon-orders", "")
 	if err != nil {
 		t.Fatalf("FreezePublicationCandidate refused a file (not a staging tree) at the conventional path: %v", err)
 	}
@@ -266,7 +266,7 @@ func TestFreezePublicationCandidateAllowsAbsentStagingTree(t *testing.T) {
 
 	projectRoot := t.TempDir()
 
-	_, source, err := FreezePublicationCandidate(context.Background(), "axon", projectRoot, mirrorDir, "XC-axon-orders", "")
+	_, source, err := FreezePublicationCandidate(context.Background(), "axon", nil, projectRoot, mirrorDir, "XC-axon-orders", "")
 	if err != nil {
 		t.Fatalf("FreezePublicationCandidate: %v", err)
 	}

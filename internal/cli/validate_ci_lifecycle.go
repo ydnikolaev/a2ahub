@@ -41,9 +41,10 @@ func (c ciBaseLegalityChecker) CheckLegality(candidate validate.CandidateEvent) 
 	actor := fold.Actor{
 		Kind:   candidate.Actor.Kind,
 		Name:   candidate.Actor.Name,
-		System: candidate.Actor.System,
+		System: c.manifest.CanonicalSystem(candidate.Actor.System),
 	}
 	membership := lifecycleMembership(c.manifest)
+	baseEvents := canonicalLifecycleEvents(c.manifest, c.baseEvents)
 
 	if candidate.Transition == fold.TVerify || candidate.Transition == fold.TDispute {
 		_, response, err := lifecycleLoadEnvelope(c.root, candidate.Subject)
@@ -57,10 +58,11 @@ func (c ciBaseLegalityChecker) CheckLegality(candidate validate.CandidateEvent) 
 		if err != nil {
 			return 0, err
 		}
+		parentEnv = c.manifest.CanonicalEnvelope(parentEnv)
 		prior := fold.Fold(
 			parentEnv.Kind,
 			parentEnv,
-			lifecycleFoldEvents(c.baseEvents, response.Parent),
+			lifecycleFoldEvents(baseEvents, response.Parent),
 			membership,
 		)
 		substate := fold.State("")
@@ -81,7 +83,8 @@ func (c ciBaseLegalityChecker) CheckLegality(candidate validate.CandidateEvent) 
 		ID: candidate.Envelope.ID, Kind: fold.Kind(candidate.Envelope.Kind), From: candidate.Envelope.From,
 		To: candidate.Envelope.To, RequiredApprovers: candidate.Envelope.RequiredApprovers,
 	}
-	prior := lifecycleBaseFold(env, c.baseEvents, membership)
+	env = c.manifest.CanonicalEnvelope(env)
+	prior := lifecycleBaseFold(env, baseEvents, membership)
 	// nil stays nil: an unresolved successor is D9's refusal, never a
 	// zero-valued "resolved" fact (fold.SuccessorFacts' own doc comment).
 	var successor *fold.SuccessorFacts
@@ -101,6 +104,17 @@ func (c ciBaseLegalityChecker) CheckLegality(candidate validate.CandidateEvent) 
 		membership(actor.System),
 		successor,
 	)), nil
+}
+
+// canonicalLifecycleEvents is evs with each actor's system mapped to its
+// current id, so a rename does not change who the fold thinks acted.
+func canonicalLifecycleEvents(manifest space.Manifest, evs []lifecycleEventDoc) []lifecycleEventDoc {
+	out := make([]lifecycleEventDoc, len(evs))
+	for i, ev := range evs {
+		ev.Actor.System = manifest.CanonicalSystem(ev.Actor.System)
+		out[i] = ev
+	}
+	return out
 }
 
 // lifecycleBaseFold folds env's merge-base history: the prior a candidate on
@@ -247,8 +261,9 @@ func lifecycleBaseSuccessor(ctx context.Context, root, base string, manifest spa
 		ID: successorID, Kind: successorKind, From: probe.From,
 		To: toStringSlice(probe.To), RequiredApprovers: probe.RequiredApprovers,
 	}
-	prior := lifecycleBaseFold(env, baseEvents, lifecycleMembership(manifest))
-	return &validate.SuccessorEnvelope{Author: probe.From, State: string(prior.State)}, nil
+	env = manifest.CanonicalEnvelope(env)
+	prior := lifecycleBaseFold(env, canonicalLifecycleEvents(manifest, baseEvents), lifecycleMembership(manifest))
+	return &validate.SuccessorEnvelope{Author: env.From, State: string(prior.State)}, nil
 }
 
 // lifecycleArtifactLocation reports the kind and committed path id names, and

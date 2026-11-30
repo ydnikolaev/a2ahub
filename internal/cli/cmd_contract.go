@@ -61,7 +61,8 @@ func contractEvaluateCandidate(mirrorDir string, manifest space.Manifest, id str
 	}
 	membership := lifecycleMembership(manifest)
 	prior := fold.NewResult(env.Kind)
-	events := lifecycleFoldEvents(all, id)
+	env = manifest.CanonicalEnvelope(env)
+	events := manifest.CanonicalEvents(lifecycleFoldEvents(all, id))
 	if len(events) > 0 {
 		prior = fold.Fold(env.Kind, env, events, membership)
 	}
@@ -828,7 +829,7 @@ func (c *ContractCommand) runDeprecate(ctx context.Context, args []string, stdio
 	// instead of two that can drift apart (a system that only ever ran
 	// `contract adopt` used to block retire forever while never being
 	// addressed).
-	to, err := contractDeprecateAddressees(c.deps.mirrorDir, id, probe.From, probe.To)
+	to, err := contractDeprecateAddressees(c.deps.mirrorDir, c.deps.manifest, id, probe.From, probe.To)
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "contract deprecate: %v\n", err)
 		return 1
@@ -1128,7 +1129,7 @@ func contractBuildRetirePrecondition(mirrorDir string, manifest space.Manifest, 
 	if err != nil {
 		return validate.RetirePrecondition{}, fmt.Errorf("cli: %s: %w", contractVersion, err)
 	}
-	consumerSystems, err := cache.FindRegisteredConsumersForMajor(mirrorDir, contractID, major)
+	consumerSystems, err := cache.FindRegisteredConsumersForMajor(mirrorDir, contractID, major, manifest)
 	if err != nil {
 		return validate.RetirePrecondition{}, err
 	}
@@ -1267,8 +1268,8 @@ func contractFindDeprecationAnnouncement(mirrorDir, contractID, version string) 
 // an option. A fallback that is ALSO empty/nil is refused with an
 // actionable error rather than silently authoring an invalid `to: null`
 // announcement.
-func contractDeprecateAddressees(mirrorDir, contractID, from string, fallback []string) ([]string, error) {
-	consumers, err := cache.FindRegisteredConsumers(mirrorDir, contractID)
+func contractDeprecateAddressees(mirrorDir string, manifest space.Manifest, contractID, from string, fallback []string) ([]string, error) {
+	consumers, err := cache.FindRegisteredConsumers(mirrorDir, contractID, manifest)
 	if err != nil {
 		return nil, err
 	}

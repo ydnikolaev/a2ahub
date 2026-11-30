@@ -518,7 +518,7 @@ func newContractDeprecateHandler(deps ContractDeps) HandlerFunc {
 		// share one underlying query instead of two that can drift apart
 		// (mirrors internal/cli's own copy — ADR-001: internal/mcp never
 		// imports internal/cli).
-		to, err := contractDeprecateAddressees(deps.MirrorDir, in.ID, probe.From, probe.To)
+		to, err := contractDeprecateAddressees(deps.MirrorDir, deps.Manifest, in.ID, probe.From, probe.To)
 		if err != nil {
 			return nil, "", fmt.Errorf("contract deprecate: %w", err)
 		}
@@ -802,7 +802,7 @@ func contractBuildRetirePrecondition(mirrorDir string, manifest space.Manifest, 
 	if err != nil {
 		return validate.RetirePrecondition{}, fmt.Errorf("mcp: %s: %w", contractVersion, err)
 	}
-	consumerSystems, err := cache.FindRegisteredConsumersForMajor(mirrorDir, contractID, major)
+	consumerSystems, err := cache.FindRegisteredConsumersForMajor(mirrorDir, contractID, major, manifest)
 	if err != nil {
 		return validate.RetirePrecondition{}, err
 	}
@@ -908,8 +908,8 @@ func contractFindDeprecationAnnouncement(mirrorDir, contractID, version string) 
 // refused with an actionable error rather than silently authoring an
 // invalid `to: null` announcement. Mirrors internal/cli's own copy —
 // ADR-001: internal/mcp never imports internal/cli.
-func contractDeprecateAddressees(mirrorDir, contractID, from string, fallback []string) ([]string, error) {
-	consumers, err := cache.FindRegisteredConsumers(mirrorDir, contractID)
+func contractDeprecateAddressees(mirrorDir string, manifest space.Manifest, contractID, from string, fallback []string) ([]string, error) {
+	consumers, err := cache.FindRegisteredConsumers(mirrorDir, contractID, manifest)
 	if err != nil {
 		return nil, err
 	}

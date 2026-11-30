@@ -239,27 +239,27 @@ func stringSlicesEqual(a, b []string) bool {
 	return true
 }
 
-// TestContractPublicationMembership covers every fold.MembershipStatus
-// contractPublicationMembership's returned view can report: an active
-// participant, one that has left, and a system absent from the manifest
-// entirely.
-func TestContractPublicationMembership(t *testing.T) {
+// TestPublicationMembershipView covers every fold.MembershipStatus the view the
+// publication fold is handed can report: an active participant, one that has
+// left, a system absent from the manifest, and an id a participant held before
+// it was renamed (it reads as that participant, not as unknown).
+func TestPublicationMembershipView(t *testing.T) {
 	t.Parallel()
 
 	manifest := space.Manifest{Participants: []space.Participant{
 		{System: "beta", Status: fold.MembershipMember},
 		{System: "gamma", Status: fold.MembershipLeft},
+		{System: "omega", Status: fold.MembershipMember, PreviousIDs: []any{"oldomega"}},
 	}}
-	view := contractPublicationMembership(manifest)
+	view := manifest.MembershipView
 
-	if got := view("beta"); got != fold.MembershipMember {
-		t.Fatalf("view(beta) = %v, want %v", got, fold.MembershipMember)
-	}
-	if got := view("gamma"); got != fold.MembershipLeft {
-		t.Fatalf("view(gamma) = %v, want %v", got, fold.MembershipLeft)
-	}
-	if got := view("delta"); got != fold.MembershipUnknown {
-		t.Fatalf("view(delta) = %v, want %v", got, fold.MembershipUnknown)
+	for id, want := range map[string]fold.MembershipStatus{
+		"beta": fold.MembershipMember, "gamma": fold.MembershipLeft,
+		"delta": fold.MembershipUnknown, "oldomega": fold.MembershipMember,
+	} {
+		if got := view(id); got != want {
+			t.Fatalf("view(%s) = %v, want %v", id, got, want)
+		}
 	}
 }
 
@@ -277,7 +277,7 @@ func TestFreezePublicationCandidateRejectsUnownedID(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			_, source, err := FreezePublicationCandidate(context.Background(), "axon", "", t.TempDir(), test.contractID, "")
+			_, source, err := FreezePublicationCandidate(context.Background(), "axon", nil, "", t.TempDir(), test.contractID, "")
 			if err == nil {
 				t.Fatalf("FreezePublicationCandidate(%q) = nil error, want a rejection", test.contractID)
 			}

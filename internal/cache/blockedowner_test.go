@@ -207,3 +207,54 @@ func TestBlockedOwnerRefusesABystanderCandidate(t *testing.T) {
 		}
 	}
 }
+
+// TestBlockedOwnerNamesTheCurrentIDOfARenamedBlocker: a response written before
+// axon was renamed names the blocker by the id it had then (`oldaxon`); the
+// pendency verdict names the participant that holds the id now.
+func TestBlockedOwnerNamesTheCurrentIDOfARenamedBlocker(t *testing.T) {
+	t.Parallel()
+	fx := newFixtureSpace(t, fixtureParticipant{System: "axon"}, fixtureParticipant{System: "seomatrix"})
+
+	base := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
+	fx.commitArtifact("axon/exchanges/XW-axon-20260801-blk2.md", map[string]any{
+		"schema": "envelope/v1", "id": "XW-axon-20260801-blk2", "type": "work_request",
+		"title": "seo matrix rework", "space": "fixture-space", "from": "axon",
+		"to": []string{"seomatrix"}, "actor": map[string]any{"kind": "agent", "name": "axon-bot"},
+		"created": fxAt(base), "priority": "p2", "blocking": false, "classification": "internal",
+	}, "body")
+	fx.commitEvent("axon", fxULID(30), map[string]any{
+		"subject": "XW-axon-20260801-blk2", "transition": "submit",
+		"actor": map[string]any{"kind": "agent", "name": "axon-bot", "system": "axon"}, "at": fxAt(base),
+	})
+	fx.commitEvent("seomatrix", fxULID(31), map[string]any{
+		"subject": "XW-axon-20260801-blk2", "transition": "acknowledge",
+		"actor": map[string]any{"kind": "agent", "name": "seo-bot", "system": "seomatrix"}, "at": fxAt(base.Add(time.Hour)),
+	})
+	fx.commitEvent("seomatrix", fxULID(32), map[string]any{
+		"subject": "XW-axon-20260801-blk2", "transition": "block",
+		"actor": map[string]any{"kind": "agent", "name": "seo-bot", "system": "seomatrix"}, "at": fxAt(base.Add(2 * time.Hour)),
+	})
+	fx.commitArtifact("seomatrix/exchanges/XS-seomatrix-20260801-blk2.md", map[string]any{
+		"schema": "envelope/v2", "id": "XS-seomatrix-20260801-blk2", "type": "response",
+		"title": "why this is blocked", "space": "fixture-space", "from": "seomatrix",
+		"to": []string{"axon"}, "parent": "XW-axon-20260801-blk2", "result": "partial",
+		"blocked_by": map[string]any{"reason_code": "other", "owner": "oldaxon", "needs": "decision"},
+		"actor":      map[string]any{"kind": "agent", "name": "seo-bot"}, "created": fxAt(base.Add(3 * time.Hour)),
+		"priority": "p2", "blocking": false, "classification": "internal",
+	}, "resp body")
+
+	manifest := mustManifest(t, fx)
+	for i := range manifest.Participants {
+		if manifest.Participants[i].System == "axon" {
+			manifest.Participants[i].PreviousIDs = []any{"oldaxon"}
+		}
+	}
+	idx, _, err := buildIndex(context.Background(), "sp1", fx.dir, "seomatrix", manifest)
+	if err != nil {
+		t.Fatalf("buildIndex: %v", err)
+	}
+	fa := findArtifact(t, idx, "XW-axon-20260801-blk2")
+	if fa.BlockedByOwner != "axon" {
+		t.Fatalf("BlockedByOwner = %q, want %q (the participant that holds the id oldaxon now)", fa.BlockedByOwner, "axon")
+	}
+}

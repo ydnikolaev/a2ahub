@@ -945,17 +945,7 @@ func lifecycleFoldEvents(all []lifecycleEventDoc, primaryID string) []fold.Event
 // (same tiny logic, kept file-private per the "disjoint files" Placement
 // decision rather than exported cross-file).
 func lifecycleMembership(manifest space.Manifest) fold.MembershipView {
-	return func(system string) fold.MembershipStatus {
-		for _, p := range manifest.Participants {
-			if p.System == system {
-				if p.Status == fold.MembershipLeft {
-					return fold.MembershipLeft
-				}
-				return fold.MembershipMember
-			}
-		}
-		return fold.MembershipUnknown
-	}
+	return manifest.MembershipView
 }
 
 // lifecycleEvaluateCandidate is the generic (non-response-scoped) pre-write
@@ -1001,7 +991,10 @@ func lifecycleEvaluateCandidate(mirrorDir string, manifest space.Manifest, id st
 	if err != nil {
 		return fold.CandidateEvaluation{}, env, nil, err
 	}
-	events := lifecycleFoldEvents(all, id)
+	// The fold judges current ids (space.Manifest.CanonicalEnvelope): an item
+	// addressed to a system's old id is the renamed system's to answer.
+	env = manifest.CanonicalEnvelope(env)
+	events := manifest.CanonicalEvents(lifecycleFoldEvents(all, id))
 	membership := lifecycleMembership(manifest)
 
 	// prior carries the FULL fold.Result (not just its .State) so a
@@ -1078,7 +1071,8 @@ func lifecycleEvaluateResponseCandidate(mirrorDir string, manifest space.Manifes
 	if err != nil {
 		return fold.CandidateEvaluation{}, parentEnv, parentID, fold.Result{}, err
 	}
-	events := lifecycleFoldEvents(all, parentID)
+	parentEnv = manifest.CanonicalEnvelope(parentEnv)
+	events := manifest.CanonicalEvents(lifecycleFoldEvents(all, parentID))
 	membership := lifecycleMembership(manifest)
 	result := fold.Fold(parentEnv.Kind, parentEnv, events, membership)
 	candidate.Subject = responseID

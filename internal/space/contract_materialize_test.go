@@ -478,7 +478,16 @@ var errContractMaterializeInjected = errors.New("injected materialize fault")
 
 func contractMaterializeSnapshot(t *testing.T) HistoricalSnapshot {
 	t.Helper()
-	descriptorRaw := []byte("---\nschema: envelope/v2\nid: XC-axon-orders\nversion: 1.2.3\nschema_format: json-schema-2020-12\nartifacts:\n" +
+	return contractMaterializeSnapshotAs(t, "axon", "axon")
+}
+
+// contractMaterializeSnapshotAs builds the fixture snapshot of XC-<idSystem>-orders
+// whose publish event was written by actorSystem, from the actor's own section: a
+// renamed participant publishes a contract under the id it was minted with.
+func contractMaterializeSnapshotAs(t *testing.T, idSystem, actorSystem string) HistoricalSnapshot {
+	t.Helper()
+	contractID := "XC-" + idSystem + "-orders"
+	descriptorRaw := []byte("---\nschema: envelope/v2\nid: " + contractID + "\nversion: 1.2.3\nschema_format: json-schema-2020-12\nartifacts:\n" +
 		"  - {path: schema/order.json, role: schema, normative: true, media_type: application/schema+json}\n" +
 		"  - {path: fixtures/valid/order.json, role: valid-fixture, normative: true, media_type: application/json, conforms_to: schema/order.json}\n" +
 		"  - {path: fixtures/invalid/order.json, role: invalid-fixture, normative: false, media_type: application/json, conforms_to: schema/order.json}\n---\nOrders contract.\n")
@@ -501,10 +510,10 @@ func contractMaterializeSnapshot(t *testing.T) HistoricalSnapshot {
 		t.Fatalf("fixture carried set: %+v", issues)
 	}
 	eventID := "01K1A2B3C4D5E6F7G8H9J0K1M7"
-	eventRaw := []byte(fmt.Sprintf("schema: event/v2\nevent: %s\nsubject: XC-axon-orders\ntransition: publish\nversion: 1.2.3\ndigest: %s\ndigest_profile: contract-set-v2\nactor:\n  system: axon\n", eventID, set.AggregateDigest))
+	eventRaw := []byte(fmt.Sprintf("schema: event/v2\nevent: %s\nsubject: %s\ntransition: publish\nversion: 1.2.3\ndigest: %s\ndigest_profile: contract-set-v2\nactor:\n  system: %s\n", eventID, contractID, set.AggregateDigest, actorSystem))
 	return HistoricalSnapshot{
-		ContractID: "XC-axon-orders", Version: "1.2.3", CommitSHA: strings.Repeat("a", 40),
-		DescriptorPath: "axon/provides/orders/contract.md", PublishEventPath: "axon/events/2026/" + eventID + ".yaml",
+		ContractID: contractID, Version: "1.2.3", CommitSHA: strings.Repeat("a", 40),
+		DescriptorPath: idSystem + "/provides/orders/contract.md", PublishEventPath: actorSystem + "/events/2026/" + eventID + ".yaml",
 		PublishEventRaw: eventRaw, EventSchema: "event/v2",
 		DigestProfile: contract.ProfileContractSetV2, PublishedDigest: set.AggregateDigest,
 		AggregateVerification: ContractVerificationEventDigest, DescriptorVerification: ContractVerificationEventDigest,
@@ -601,4 +610,31 @@ func filesystemProjection(t *testing.T, root string) []string {
 	}
 	sort.Strings(projection)
 	return projection
+}
+
+// TestContractMaterializerAcceptsAContractPublishedUnderAnOwnedPreviousID: gamma
+// (renamed from beta) publishes XC-beta-orders from gamma/events/. Revalidation
+// accepts it only when the snapshot says gamma owned beta's section at the
+// anchor; with no such fact, or for a system the actor does not own, it refuses.
+func TestContractMaterializerAcceptsAContractPublishedUnderAnOwnedPreviousID(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name  string
+		owned []string
+		valid bool
+	}{
+		{name: "actor owns the id's section", owned: []string{"beta"}, valid: true},
+		{name: "no ownership recorded"},
+		{name: "owns a different section", owned: []string{"delta"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			snapshot := contractMaterializeSnapshotAs(t, "beta", "gamma")
+			snapshot.PublisherOwnedIDs = test.owned
+			_, err := validateMaterializationSnapshot(snapshot)
+			if test.valid != (err == nil) {
+				t.Fatalf("validateMaterializationSnapshot error = %v, want valid=%v", err, test.valid)
+			}
+		})
+	}
 }
