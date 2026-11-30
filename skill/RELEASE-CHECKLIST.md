@@ -15,6 +15,32 @@
 
 ## Prose files under review (D-015 hand-maintained set)
 
+### v0.27.5 — two rename verbs, `space leave`, and a validate advisory
+
+**The basis of this review.** The nine entries RN-02705-0 to RN-02705-8 in
+`releasenotes/0.27.5.yaml`. For each new or changed verb (`space leave`,
+`space rename`, `space rename-system`, the `a2a validate` placeholder advisory)
+the flag set was read from its `flag.NewFlagSet` in `internal/cli/` and the
+refusal codes it can reach (POL-027 for `previous_ids`, POL-029 for G4, REF-006
+for a departed participant) were searched for in `onboarding.md` and
+`resolutions.md`. It did not walk `git diff v0.27.4..HEAD` file by file and did
+not enumerate every sentinel each verb can return. No note adds a prose file.
+
+**Five statements were missing or false and are corrected:** `resolutions.md`'s
+POL-010 row said `a2a validate` passes on a draft with placeholders and stopped
+there (it now prints an advisory line per placeholder); its POL-027 row named
+only the space's `previous_ids`, not a participant's (written by
+`rename-system`); its POL-029 row's G4 list omitted `space rename-system`; and
+`onboarding.md` did not name `space rename`'s `--space` flag. `loops.md`'s G4 list
+also omitted both renames.
+
+| File | Reviewed against v0.27.5 |
+|---|---|
+| `skill/a2ahub/onboarding.md` | ✅ space rename, rename-system and leave paragraphs read against their flag sets |
+| `skill/a2ahub/resolutions.md` | ✅ POL-010, POL-027, POL-029 rows read against the binary's messages |
+| `skill/a2ahub/loops.md` | ✅ the G4 list in the approval step now names `rename` and `rename-system`; no loop step changes |
+| other D-015 files | ⏭ not touched by this release's notes; not re-read |
+
 ### v0.27.3 — large contract files, `a2a wait --owed`, two connected spaces
 
 **The basis of this review.** The 19 entries RN-02703-0 to RN-02703-18 in

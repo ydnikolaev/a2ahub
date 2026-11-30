@@ -170,7 +170,8 @@ monorepo if it has one. Sites and products inside that repository are fields
 of the contracts exchanged through the space, not spaces of their own. A
 local space can be renamed later without losing anything:
 `a2a space rename <new-id> --dry-run` lists the members, the one file it changes
-and what each member does next, and `--approve` applies it (G4). `space.yaml`
+and what each member does next, and `--approve` applies it (G4); `--space <id>`
+names the space when the repository is connected to more than one. `space.yaml`
 takes the new id and keeps the old one under `previous_ids`; no artifact or
 event is rewritten, so history and open threads carry on, and a draft that still
 says the old id lands as written. Every other member runs `a2a sync` once, which
