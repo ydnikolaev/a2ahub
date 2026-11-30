@@ -505,7 +505,7 @@ func (w *Waiter) startAll(ctx context.Context, watches []*spaceWatch) error {
 func (w *Waiter) retryStart(ctx context.Context, wt *spaceWatch) bool {
 	wt.failed = false
 	err := w.start(ctx, wt)
-	if err != nil && !wt.local && w.store.cloneOrFetch(ctx, wt.sm.Dir, wt.sm.RepoURL, wt.sm.Credential) == nil {
+	if err != nil && !wt.local && w.store.fetchMirror(ctx, wt.sm) == nil {
 		err = w.start(ctx, wt)
 	}
 	if err != nil {
@@ -667,7 +667,7 @@ func (w *Waiter) poll(ctx context.Context, wt *spaceWatch) []WaitEvent {
 
 // fetchAndStep refreshes the mirror, then judges whatever main moved past.
 func (w *Waiter) fetchAndStep(ctx context.Context, wt *spaceWatch) (events []WaitEvent, changed bool) {
-	if err := w.store.cloneOrFetch(ctx, wt.sm.Dir, wt.sm.RepoURL, wt.sm.Credential); err != nil {
+	if err := w.store.fetchMirror(ctx, wt.sm); err != nil {
 		w.observeFailed(ctx, wt)
 		return nil, false
 	}

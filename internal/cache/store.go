@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -39,6 +40,11 @@ type SpaceMirror struct {
 	// It is a resolved secret, so it inherits host.Credential's rules: never
 	// logged, never persisted, never placed in anything that serializes —
 	// which is why SpaceMirror itself carries no struct tags.
+	//
+	// Static carrier only: production leaves it empty and installs a resolver
+	// on the Store (SetCredentialResolver), so a verb that never fetches never
+	// resolves a credential (and never starts the `gh` process resolving one
+	// can cost).
 	Credential host.Credential
 	Manifest   space.Manifest
 }
@@ -46,9 +52,12 @@ type SpaceMirror struct {
 // Store is this package's facade: every P7 read verb (inbox/outbox/
 // show/thread/search/contracts/statusline) is a thin call into one of
 // its methods. It composes internal/fold over every connected space's
-// mirror on each call — no long-lived in-memory index survives between
-// calls (D-001: nothing this package cannot rebuild from git + the
-// on-disk cursor/marker files is kept anywhere).
+// mirror — once per Store per mirror HEAD. The only in-memory state is the
+// per-Store index memo (index, below), keyed by each mirror's HEAD commit and
+// dropped by every fetch this Store performs; it is a pure function of the
+// mirror, so losing it costs one rebuild, never data (D-001: nothing this
+// package cannot rebuild from git + the on-disk cursor/marker files is kept
+// anywhere, and nothing survives the process).
 type Store struct {
 	ownSystem string
 	cacheDir  string
@@ -99,6 +108,32 @@ type Store struct {
 	// dashboard resistance test can count evaluations. NewStore always wires
 	// the canonical resolveVerdict; production callers have no setter.
 	resolvePendency func(foldedArtifact, string, space.Manifest, string) pendency.Verdict
+
+	// credentialResolver supplies a space's mirror-refresh credential at the
+	// moment a fetch actually runs (credentialFor). It is DI from cmd/a2a
+	// (SetCredentialResolver); nil means "tokenless". credCache holds each
+	// space's answer so a wait loop that fetches repeatedly resolves once,
+	// as the eager read-side resolution it replaces did.
+	credentialResolver func(ctx context.Context, spaceID string) host.Credential
+	credMu             sync.Mutex
+	credCache          map[string]host.Credential
+
+	// indexMu guards indexMemo and serializes index builds. indexBuilder is
+	// buildIndex's injected seam (nil means buildIndex itself); a test counts
+	// builds through it.
+	indexMu      sync.Mutex
+	indexMemo    map[string]indexMemoEntry
+	indexBuilder func(ctx context.Context, spaceID, dir, ownSystem string, manifest space.Manifest) ([]foldedArtifact, []SkippedFile, error)
+}
+
+// indexMemoEntry is one mirror's built read model, valid while the mirror's
+// HEAD is head. artifacts is the memo's own copy, never handed out: index
+// returns clones, because applyExpiredOverlay stamps a time-dependent field.
+type indexMemoEntry struct {
+	dir       string
+	head      string
+	artifacts []foldedArtifact
+	skips     []SkippedFile
 }
 
 // NewStore constructs a Store. ownSystem is this project's configured
@@ -125,6 +160,53 @@ func NewStore(ownSystem, cacheDir string, spaces []SpaceMirror, now Clock, ttl t
 // inject a call-counting / failing fake without a real network fetch.
 func (s *Store) SetCloneOrFetchForTest(f func(ctx context.Context, dir, repoURL string, credential host.Credential) error) {
 	s.cloneOrFetch = f
+}
+
+// SetCredentialResolver installs the lazy read-side credential source: resolve
+// is called with a space id only when this Store is about to fetch that
+// space's mirror (a fetch also never asks twice for one space). The returned
+// credential is a resolved secret and is handled as SpaceMirror.Credential's
+// doc says: never logged, never persisted. DI at cmd/a2a only.
+func (s *Store) SetCredentialResolver(resolve func(ctx context.Context, spaceID string) host.Credential) {
+	s.credMu.Lock()
+	defer s.credMu.Unlock()
+	s.credentialResolver = resolve
+	s.credCache = nil
+}
+
+// credentialFor is the one place a mirror fetch obtains its credential: a
+// credential carried statically on the SpaceMirror wins, otherwise the
+// resolver is asked (once per space). A verb that never fetches never gets
+// here.
+func (s *Store) credentialFor(ctx context.Context, sm SpaceMirror) host.Credential {
+	if sm.Credential.Token != "" {
+		return sm.Credential
+	}
+	s.credMu.Lock()
+	defer s.credMu.Unlock()
+	if s.credentialResolver == nil {
+		return host.Credential{}
+	}
+	if c, ok := s.credCache[sm.SpaceID]; ok {
+		return c
+	}
+	c := s.credentialResolver(ctx, sm.SpaceID)
+	if ctx.Err() == nil { // a cancelled resolution says nothing about the credential
+		if s.credCache == nil {
+			s.credCache = map[string]host.Credential{}
+		}
+		s.credCache[sm.SpaceID] = c
+	}
+	return c
+}
+
+// fetchMirror is the one place this Store refreshes a mirror: it resolves the
+// credential lazily, runs the injected clone/fetch, and drops the index memo
+// whatever the outcome (a failed fetch can still have moved refs).
+func (s *Store) fetchMirror(ctx context.Context, sm SpaceMirror) error {
+	err := s.cloneOrFetch(ctx, sm.Dir, sm.RepoURL, s.credentialFor(ctx, sm))
+	s.invalidateIndex()
+	return err
 }
 
 func (s *Store) cursorPath() string { return filepath.Join(s.cacheDir, "cursor.json") }
@@ -223,9 +305,9 @@ func (s *Store) SpaceSyncFacts(ctx context.Context) []SpaceSyncInfo {
 	now := s.now()
 	for _, sm := range spaces {
 		age, synced := mirrorSyncAge(now, sm.Dir)
-		revision, _ := runGitOutput(ctx, sm.Dir, "rev-parse", "--verify", "HEAD")
+		revision, _ := mirrorHead(ctx, sm.Dir) // reason: an unreadable HEAD is an unknown revision, reported as empty
 		out = append(out, SpaceSyncInfo{
-			Space: sm.SpaceID, Revision: strings.TrimSpace(revision),
+			Space: sm.SpaceID, Revision: revision,
 			Age: age, Synced: synced, Stale: !synced || age > s.ttl,
 		})
 	}
@@ -264,20 +346,83 @@ func (s *Store) EnableUpdateNotice(binaryVersion, cachePath string, ttl time.Dur
 // each space's SkippedFile report (see skipped.go) — a space-level fact,
 // never merged into foldedArtifact, because a skip's whole point is that
 // no per-item foldedArtifact exists for it.
+//
+// Each mirror is built once per HEAD commit per Store: the result is memoized
+// under the mirror's mirrorHead and dropped by fetchMirror /
+// refreshManifestAfterFetch, so a verb that reads the model twice (a query,
+// then its skip advisory) folds the space once. A mirror whose HEAD cannot be
+// read is never memoized — it is rebuilt every call, the safe direction.
+//
+// The memo is a pure function of the mirror (D-001), and what it hands out is
+// copy-safe: the slices are fresh per call and the time-dependent overlay is
+// stamped on the caller's copy with s.now() at call time, never cached.
+// foldedArtifact's nested maps, slices and Raw bytes are SHARED between calls
+// and are read-only by contract — every caller already derives its own values
+// from them (a caller that must reorder copies first, as sortMembers does).
 func (s *Store) index(ctx context.Context) (map[string][]foldedArtifact, map[string][]SkippedFile, error) {
 	spaces := s.spaceMirrorsSnapshot()
 	out := make(map[string][]foldedArtifact, len(spaces))
 	skips := make(map[string][]SkippedFile, len(spaces))
+	s.indexMu.Lock()
+	defer s.indexMu.Unlock()
 	for _, sm := range spaces {
-		fa, sk, err := buildIndex(ctx, sm.SpaceID, sm.Dir, s.ownSystem, sm.Manifest)
+		entry, err := s.indexSpace(ctx, sm)
 		if err != nil {
 			return nil, nil, fmt.Errorf("cache: Store.index: space %s: %w", sm.SpaceID, err)
 		}
+		fa := slices.Clone(entry.artifacts)
 		applyExpiredOverlay(fa, s.now())
 		out[sm.SpaceID] = fa
-		skips[sm.SpaceID] = sk
+		skips[sm.SpaceID] = slices.Clone(entry.skips)
 	}
 	return out, skips, nil
+}
+
+// indexSpace returns sm's built model, from the memo when its mirror HEAD is
+// unchanged. The caller holds indexMu.
+func (s *Store) indexSpace(ctx context.Context, sm SpaceMirror) (indexMemoEntry, error) {
+	head, headErr := mirrorHead(ctx, sm.Dir)
+	if headErr == nil {
+		if e, ok := s.indexMemo[sm.SpaceID]; ok && e.head == head && e.dir == sm.Dir {
+			return e, nil
+		}
+	}
+	build := s.indexBuilder
+	if build == nil {
+		build = buildIndex
+	}
+	fa, sk, err := build(ctx, sm.SpaceID, sm.Dir, s.ownSystem, sm.Manifest)
+	if err != nil {
+		return indexMemoEntry{}, err
+	}
+	e := indexMemoEntry{dir: sm.Dir, head: head, artifacts: fa, skips: sk}
+	if headErr == nil {
+		if s.indexMemo == nil {
+			s.indexMemo = map[string]indexMemoEntry{}
+		}
+		s.indexMemo[sm.SpaceID] = e
+	}
+	return e, nil
+}
+
+// invalidateIndex drops every memoized mirror model. Anything that can change
+// a mirror's content or manifest under this Store calls it.
+func (s *Store) invalidateIndex() {
+	s.indexMu.Lock()
+	defer s.indexMu.Unlock()
+	s.indexMemo = nil
+}
+
+// mirrorHead is the mirror's working HEAD commit (`git rev-parse --verify
+// HEAD`): the key the index memo is valid under, and the one lookup of it —
+// every caller that needs "has this mirror moved" asks here. It is NOT
+// readMirrorHead (wait.go), which reads the remote-tracking main.
+func mirrorHead(ctx context.Context, dir string) (string, error) {
+	out, err := runGitOutput(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // applyExpiredOverlay is F5's own wiring (defects-fix-2026-08 P5,

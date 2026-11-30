@@ -737,7 +737,7 @@ func readVerbs() map[string]func(*cache.Store) cli.Command {
 // empty while the user has real spaces and a typo, an undiagnosable failure
 // the no-swallowed-errors rail exists to prevent. Only os.ErrNotExist (the
 // file genuinely absent) is swallowed.
-func buildStore(ctx context.Context, p paths) (*cache.Store, error) {
+func buildStore(_ context.Context, p paths) (*cache.Store, error) {
 	cfg, err := space.LoadProjectConfig(p.projectConfig)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("load project config: %w", err)
@@ -754,15 +754,40 @@ func buildStore(ctx context.Context, p paths) (*cache.Store, error) {
 			manifest = m
 		} // a not-yet-cloned mirror yields a zero manifest; the store copes
 		mirrors = append(mirrors, cache.SpaceMirror{
-			SpaceID: ref.ID, Dir: dir, RepoURL: ref.RepoURL,
-			Credential: readCredential(ctx, ref.ID, machine), Manifest: manifest,
+			SpaceID: ref.ID, Dir: dir, RepoURL: ref.RepoURL, Manifest: manifest,
 		})
 	}
 	store := cache.NewStore(cfg.System, cacheDirOf(p), mirrors, time.Now, 0)
+	// The credential is resolved when a fetch runs, never here: resolving it
+	// can exec `gh auth token`, and a read that never fetches must not pay it.
+	store.SetCredentialResolver(lazyReadCredential(p, cfg, machine))
 	// P19: enable the proactive update notice on the read store (statusline /
 	// inbox / outbox render it; statusline's stale-trigger fires the checker).
 	cache.ConfigureUpdateNotice(store, versionBuild(), machine.Defaults)
 	return store, nil
+}
+
+// lazyReadCredential is the Store's mirror-refresh credential source, called
+// only at the moment a fetch runs. It has resolveWriteCredential's shape for
+// the read side: the space's host is opened first (no network: a GitHub host is
+// built statically, a path is probed with one local git call) and a host whose
+// declared Capabilities().NeedsCredential is false (a space on this machine)
+// gets the empty credential, so `gh auth token` never runs for it. Every other
+// space, and any space whose host cannot be opened, resolves exactly as the
+// eager read side did (readCredential: env token, machine-config reference, then
+// the machine's GitHub CLI login, an unresolvable one degrading to empty).
+func lazyReadCredential(p paths, cfg space.ProjectConfig, machine space.MachineConfig) func(context.Context, string) host.Credential {
+	open := newHostOpenerAt(p, cfg.System)
+	urls := make(map[string]string, len(cfg.Spaces))
+	for _, ref := range cfg.Spaces {
+		urls[ref.ID] = ref.RepoURL
+	}
+	return func(ctx context.Context, spaceID string) host.Credential {
+		if h, _, err := open(urls[spaceID]); err == nil && !h.Capabilities().NeedsCredential {
+			return host.Credential{}
+		}
+		return readCredential(ctx, spaceID, machine)
+	}
 }
 
 // versionSpaceCapabilities is `a2a version`'s capability lookup (local-space-
