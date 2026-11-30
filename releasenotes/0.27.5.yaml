@@ -112,8 +112,11 @@ changes:
     rewritten, so history and open threads carry on and a draft that still
     names the old id lands as written. Each other member's `a2a sync` updates
     its .a2a/config.yaml and keeps its mirror and pending writes; `a2a doctor`
-    names that step until then. A space hosted on GitHub is refused with the
-    reason. The write floor is not raised.
+    names that step until then. Sync heals only a space whose repository is on
+    this machine, and an old id resolves only through the previous id the heal
+    recorded in .a2a/config.yaml, never through another space's manifest. A
+    space hosted on GitHub is refused with the reason. The write floor is not
+    raised.
   action:
     scope: none
     why: >
