@@ -30,3 +30,13 @@ items:
         - internal/cli/cmd_space.go
         - skill/a2ahub/onboarding.md
       date: "2026-11-13"
+    - id: fb-20261123-96daf6
+      kind: friction
+      severity: minor
+      title: submit names one placeholder per refusal; four placeholders cost four submits
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/validate/placeholder.go
+        - internal/cli/cmd_submit.go
+      date: "2026-11-30"

@@ -177,3 +177,7 @@ re-triage.
 ## 2026-11-13 Fixed on main — delivered locally
 
 - fb-20261113-389684 (feature, still accepted): fixed in 19b3a497 (RN-02705-1)
+
+## 2026-11-30 Triage
+
+- fb-20261123-96daf6 (friction -> accepted): submit names one placeholder per refusal; four placeholders cost four submits
