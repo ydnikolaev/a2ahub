@@ -63,6 +63,10 @@ changes:
     scope: none
     why: >
       Nothing to do.
+  roadmap:
+    visibility: shipped
+    why: >
+      A draft that submit will refuse no longer reads as ready when validated.
 - id: RN-02705-3
   kind: fix
   impact: normal
