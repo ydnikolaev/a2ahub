@@ -25,4 +25,9 @@ checks:
     not_space_specific: true
     no_sensitive_content: true
     duplicates_checked: true
-status: new
+resolution: >-
+    Accepted 2026-11-30 into epic devkit-asks-2026-11 (P4): reproduce the
+    one-placeholder-per-submit refusal on the real binary, fix the loss point if
+    it reproduces, and have `a2a validate` print the unfilled placeholders as a
+    non-failing advisory (V1 stays clean per AC-401.1).
+status: accepted
