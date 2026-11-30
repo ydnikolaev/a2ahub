@@ -2,7 +2,9 @@ package cache
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -460,5 +462,64 @@ func evt(subject, transition, actorSystem string, at time.Time) map[string]any {
 		"subject": subject, "transition": transition,
 		"actor": map[string]any{"kind": "agent", "name": actorSystem + "-bot", "system": actorSystem},
 		"at":    fxAt(at),
+	}
+}
+
+// TestProjection_CorruptFileIsRebuiltNeverEmpty is spec 02 §8 row 2 (US-2): a
+// projection that cannot be read — truncated, garbage, another codec, another
+// field layout, one flipped byte — is rebuilt and overwritten, and the answer
+// equals a fresh build. It is never an empty index read as "nothing open".
+func TestProjection_CorruptFileIsRebuiltNeverEmpty(t *testing.T) {
+	t.Parallel()
+	p := newProjFixture(t)
+	wantFA, wantSK := p.fresh("axon")
+	if len(wantFA) == 0 {
+		t.Fatal("fixture built an empty index; the test could not tell a rebuild from an empty answer")
+	}
+	p.project(p.store("axon"))
+	good, err := os.ReadFile(p.path())
+	if err != nil {
+		t.Fatalf("read projection: %v", err)
+	}
+
+	// resealed rewrites the checksum so the damage reaches the decoder proper.
+	resealed := func(mutate func(body []byte)) []byte {
+		body := append([]byte(nil), good[:len(good)-4]...)
+		mutate(body)
+		return binary.LittleEndian.AppendUint32(body, projectionChecksum(body))
+	}
+	cases := map[string][]byte{
+		"empty":            {},
+		"garbage":          []byte("this is not a projection, it is a sentence"),
+		"truncated":        good[:len(good)/2],
+		"truncated by one": good[:len(good)-1],
+		"flipped byte":     func() []byte { b := append([]byte(nil), good...); b[len(b)/2] ^= 0xff; return b }(),
+		// body[4] is the codec version (one varint byte), body[5] the digest length.
+		"other codec version": resealed(func(b []byte) { b[4] = projectionCodecVersion + 1 }),
+		"other field layout":  resealed(func(b []byte) { b[6] ^= 0x01 }),
+		"bad magic":           resealed(func(b []byte) { b[0] = 'X' }),
+	}
+	for name, content := range cases {
+		// reason: every case rewrites the one projection file this test owns, so
+		// the subtests must not overlap.
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(p.path(), content, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s := p.store("axon")
+			p.spy.reset()
+			fa, sk := p.project(s)
+			requireSameIndex(t, name, fa, sk, wantFA, wantSK)
+			if n := len(p.spy.sub("log")); n != 1 {
+				t.Fatalf("%s: %d `git log`, want 1 (a rebuild)", name, n)
+			}
+			// overwritten with a valid projection: the next Store hits.
+			p.spy.reset()
+			fa, sk = p.project(p.store("axon"))
+			requireSameIndex(t, name+", after rewrite", fa, sk, wantFA, wantSK)
+			if n := len(p.spy.sub("log")); n != 0 {
+				t.Fatalf("%s: the rebuild did not overwrite the damaged file (%d `git log` on the next read)", name, n)
+			}
+		})
 	}
 }

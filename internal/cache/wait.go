@@ -993,7 +993,7 @@ func (w *Waiter) judgeRange(ctx context.Context, wt *spaceWatch, from, to string
 // selectWithIndex builds the space's read model once and runs the rule.
 func (w *Waiter) selectWithIndex(ctx context.Context, wt *spaceWatch, candidates []waitCandidate, got judgement) (judgement, error) {
 	manifest := w.store.spaceMirrorsSnapshot()[wt.idx].Manifest
-	folded, _, err := buildIndex(ctx, wt.sm.SpaceID, wt.sm.Dir, w.store.ownSystem, manifest)
+	folded, _, err := w.store.projectedIndex(ctx, wt.sm.SpaceID, wt.sm.Dir, "", manifest)
 	if err != nil {
 		return judgement{}, err
 	}

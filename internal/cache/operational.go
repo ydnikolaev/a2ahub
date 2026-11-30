@@ -145,7 +145,13 @@ func (s *Store) OperationalEvidence(ctx context.Context) (OperationalEvidence, e
 			return OperationalEvidence{}, err
 		}
 		source := operationalSpaceSource(ctx, now, s.ttl, mirror)
-		members, skipped, err := buildIndex(ctx, mirror.SpaceID, mirror.Dir, s.ownSystem, mirror.Manifest)
+		// The source already resolved this mirror's HEAD; hand it on rather than
+		// spawn a second rev-parse for the same answer.
+		head := source.Revision
+		if head == "unavailable" {
+			head = ""
+		}
+		members, skipped, err := s.projectedIndex(ctx, mirror.SpaceID, mirror.Dir, head, mirror.Manifest)
 		if err != nil {
 			source.Freshness = "unavailable"
 			out.Sources = append(out.Sources, source)

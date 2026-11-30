@@ -54,10 +54,12 @@ type SpaceMirror struct {
 // its methods. It composes internal/fold over every connected space's
 // mirror — once per Store per mirror HEAD. The only in-memory state is the
 // per-Store index memo (index, below), keyed by each mirror's HEAD commit and
-// dropped by every fetch this Store performs; it is a pure function of the
-// mirror, so losing it costs one rebuild, never data (D-001: nothing this
-// package cannot rebuild from git + the on-disk cursor/marker files is kept
-// anywhere, and nothing survives the process).
+// dropped by every fetch this Store performs; beneath it, a build first asks
+// the disk projection (projection.go) whether an earlier process already built
+// this exact mirror state. Both are pure functions of the mirror, so losing
+// either costs one rebuild, never data (D-001: nothing this package cannot
+// rebuild from git + the on-disk cursor/marker/projection files is kept
+// anywhere, and none of it is authoritative).
 type Store struct {
 	ownSystem string
 	cacheDir  string
@@ -124,6 +126,11 @@ type Store struct {
 	indexMu      sync.Mutex
 	indexMemo    map[string]indexMemoEntry
 	indexBuilder func(ctx context.Context, spaceID, dir, ownSystem string, manifest space.Manifest) ([]foldedArtifact, []SkippedFile, error)
+
+	// proj is the disk half of the read model (projection.go): every build this
+	// Store performs goes through it, beneath the in-process memo. Always set by
+	// NewStore; it disables itself when cacheDir is empty.
+	proj *projector
 }
 
 // indexMemoEntry is one mirror's built read model, valid while the mirror's
@@ -150,7 +157,16 @@ func NewStore(ownSystem, cacheDir string, spaces []SpaceMirror, now Clock, ttl t
 	return &Store{
 		ownSystem: ownSystem, cacheDir: cacheDir, spaces: spaces, now: now, ttl: ttl,
 		cloneOrFetch: space.CloneOrFetch, resolvePendency: resolveVerdict,
+		proj: newProjector(cacheDir),
 	}
+}
+
+// projectedIndex is this Store's one way to obtain a space's read model: the
+// stored projection when the mirror, own system, manifest and binary are the
+// ones it was built for, otherwise a build (which then refreshes it). head is
+// the mirror HEAD when the caller has it ("" resolves it here).
+func (s *Store) projectedIndex(ctx context.Context, spaceID, dir, head string, manifest space.Manifest) ([]foldedArtifact, []SkippedFile, error) {
+	return projectedIndex(ctx, s.proj, spaceID, dir, head, s.ownSystem, manifest)
 }
 
 // SetCloneOrFetchForTest overrides the injected mirror-refresh seam
@@ -387,11 +403,17 @@ func (s *Store) indexSpace(ctx context.Context, sm SpaceMirror) (indexMemoEntry,
 			return e, nil
 		}
 	}
-	build := s.indexBuilder
-	if build == nil {
-		build = buildIndex
+	var fa []foldedArtifact
+	var sk []SkippedFile
+	var err error
+	switch {
+	case s.indexBuilder != nil:
+		fa, sk, err = s.indexBuilder(ctx, sm.SpaceID, sm.Dir, s.ownSystem, sm.Manifest)
+	case headErr == nil:
+		fa, sk, err = s.projectedIndex(ctx, sm.SpaceID, sm.Dir, head, sm.Manifest)
+	default:
+		fa, sk, err = buildIndex(ctx, sm.SpaceID, sm.Dir, s.ownSystem, sm.Manifest) // no HEAD: nothing to key a projection on
 	}
-	fa, sk, err := build(ctx, sm.SpaceID, sm.Dir, s.ownSystem, sm.Manifest)
 	if err != nil {
 		return indexMemoEntry{}, err
 	}
