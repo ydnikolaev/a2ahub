@@ -278,6 +278,9 @@ func (c *ValidateCommand) Run(ctx context.Context, args []string, stdio IO) int 
 			allValid = false
 		}
 		reports = append(reports, validateReport{Path: p, Result: &result})
+		if result.Valid && !isConsumesRegistry(p) {
+			c.adviseUnfilledPlaceholders(p, raw, stdio.Stderr)
+		}
 	}
 
 	// A-3/A-4: every carried path is judged by its CLASSIFICATION, and the
@@ -301,6 +304,31 @@ func (c *ValidateCommand) Run(ctx context.Context, args []string, stdio IO) int 
 		return 1
 	}
 	return 0
+}
+
+// adviseUnfilledPlaceholders prints one advisory line per template placeholder
+// still present in a V1-valid draft, naming the path and the fix, to stderr.
+//
+// fb-20261123-96daf6: `a2a validate` said `valid: true` on a draft that
+// `a2a submit` then refused with POL-010 once per field. POL-010 is V2-only by
+// design (AC-401.1 keeps V1 clean on a placeholder-only draft), so the verdict
+// itself cannot change; this is a preview of the refusal, never a verdict. It
+// writes to stderr and nowhere else: the JSON on stdout, `valid`, and the exit
+// code are exactly what they were. The hits come from the same walk submit
+// runs (validate.UnfilledPlaceholders), so the preview and the refusal cannot
+// disagree.
+func (c *ValidateCommand) adviseUnfilledPlaceholders(path string, raw []byte, w io.Writer) {
+	hits, err := validate.UnfilledPlaceholders(raw)
+	if err != nil {
+		// Could not look is not the same as nothing found: say so, still
+		// without failing the verb (V1 already parsed this draft, so this is
+		// a defensive branch rather than an expected one).
+		_, _ = fmt.Fprintf(w, "advisory: %s: could not check for unfilled template placeholders: %v\n", path, err)
+		return
+	}
+	for _, v := range hits {
+		_, _ = fmt.Fprintf(w, "advisory: %s: %s — `a2a submit` will refuse this draft with %s\n", path, v.Message, v.Code)
+	}
 }
 
 // stagedCarriedSet is `validate --all`'s widened half: exactly the files

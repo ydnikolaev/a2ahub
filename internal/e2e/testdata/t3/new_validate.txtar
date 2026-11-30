@@ -64,6 +64,22 @@ stdout 'next: a2a submit --batch XW-'
 stderr 'twice'
 ! stdout 'drafted'
 
+# fb-20261123-96daf6 (devkit-asks-2026-11 P4), stanza placeholder-advisory:
+# `a2a validate` is V1, and V1 stays clean on a placeholder-only draft
+# (AC-401.1) — so it said `valid: true` on a draft `a2a submit` then refuses
+# with POL-010. The verdict does not change; the verb now ALSO says, on stderr,
+# which placeholders submit will refuse. stdout (the JSON) and the exit code are
+# exactly what they were: `exec` below would fail on a non-zero exit, and the
+# negated stdout match pins that the advisory never leaks into the JSON.
+cp placeholder-draft.md .a2a/staging/XW-axon-20261130-p1ac.md
+exec a2a validate XW-axon-20261130-p1ac
+stdout '"valid": true'
+! stdout 'POL-010'
+! stdout 'advisory'
+stderr 'advisory: .*XW-axon-20261130-p1ac\.md: expected_response\.shape is still the template.s own placeholder value .*will refuse this draft with POL-010'
+stderr 'advisory: .*XW-axon-20261130-p1ac\.md: interim_behavior is still the template.s own placeholder value .*will refuse this draft with POL-010'
+stderr 'advisory: .*XW-axon-20261130-p1ac\.md: needed_by is still the template.s own placeholder value .*--field needed_by=.*will refuse this draft with POL-010'
+
 -- anonymous-actor.md --
 ---
 schema: envelope/v1
@@ -106,3 +122,27 @@ expected_response: {shape: "XS naming replayed-count/total and any divergence fo
 classification: internal
 ---
 This document exists only to guard SCH-012 at the executable CLI boundary.
+
+-- placeholder-draft.md --
+---
+schema: envelope/v1
+id: XW-axon-20261130-p1ac
+type: work_request
+title: Replay the C0 ingest transport protocol fixture and report divergences
+space: fixture-space
+from: axon
+to: [beta]
+thread: thread:axon-20261130-p1ad
+actor: {kind: agent, name: codex}
+created: 2026-11-30T09:15:00Z
+category: investigation
+priority: p3
+blocking: false
+interim_behavior: "<what you do until this is resolved>"
+needed_by: <YYYY-MM-DD>
+acceptance_criteria:
+  - "Divergences against the C0 transport spec are reported, not silent."
+expected_response: {shape: "<what a good answer looks like>"}
+classification: internal
+---
+This draft carries three template placeholders that V1 accepts and V2 refuses.

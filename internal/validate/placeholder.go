@@ -24,6 +24,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 )
 
 // placeholderPattern matches a frontmatter scalar that is STILL, verbatim,
@@ -90,6 +92,31 @@ func checkUnfilledPlaceholders(instance any) []Violation {
 	var out []Violation
 	walkPlaceholders(instance, "", &out)
 	return out
+}
+
+// UnfilledPlaceholders is the exported, read-only entry point to the POL-010
+// walk for callers that hold a draft's raw bytes and want to PREVIEW what
+// `a2a submit` will refuse — without running V2 and without touching V1's
+// verdict. It exists for `a2a validate`'s non-failing advisory
+// (fb-20261123-96daf6): V1 deliberately stays clean on a placeholder-only
+// draft (AC-401.1, see checkUnfilledPlaceholders), so the verb that said
+// `valid: true` could not otherwise tell the author that submit will refuse.
+//
+// It returns every hit, in the same deterministic order and with the same
+// Violation values ValidateForSubmit reports, so the preview and the refusal
+// cannot disagree. A draft whose frontmatter cannot be parsed or decoded
+// returns an error rather than an empty slice: "could not look" must never
+// read as "nothing to find" (rails anti-pattern #22).
+func UnfilledPlaceholders(raw []byte) ([]Violation, error) {
+	fm, err := artifact.ParseFrontmatter(raw)
+	if err != nil {
+		return nil, fmt.Errorf("validate: UnfilledPlaceholders: parse frontmatter: %w", err)
+	}
+	_, instance, err := decodeEnvelope(fm.YAML)
+	if err != nil {
+		return nil, fmt.Errorf("validate: UnfilledPlaceholders: decode frontmatter: %w", err)
+	}
+	return checkUnfilledPlaceholders(instance), nil
 }
 
 func walkPlaceholders(node any, path string, out *[]Violation) {
