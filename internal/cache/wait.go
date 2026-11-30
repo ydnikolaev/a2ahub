@@ -951,6 +951,9 @@ func (w *Waiter) judgeRange(ctx context.Context, wt *spaceWatch, from, to string
 		return judgement{}, err
 	}
 	me := w.store.ownSystem
+	// The refreshed snapshot's manifest, the same one selectWithIndex reads, so
+	// the two cannot disagree about a rename after an in-loop fetch.
+	manifest := w.store.spaceMirrorsSnapshot()[wt.idx].Manifest
 	var got judgement
 	var candidates []waitCandidate
 	for _, p := range paths {
@@ -977,7 +980,7 @@ func (w *Waiter) judgeRange(ctx context.Context, wt *spaceWatch, from, to string
 			continue
 		}
 		// An event this system wrote before it was renamed is still its own.
-		if wt.sm.Manifest.CanonicalSystem(ev.Actor.System) == me {
+		if manifest.CanonicalSystem(ev.Actor.System) == me {
 			continue
 		}
 		candidates = append(candidates, waitCandidate{
@@ -994,10 +997,11 @@ func (w *Waiter) judgeRange(ctx context.Context, wt *spaceWatch, from, to string
 // selectWithIndex builds the space's read model once and runs the rule.
 func (w *Waiter) selectWithIndex(ctx context.Context, wt *spaceWatch, candidates []waitCandidate, got judgement) (judgement, error) {
 	manifest := w.store.spaceMirrorsSnapshot()[wt.idx].Manifest
-	folded, _, err := w.store.projectedIndex(ctx, wt.sm.SpaceID, wt.sm.Dir, "", manifest)
+	projected, _, err := w.store.projectedIndex(ctx, wt.sm.SpaceID, wt.sm.Dir, "", manifest)
 	if err != nil {
 		return judgement{}, err
 	}
+	folded := canonicalizedCopy(projected, manifest)
 	artifacts := make(map[string]foldedArtifact, len(folded))
 	for _, fa := range folded {
 		artifacts[fa.Env.ID] = fa

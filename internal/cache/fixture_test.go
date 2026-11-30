@@ -51,6 +51,9 @@ type fixtureSpace struct {
 type fixtureParticipant struct {
 	System string
 	Status string // "active" (default) | "left"
+	// PreviousIDs are the ids this participant carried before a rename
+	// (space.yaml `previous_ids`).
+	PreviousIDs []string
 }
 
 func newFixtureSpace(t *testing.T, participants ...fixtureParticipant) *fixtureSpace {
@@ -97,6 +100,8 @@ func (f *fixtureSpace) writeManifest(participants ...fixtureParticipant) {
 		Owners  []string `yaml:"owners"`
 		Status  string   `yaml:"status"`
 		Joined  string   `yaml:"joined"`
+		// PreviousIDs is a list on disk (`previous_ids: [beta]`).
+		PreviousIDs []string `yaml:"previous_ids,omitempty"`
 	}
 	type manifest struct {
 		Schema           string                `yaml:"schema"`
@@ -114,6 +119,7 @@ func (f *fixtureSpace) writeManifest(participants ...fixtureParticipant) {
 		m.Participants = append(m.Participants, manifestParticipant{
 			System: p.System, Org: p.System + "-org", Section: p.System,
 			Owners: []string{p.System + "-human"}, Status: status, Joined: "2026-01-01",
+			PreviousIDs: p.PreviousIDs,
 		})
 	}
 	raw, err := yaml.Marshal(m)

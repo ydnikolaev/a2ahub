@@ -151,7 +151,8 @@ func (s *Store) OperationalEvidence(ctx context.Context) (OperationalEvidence, e
 		if head == "unavailable" {
 			head = ""
 		}
-		members, skipped, err := s.projectedIndex(ctx, mirror.SpaceID, mirror.Dir, head, mirror.Manifest)
+		projected, skipped, err := s.projectedIndex(ctx, mirror.SpaceID, mirror.Dir, head, mirror.Manifest)
+		members := canonicalizedCopy(projected, mirror.Manifest)
 		if err != nil {
 			source.Freshness = "unavailable"
 			out.Sources = append(out.Sources, source)

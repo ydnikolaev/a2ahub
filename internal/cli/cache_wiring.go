@@ -10,6 +10,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -101,7 +102,12 @@ func NewCacheBackedCacheRemover(cacheDir string) *CacheBackedCacheRemover {
 
 // RemoveSpace implements CacheRemover.
 func (r *CacheBackedCacheRemover) RemoveSpace(_ context.Context, spaceID string) error {
-	return cache.RemoveSpaceMarkers(r.cacheDir, spaceID)
+	// Both halves are disposable and idempotent; join the errors so one failing
+	// does not hide the other.
+	return errors.Join(
+		cache.RemoveSpaceMarkers(r.cacheDir, spaceID),
+		cache.RemoveSpaceProjection(r.cacheDir, spaceID),
+	)
 }
 
 var _ CacheRemover = (*CacheBackedCacheRemover)(nil)

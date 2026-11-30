@@ -908,10 +908,11 @@ func BuildNotifyIndex(ctx context.Context, spaceID, dir string, manifest space.M
 	// A nil projector: the notifier runs in space CI (no persistent cache dir)
 	// and has no Store to hold one, so this caller reads the same entry point
 	// every other caller uses with the disk layer off.
-	folded, skips, err := projectedIndex(ctx, nil, spaceID, dir, "", "", manifest)
+	projected, skips, err := projectedIndex(ctx, nil, spaceID, dir, "", "", manifest)
 	if err != nil {
 		return nil, nil, err
 	}
+	folded := canonicalizedCopy(projected, manifest)
 	byID := byArtifactID(folded)
 
 	// The complete addressee set: P4 Edge 3's late-adopter fact, widened

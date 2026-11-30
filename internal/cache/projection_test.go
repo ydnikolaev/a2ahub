@@ -735,3 +735,47 @@ func (p *projFixture) dropFromProjection(ids ...string) {
 		p.t.Fatalf("rewrite projection: %v", err)
 	}
 }
+
+// TestRemoveSpaceProjection: the file the projector wrote is removed under the
+// same name rule (a plain id by name, any other by hash), an absent file is
+// success, and another space's projection is left alone.
+func TestRemoveSpaceProjection(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"sp1", "a/b ../c"} {
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+			cacheDir := t.TempDir()
+			pr := newProjector(cacheDir)
+			if err := os.MkdirAll(pr.dir, 0o755); err != nil {
+				t.Fatalf("mkdir: %v", err)
+			}
+			mine, other := pr.projectionPath(id), pr.projectionPath("other")
+			for _, f := range []string{mine, other} {
+				if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+					t.Fatalf("write %s: %v", f, err)
+				}
+			}
+			if err := RemoveSpaceProjection(cacheDir, id); err != nil {
+				t.Fatalf("RemoveSpaceProjection: %v", err)
+			}
+			if _, err := os.Stat(mine); !os.IsNotExist(err) {
+				t.Fatalf("projection %s survived, stat err = %v", mine, err)
+			}
+			if _, err := os.Stat(other); err != nil {
+				t.Fatalf("another space's projection was touched: %v", err)
+			}
+			if err := RemoveSpaceProjection(cacheDir, id); err != nil {
+				t.Fatalf("a second removal must be a no-op, got %v", err)
+			}
+		})
+	}
+	t.Run("absent cache dir content", func(t *testing.T) {
+		t.Parallel()
+		if err := RemoveSpaceProjection(t.TempDir(), "never-connected"); err != nil {
+			t.Fatalf("absent = %v, want nil", err)
+		}
+		if err := RemoveSpaceProjection("", "sp1"); err != nil {
+			t.Fatalf("empty cache dir = %v, want nil", err)
+		}
+	})
+}

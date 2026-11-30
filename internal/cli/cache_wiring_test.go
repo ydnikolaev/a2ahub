@@ -70,3 +70,28 @@ func TestCacheBackedCacheRemover_RemovesSpaceMarkers(t *testing.T) {
 		t.Fatalf("expected sp1's pending dir to be gone, stat err = %v", err)
 	}
 }
+
+// TestCacheBackedCacheRemover_RemovesTheSpaceProjection: `a2a disconnect` leaves
+// no read projection (`index/<space-id>.proj`) of the space behind.
+func TestCacheBackedCacheRemover_RemovesTheSpaceProjection(t *testing.T) {
+	t.Parallel()
+	cacheDir := t.TempDir()
+	proj := filepath.Join(cacheDir, "index", "sp1.proj")
+	if err := os.MkdirAll(filepath.Dir(proj), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(proj, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write projection: %v", err)
+	}
+
+	remover := cli.NewCacheBackedCacheRemover(cacheDir)
+	if err := remover.RemoveSpace(context.Background(), "sp1"); err != nil {
+		t.Fatalf("RemoveSpace: %v", err)
+	}
+	if _, err := os.Stat(proj); !os.IsNotExist(err) {
+		t.Fatalf("expected sp1's projection to be gone, stat err = %v", err)
+	}
+	if err := remover.RemoveSpace(context.Background(), "sp1"); err != nil {
+		t.Fatalf("a second RemoveSpace must be a no-op, got %v", err)
+	}
+}

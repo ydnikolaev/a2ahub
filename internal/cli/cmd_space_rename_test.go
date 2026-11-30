@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -284,5 +285,53 @@ func TestSpaceRenameCarriesPendingMarkersAndDropsTheProjection(t *testing.T) {
 	}
 	if _, err := os.Stat(proj); !os.IsNotExist(err) {
 		t.Fatalf("the old projection survives: %v", err)
+	}
+}
+
+// branchKeyedFunnel models the one property of the real funnel that rename
+// branch keys depend on: a Submit whose branch already has an open PR resumes
+// that PR (and here lands it), while a Submit on a fresh branch opens a new,
+// unmerged one.
+type branchKeyedFunnel struct {
+	open  map[string]bool
+	calls []space.SubmitRequest
+}
+
+func (f *branchKeyedFunnel) Submit(_ context.Context, req space.SubmitRequest) (space.WriteResult, error) {
+	f.calls = append(f.calls, req)
+	branch := space.BranchName(req.System, req.Verb, req.ArtifactID)
+	if f.open[branch] {
+		return space.WriteResult{State: space.WriteStateMerged, PRNumber: 1, PRURL: "https://example.invalid/pr/1"}, nil
+	}
+	f.open[branch] = true
+	return space.WriteResult{State: space.WriteStatePendingMerge, PRNumber: len(f.open), PRURL: "https://example.invalid/pr/new"}, nil
+}
+
+// TestSpaceRenameBranchIsKeyedByTheNewIDToo: a leftover open PR of `rename acme
+// foo` must not be resumed, landed and reported by a later `rename acme bar` —
+// the config would be healed to bar while space.yaml says foo.
+func TestSpaceRenameBranchIsKeyedByTheNewIDToo(t *testing.T) {
+	t.Parallel()
+	f := renameCommand(t, policyManifest(t, "gates: autonomous"))
+	funnel := &branchKeyedFunnel{open: map[string]bool{}}
+	f.Funnel = funnel
+
+	if code, stdout, stderr := runSpace(t, f.SpaceCommand, "rename", "acme-foo"); code != 0 || !strings.Contains(stdout, "not merged yet") {
+		t.Fatalf("first rename: code = %d; stdout=%q stderr=%q, want an open, unmerged PR", code, stdout, stderr)
+	}
+	code, stdout, stderr := runSpace(t, f.SpaceCommand, "rename", "acme-bar")
+	if code != 0 || !strings.Contains(stdout, "not merged yet") || strings.Contains(stdout, "renamed to") {
+		t.Fatalf("a rename to another id resumed the leftover PR: code = %d; stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if cfg := f.config(t); len(cfg.Spaces) != 1 || cfg.Spaces[0].ID != "acme" {
+		t.Fatalf("config spaces = %+v, want the entry still named acme (nothing landed)", cfg.Spaces)
+	}
+	if len(funnel.calls) != 2 || funnel.calls[0].ArtifactID == funnel.calls[1].ArtifactID {
+		t.Fatalf("the two renames share a branch key: %+v", funnel.calls)
+	}
+
+	// The same rename again IS the same operation: it resumes its own PR.
+	if code, stdout, stderr := runSpace(t, f.SpaceCommand, "rename", "acme-foo"); code != 0 || !strings.Contains(stdout, "acme renamed to acme-foo") {
+		t.Fatalf("re-running the same rename: code = %d; stdout=%q stderr=%q, want its own PR resumed", code, stdout, stderr)
 	}
 }
