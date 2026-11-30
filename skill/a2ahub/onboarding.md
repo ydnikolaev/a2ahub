@@ -189,6 +189,21 @@ made like this:
 Open threads do not carry over to the new space, and the old space's history
 goes with step 4.
 
+**Renaming your system.** A participant of a local space can take a new id
+without losing anything: from that system's own repository,
+`a2a space rename-system <old> <new> --dry-run` lists the files it changes, the
+artifacts that name the old id and the members that must sync, and `--approve`
+applies it (G4). The participant gets the new id and its own section, keeps the
+old id under `previous_ids`, and still owns the old section: artifacts written
+before the rename keep their ids and paths, open threads carry on, and a new
+version of a contract published under the old id lands beside it. New
+artifacts are minted under the new id. The old id still reaches the system
+wherever it is read (addressing, inbox, threads, consumes, validation), and
+this repository's `.a2a/config.yaml` follows once the change merges. The other
+members run `a2a sync`. The new id must be one no participant uses or used,
+including one that left. Refused: a space on GitHub, a repository connected to
+more than one space, and a participant that left. Finish open `a2a work` first.
+
 `a2a space delete --local <id> [--dir <path>] [--approve]` takes a local space
 this machine holds (the path defaults to this project's connection to `<id>`,
 else the data root's `spaces/<id>.git`). It is re-runnable: once the repository
