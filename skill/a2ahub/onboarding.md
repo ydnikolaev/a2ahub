@@ -167,11 +167,18 @@ a2a space init <space-id> --local
 
 **Naming the space.** Name it after the counterparty's repository, its
 monorepo if it has one. Sites and products inside that repository are fields
-of the contracts exchanged through the space, not spaces of their own. Choose
-the name before the first `space join`: a local space cannot be renamed, because
-every envelope and every event carries `space:` and is validated against the
-space it lands in, and history is only ever appended to. A "rename" is a new
-space, made like this:
+of the contracts exchanged through the space, not spaces of their own. A
+local space can be renamed later without losing anything:
+`a2a space rename <new-id> --dry-run` lists the members, the one file it changes
+and what each member does next, and `--approve` applies it (G4). `space.yaml`
+takes the new id and keeps the old one under `previous_ids`; no artifact or
+event is rewritten, so history and open threads carry on, and a draft that still
+says the old id lands as written. Every other member runs `a2a sync` once, which
+updates its `.a2a/config.yaml`. Two limits: finish open `a2a work` before
+renaming, because a work checkpoint cannot continue across the rename; and a
+space on GitHub cannot be renamed this way, because its repository name,
+CODEOWNERS and CI secrets belong to the host. There a "rename" is a new space,
+made like this:
 
 1. `a2a space init <new-id> --local`
 2. in each repository: `a2a connect <new-path>`, then `a2a space join --approve`
