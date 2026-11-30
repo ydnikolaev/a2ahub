@@ -1,7 +1,7 @@
 schema: release-notes/v1
 version: 0.27.5
-released: unreleased
-headline: a2a adapt --require's help says what it checks
+released: "2026-11-30"
+headline: reads stop walking the whole space, and a space or a participant can be renamed
 changes:
 - id: RN-02705-0
   kind: fix
@@ -141,9 +141,7 @@ changes:
     can publish a new version of a contract it published under the old id. The
     old id still reaches it when a request is addressed to it and in inbox,
     `a2a wait`, thread views, the local dashboard, notifications, contract
-    listings, consumes and validation. Its consumes.yaml
-    and its
-    `local:` owner move to the new id, and its `.a2a/config.yaml` follows after
+    listings, consumes and validation. Its consumes.yaml and its `local:` owner move to the new id, and its `.a2a/config.yaml` follows after
     the land merges; a second checkout follows on `a2a sync`. A repository
     connected to more than one space, and a space hosted on GitHub, are refused
     with the reason. The write floor is not raised. `a2a space rename` now also
@@ -156,3 +154,55 @@ changes:
     visibility: shipped
     why: >
       devkit asked for a supported participant rename (XW-devkit-20261130-07k3).
+- id: RN-02705-7
+  kind: policy
+  impact: low
+  subject: this release was proved without the GitHub live matrix
+  detail: >
+    This release was cut on the provider-deferred tier, by the operator's
+    written authorization: the logic tier, the full container suite and the
+    release preflight were run; the live matrix was not. Unlike v0.27.4, it
+    changes code the live matrix exists to judge: the write funnel fills a
+    renamed participant's previous ids, the V3 authorization check accepts an
+    artifact whose `from` is the writer's own previous id, and the manifest
+    check refuses (POL-027) a previous id that is malformed or claimed twice.
+
+    Not proven for this release: branch protection blocking until green,
+    `enforce_admins` binding a participant while skipping an admin, a
+    cross-section authorization decision surviving a privileged re-trigger,
+    GitHub serving a check computed against a stale ref, a direct push to
+    `main` being refused, the shipped Actions workflow running
+    `a2a validate --ci`, compound check-run name resolution, and a space's own
+    CI having no unexplained failures. The last live run against GitHub is
+    dated 2026-08-02 (v0.18.2). Both renames refuse a space hosted on GitHub.
+  affects:
+  - a2a binary
+  action:
+    scope: none
+    why: >
+      Nothing to do. Recorded so the omission is readable rather than assumed.
+- id: RN-02705-8
+  kind: fix
+  impact: normal
+  subject: the binary and every space's validate workflow build on go1.26.11
+  detail: >
+    `make release-preflight` refused this cut on GO-2026-6859, a race on the
+    header read by `http.MaxBytesReader` that can crash an HTTP/1 server;
+    `govulncheck` reports it as reachable from this code through `net/http`.
+    The toolchain moves from go1.26.10 to go1.26.11, which fixes it. The
+    accepted-findings list stays empty.
+
+    The reusable validate workflow names the toolchain explicitly, because a
+    space repository has no `go.mod`; it moves with `go.mod`, which
+    `workflow-lint` asserts.
+  affects:
+  - a2a binary
+  - a2a-validate-reusable.yml
+  action:
+    scope: space
+    why: No action for an existing space pinned to an earlier release; a space
+      adopts the new toolchain when its workflow pin moves to this release.
+  roadmap:
+    visibility: omit
+    why: >
+      A toolchain security fix; the roadmap names capabilities, not repairs.
