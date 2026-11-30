@@ -3256,8 +3256,13 @@ func TestDoctorSpaceAccessNamesALocalSpacesOwnRepair(t *testing.T) {
 				t.Errorf("detail %q lacks %q", detail, want)
 			}
 		}
-		if strings.Contains(detail, "private") {
-			t.Errorf("detail %q carries the GitHub private-repository hint", detail)
+		// The hint's own words, not a bare "private": a temp dir under
+		// /private/var (macOS, heavy-run's TMPDIR) put that word in every
+		// path this detail quotes.
+		for _, hint := range []string{"PRIVATE repository", "if the space is private"} {
+			if strings.Contains(detail, hint) {
+				t.Errorf("detail %q carries the GitHub private-repository hint", detail)
+			}
 		}
 	}
 	noCredential := func(t *testing.T) credentialResolver {
