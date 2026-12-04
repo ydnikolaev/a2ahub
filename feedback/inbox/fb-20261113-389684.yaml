@@ -35,5 +35,5 @@ resolution: >-
     participant's only in case or separators, and a duplicate under an
     unrelated id is not detected. Requests already sent to the stale id are
     not recovered and must be re-sent. Delivered locally (make deliver); ships
-    publicly with 0.27.5 (RN-02705-1); flip to shipped then.
-status: accepted
+    publicly with 0.27.5 (RN-02705-1). Shipped in v0.27.5 (released 2026-11-30).
+status: shipped

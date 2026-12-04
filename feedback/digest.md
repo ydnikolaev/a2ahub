@@ -186,3 +186,11 @@ re-triage.
 
 - fb-20261110-732823 (bug -> accepted): space join accepts a system id that can never mint artifact ids
 - fb-20261120-b546bc (bug -> accepted): stale git config.lock in a space mirror blocks every submit; doctor says PASS
+
+## 2026-12-04 Shipped in 0.27.5
+
+The records below shipped with 0.27.5 (released 2026-11-30). The rows are the
+release flip, not a re-triage.
+
+- fb-20261113-389684 (feature -> shipped in v0.27.5): local space has no verb to offboard a participant (status left)
+- fb-20261123-96daf6 (friction -> shipped in v0.27.5): submit names one placeholder per refusal; four placeholders cost four submits
