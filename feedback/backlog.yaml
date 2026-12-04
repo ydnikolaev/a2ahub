@@ -40,3 +40,13 @@ items:
         - internal/space/mirror.go
         - internal/cli/cmd_doctor.go
       date: "2026-12-04"
+    - id: fb-20261204-a24f26
+      kind: bug
+      severity: minor
+      title: contract adopt registers in the first connected space, not the contract's
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/cli/cmd_contract.go
+        - cmd/a2a/wire.go
+      date: "2026-12-04"

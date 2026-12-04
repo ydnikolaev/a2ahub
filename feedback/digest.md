@@ -194,3 +194,7 @@ release flip, not a re-triage.
 
 - fb-20261113-389684 (feature -> shipped in v0.27.5): local space has no verb to offboard a participant (status left)
 - fb-20261123-96daf6 (friction -> shipped in v0.27.5): submit names one placeholder per refusal; four placeholders cost four submits
+
+## 2026-12-04 Triage
+
+- fb-20261204-a24f26 (bug -> accepted): contract adopt registers in the first connected space, not the contract's
