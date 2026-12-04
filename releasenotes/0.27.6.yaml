@@ -57,6 +57,9 @@ changes:
   affects: [cli, mcp]
   action:
     scope: local
+    detect:
+    - "grep -rnE 'contract (publish|preflight)' -- <your scripts and CI workflows>"
+    - "grep -n 'contract:' -- <each connected space>/<your system>/consumes.yaml"
     why: >
       A script that runs the first `a2a contract publish` or `preflight` in a
       project with several connected spaces must add `--space <id>`. A project

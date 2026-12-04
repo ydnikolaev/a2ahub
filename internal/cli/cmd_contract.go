@@ -1449,8 +1449,9 @@ func (c *ContractCommand) runAdopt(ctx context.Context, args []string, stdio IO)
 	// caller who named the wrong space or whose mirror is stale.
 	_, adoptProbe, _, _, rerr := contractReadDescriptor(c.deps.mirrorDir, id)
 	if rerr != nil {
-		_, _ = fmt.Fprintf(stdio.Stderr, "contract adopt: %s is not in space %q's local mirror — run `a2a sync` first, or name the space that publishes it with --space <id> (an explicit --major does not skip this check): %v\n", id, c.deps.spaceID, rerr)
-		return 1
+		return contractRefuse(stdio, "contract adopt",
+			fmt.Sprintf("%s is not in space %q's local mirror (%v)", id, c.deps.spaceID, rerr),
+			"name the space that publishes it with --space <id>, or run `a2a sync` if it was published just now; an explicit --major does not skip this check")
 	}
 
 	// P5 US-1's counterweight (specs/05-declared-nature.md, 2026-08-10
@@ -1534,7 +1535,7 @@ func (c *ContractCommand) runUnadopt(ctx context.Context, args []string, stdio I
 	}
 	if len(positional) != 1 {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract unadopt <XC-id> [--space <id>]")
-		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-first-integration"))
+		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-contract-change"))
 		return 2
 	}
 	id := positional[0]
@@ -1547,15 +1548,17 @@ func (c *ContractCommand) runUnadopt(ctx context.Context, args []string, stdio I
 
 	layout, err := space.NewLayout(c.deps.ownSystem)
 	if err != nil {
-		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: %v\n", err)
-		return 1
+		return contractRefuse(stdio, "contract unadopt",
+			fmt.Sprintf("cannot derive this system's consumes.yaml path (%v)", err),
+			"check `system:` in .a2a/config.yaml")
 	}
 	relPath := layout.ConsumesYAML()
 
 	registry, err := contractLoadConsumes(c.deps.mirrorDir, relPath, c.deps.ownSystem)
 	if err != nil {
-		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: %v\n", err)
-		return 1
+		return contractRefuse(stdio, "contract unadopt",
+			fmt.Sprintf("cannot read %s in space %q (%v)", relPath, c.deps.spaceID, err),
+			"run `a2a sync` and retry; if the file itself is malformed, fix it in the space first")
 	}
 
 	updated, changed := contractRemoveDependency(registry, id)
@@ -1566,8 +1569,9 @@ func (c *ContractCommand) runUnadopt(ctx context.Context, args []string, stdio I
 
 	raw, err := yaml.Marshal(updated)
 	if err != nil {
-		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: cannot encode %s: %v\n", relPath, err)
-		return 1
+		return contractRefuse(stdio, "contract unadopt",
+			fmt.Sprintf("cannot encode %s (%v)", relPath, err),
+			"this is a bug in a2a, not in the space: report it with `a2a feedback`")
 	}
 
 	// The funnel's own V2 pass validates the file against consumes/v1, as
@@ -1582,7 +1586,7 @@ func (c *ContractCommand) runUnadopt(ctx context.Context, args []string, stdio I
 // resolves a "connected space" itself (fb-20261204-a24f26). Registering it
 // here only keeps the flag from being an unknown-flag error.
 func contractSpaceFlag(fs *flag.FlagSet) {
-	_ = fs.String("space", "", "connected space this call targets (resolved before the verb runs; needed when the contract's space is ambiguous)")
+	_ = fs.String("space", "", "connected space this call targets (resolved before the verb runs; needed when the contract's space is ambiguous)") // reason: the value is read by cmd/a2a before construction; this registration only stops an unknown-flag error
 }
 
 // contractActivationEntry is `a2a contract activate`'s own `activation`
@@ -1960,5 +1964,18 @@ func (c *ContractCommand) runVerifyExport(ctx context.Context, args []string, st
 		return 0
 	}
 	_, _ = fmt.Fprintf(stdio.Stderr, "contract verify-export: digest mismatch: local=%s want=%s\n", result.LocalDigest, result.WantDigest)
+	return 1
+}
+
+// contractRefuse writes a Refusal built by NewRefusal and returns exit 1,
+// so a new contract refusal names its next step and stays inside this
+// file's refusal-ratchet budget rather than adding a raw err-to-stderr site.
+func contractRefuse(stdio IO, attempted, found, nextStep string) int {
+	refusal, buildErr := NewRefusal(attempted, found, nextStep)
+	if buildErr != nil {
+		_, _ = fmt.Fprintln(stdio.Stderr, attempted+": internal error building a refusal (empty next step) — this is a bug in a2a itself, file one")
+		return 1
+	}
+	_, _ = fmt.Fprintln(stdio.Stderr, refusal)
 	return 1
 }
