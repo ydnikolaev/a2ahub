@@ -10283,7 +10283,7 @@
             "scope": "local",
             "why": "A script that runs the first `a2a contract publish` or `preflight` in a project with several connected spaces must add `--space \u003cid\u003e`. A project that adopted a contract with an earlier binary may have an entry in the wrong space's `\u003csystem\u003e/consumes.yaml`; remove it with `a2a contract unadopt \u003cXC-id\u003e --space \u003cthat-space\u003e`.\n",
             "detect": [
-              "! git grep -nE 'a2a contract (publish|preflight)' -- ':!*.md' | grep -v -- '--space'"
+              "! git grep -nE 'a2a contract (publish|preflight)' -- '*.sh' '*.bash' '*.mk' '*Makefile' '*.yml' '*.yaml' '*.py' '*.toml' '*.json' | grep -v -- '--space'"
             ]
           }
         },
