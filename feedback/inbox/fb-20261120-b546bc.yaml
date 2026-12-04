@@ -34,4 +34,13 @@ resolution: >-
     the reported case. The refusal still leads with the sentinel's "locked by a
     concurrent git process; re-run", gives no age, and nothing reclaims a lock
     no process holds.
+
+    Fixed on main 2026-12-04 in 02b5b782: the refusal leads with the git lock
+    file, its age, and the remedy (delete it when no git process runs in the
+    mirror), and doctor fails a mirror holding a git lock older than ten minutes
+    even when its fetch succeeds. Nothing deletes a lock: host remote recovery
+    writes in the mirror without a2a's lock, so a reclaim cannot prove the lock
+    is orphaned. The cause is addressed in fb-20261204-1f37b6. Delivered locally
+    (make deliver); ships publicly with 0.27.6 (RN-02706-1); flip to shipped
+    then.
 status: accepted

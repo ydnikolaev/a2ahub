@@ -30,4 +30,10 @@ resolution: >-
     internal/artifact/id.go), so a hyphenated system joins, doctor passes, and
     every a2a new fails. The leave half shipped in v0.27.5 as a2a space leave
     (fb-20261113-389684, RN-02705-1).
+
+    Fixed on main 2026-12-04 in e4ec24b2: space join, init --system and space
+    rename-system refuse a system id outside ^[a-z0-9]+$ before writing
+    anything, and name the grammar. Ids already registered are not checked, so a
+    hyphenated system can still rename itself away. Delivered locally (make
+    deliver); ships publicly with 0.27.6 (RN-02706-0); flip to shipped then.
 status: accepted

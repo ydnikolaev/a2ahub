@@ -32,4 +32,13 @@ resolution: >-
     exec.CommandContext and no Cancel or WaitDelay, so a deadline sends SIGKILL
     and git cannot remove its lock; the local checkout -B shares the sync budget
     the network fetch already spent. Imported from hub PR #55 before it merged.
+
+    Fixed on main 2026-12-04 in c86f76ea: every mirror git is stopped with
+    SIGTERM and killed only after a 2 s grace, and the checkout after a fetch
+    gets at least 5 s of its own while a cancellation still stops it. Probed on
+    git 2.55: SIGKILL left index.lock 18/18, SIGTERM 0/17. The proposed reclaim
+    of an aged lock was not built: host remote recovery writes in the mirror
+    without a2a's lock. A git killed from outside a2a can still leave a lock;
+    doctor names it. Delivered locally (make deliver); ships publicly with
+    0.27.6 (RN-02706-3); flip to shipped then.
 status: accepted

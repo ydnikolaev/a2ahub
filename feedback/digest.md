@@ -202,3 +202,10 @@ release flip, not a re-triage.
 ## 2026-12-04 Triage
 
 - fb-20261204-1f37b6 (bug -> accepted): a killed mirror sync leaves git's index.lock and blocks every later write
+
+## 2026-12-04 Fixed on main — delivered locally
+
+- fb-20261110-732823 (bug, still accepted): fixed in e4ec24b2 (RN-02706-0)
+- fb-20261120-b546bc (bug, still accepted): fixed in 02b5b782 (RN-02706-1)
+- fb-20261204-a24f26 (bug, still accepted): fixed in 460b5fd2 (RN-02706-2)
+- fb-20261204-1f37b6 (bug, still accepted): fixed in c86f76ea (RN-02706-3)

@@ -32,4 +32,16 @@ resolution: >-
     --major the consumes.yaml write lands in a space that does not hold the
     contract, exit 0. contract adopt has no --space flag and contract has no
     verb that removes an adoption. Imported from hub PR #54 before it merged.
+
+    Fixed on main 2026-12-04 in 460b5fd2: every contract verb takes --space;
+    without it, it uses the connected space whose mirror holds the contract
+    (refreshing once if none does) and refuses when none or several do. adopt
+    refuses when the chosen space lacks the contract, with or without --major.
+    contract unadopt (CLI and MCP) removes this system's entry, idempotently.
+    Reproduced on a built binary with two local spaces: the old binary wrote to
+    the first space, the new one to the publishing space. Not covered: DP ids
+    still go to the first space. The stray draftmedia entry is removed with `a2a
+    contract unadopt <XC-id> --space draftmedia` from the reporting project.
+    Delivered locally (make deliver); ships publicly with 0.27.6 (RN-02706-2);
+    flip to shipped then.
 status: accepted
