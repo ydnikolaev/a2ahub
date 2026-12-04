@@ -198,3 +198,7 @@ release flip, not a re-triage.
 ## 2026-12-04 Triage
 
 - fb-20261204-a24f26 (bug -> accepted): contract adopt registers in the first connected space, not the contract's
+
+## 2026-12-04 Triage
+
+- fb-20261204-1f37b6 (bug -> accepted): a killed mirror sync leaves git's index.lock and blocks every later write

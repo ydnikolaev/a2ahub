@@ -50,3 +50,13 @@ items:
         - internal/cli/cmd_contract.go
         - cmd/a2a/wire.go
       date: "2026-12-04"
+    - id: fb-20261204-1f37b6
+      kind: bug
+      severity: minor
+      title: a killed mirror sync leaves git's index.lock and blocks every later write
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/space/mirror.go
+        - internal/cache/refresh.go
+      date: "2026-12-04"
