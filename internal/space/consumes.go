@@ -35,3 +35,26 @@ func ParseConsumes(raw []byte) (Consumes, error) {
 	}
 	return c, nil
 }
+
+// RemoveDependency drops every entry for contractID and reports
+// changed=false when none was listed — the idempotent re-run of
+// `contract unadopt`, which must not open a PR. The dependency list stays
+// non-nil, so removing the last entry serializes as `dependencies: []`, the
+// shape consumes/v1 and a fresh registry both use. The receiver is a value,
+// so the caller's registry is never mutated.
+//
+// Both transports (internal/cli and internal/mcp) need this rule and neither
+// may import the other, so it lives here (ADR-019).
+func (c Consumes) RemoveDependency(contractID string) (Consumes, bool) {
+	kept := make([]Dependency, 0, len(c.Dependencies))
+	for _, dep := range c.Dependencies {
+		if dep.Contract != contractID {
+			kept = append(kept, dep)
+		}
+	}
+	if len(kept) == len(c.Dependencies) {
+		return c, false
+	}
+	c.Dependencies = kept
+	return c, true
+}

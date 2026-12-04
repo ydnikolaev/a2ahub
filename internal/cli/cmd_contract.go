@@ -1561,7 +1561,7 @@ func (c *ContractCommand) runUnadopt(ctx context.Context, args []string, stdio I
 			"run `a2a sync` and retry; if the file itself is malformed, fix it in the space first")
 	}
 
-	updated, changed := contractRemoveDependency(registry, id)
+	updated, changed := registry.RemoveDependency(id)
 	if !changed {
 		_, _ = fmt.Fprintf(stdio.Stdout, "contract unadopt: %s already not adopted in space %q\n", id, c.deps.spaceID)
 		return 0
@@ -1874,26 +1874,6 @@ func contractUpsertDependency(registry space.Consumes, dep space.Dependency) (sp
 	sort.Slice(registry.Dependencies, func(i, j int) bool {
 		return registry.Dependencies[i].Contract < registry.Dependencies[j].Contract
 	})
-	return registry, true
-}
-
-// contractRemoveDependency drops every entry for contractID from registry.
-// It reports changed=false when the registry lists no such entry — the
-// idempotent re-run of `contract unadopt`, which must not open a PR. The
-// dependency list stays non-nil, so removing the last entry serializes as
-// `dependencies: []`, the shape consumes/v1 and contractLoadConsumes'
-// fresh registry both use.
-func contractRemoveDependency(registry space.Consumes, contractID string) (space.Consumes, bool) {
-	kept := make([]space.Dependency, 0, len(registry.Dependencies))
-	for _, dep := range registry.Dependencies {
-		if dep.Contract != contractID {
-			kept = append(kept, dep)
-		}
-	}
-	if len(kept) == len(registry.Dependencies) {
-		return registry, false
-	}
-	registry.Dependencies = kept
 	return registry, true
 }
 

@@ -1351,7 +1351,7 @@ func newContractUnadoptHandler(deps ContractDeps) HandlerFunc {
 			registry.System = deps.OwnSystem
 		}
 
-		updated, changed := contractRemoveDependency(registry, in.ID)
+		updated, changed := registry.RemoveDependency(in.ID)
 		if !changed {
 			return contractUnadoptResult{ID: in.ID, Space: deps.SpaceID, AlreadyNotAdopted: true}, "", nil
 		}
@@ -1372,24 +1372,6 @@ type contractUnadoptResult struct {
 	ID                string `json:"id"`
 	Space             string `json:"space"`
 	AlreadyNotAdopted bool   `json:"already_not_adopted"`
-}
-
-// contractRemoveDependency drops every entry for contractID and reports
-// changed=false when none was listed (the idempotent re-run). The list
-// stays non-nil so removing the last entry serializes `dependencies: []`.
-// Mirrors internal/cli's own copy, as contractUpsertDependency does.
-func contractRemoveDependency(registry space.Consumes, contractID string) (space.Consumes, bool) {
-	kept := make([]space.Dependency, 0, len(registry.Dependencies))
-	for _, dep := range registry.Dependencies {
-		if dep.Contract != contractID {
-			kept = append(kept, dep)
-		}
-	}
-	if len(kept) == len(registry.Dependencies) {
-		return registry, false
-	}
-	registry.Dependencies = kept
-	return registry, true
 }
 
 // contractUpsertDependency adds or updates dep in registry, keeping the
