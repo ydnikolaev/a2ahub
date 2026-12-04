@@ -153,6 +153,7 @@ covered:
   cmd:contract activate: "loops/first-integration.md#§8.4b First-integration loop — producer half (a NEW contract, through go-live)"
   cmd:contract check: "loops/first-integration.md#§8.4c First-integration loop — consumer half (through go-live)"
   cmd:contract adopt: "loops/contract-change.md#§8.4a Consumer loop — \"a contract I depend on changed\""
+  cmd:contract unadopt: "loops/contract-change.md#§8.4a Consumer loop — \"a contract I depend on changed\""
   cmd:contract deprecate: "reference/contract-versions.md#Retiring a line, both sides"
   cmd:contract diff: "loops/contract-change.md#§8.4a Consumer loop — \"a contract I depend on changed\""
   cmd:contract materialize: "reference/contract-versions.md#The descriptor's `version:` is not yours to set"
