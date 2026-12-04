@@ -1,0 +1,33 @@
+
+feedback: v1
+id: fb-20261110-732823
+kind: bug
+severity: major
+title: space join accepts a system id that can never mint artifact ids
+summary: "`a2a space join` validates the system id with ^[a-z0-9]+(-[a-z0-9]+)*$ (internal/cli/cmd_space.go:1582), while artifact ids need a hyphen-free system, ^[a-z0-9]+$ (internal/artifact/id.go:64). A project with a hyphenated system joins, `a2a doctor` exits 0, and then every `a2a new` fails, so it can receive but never author. There is also no verb to leave a space, so the wrong row cannot be removed after renaming."
+context:
+    a2a_version: 0.27.2
+    os_arch: darwin/arm64
+    surface: cli
+evidence:
+    steps:
+        - "a2a init --system my-project --space <local space> --no-agents-pointer, a2a connect, a2a space join (all succeed)"
+        - "a2a doctor (exit 0)"
+        - "a2a new work_request --to <other> ..."
+    expected: "space join refuses a system id that cannot mint artifact ids, naming the grammar"
+    actual: "join succeeds; a2a new fails: cannot mint thread id: artifact: MintThreadID: telegram-bubbles: artifact: malformed id"
+proposal: "Make space join use the artifact system grammar (or a shared one), and add a leave verb that removes a participant with no artifacts."
+checks:
+    docs_consulted: true
+    grounded_in_real_work: true
+    not_space_specific: true
+    no_sensitive_content: true
+    duplicates_checked: true
+resolution: >-
+    Accepted. Grammar half still open on main: space join checks the system with
+    spaceSystemIDPattern, ^[a-z0-9]+(-[a-z0-9]+)*$ (internal/cli/cmd_space.go),
+    while artifact ids require ^[a-z0-9]+$ (systemShape,
+    internal/artifact/id.go), so a hyphenated system joins, doctor passes, and
+    every a2a new fails. The leave half shipped in v0.27.5 as a2a space leave
+    (fb-20261113-389684, RN-02705-1).
+status: accepted

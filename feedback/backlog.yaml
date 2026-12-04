@@ -40,3 +40,23 @@ items:
         - internal/validate/placeholder.go
         - internal/cli/cmd_submit.go
       date: "2026-11-30"
+    - id: fb-20261110-732823
+      kind: bug
+      severity: major
+      title: space join accepts a system id that can never mint artifact ids
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/cli/cmd_space.go
+        - internal/artifact/id.go
+      date: "2026-12-04"
+    - id: fb-20261120-b546bc
+      kind: bug
+      severity: major
+      title: stale git config.lock in a space mirror blocks every submit; doctor says PASS
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/space/mirror.go
+        - internal/cli/cmd_doctor.go
+      date: "2026-12-04"

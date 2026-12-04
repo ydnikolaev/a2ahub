@@ -1,0 +1,37 @@
+feedback: v1
+id: fb-20261120-b546bc
+kind: bug
+severity: major
+title: stale git config.lock in a space mirror blocks every submit; doctor says PASS
+summary: "A git process that died inside the cached mirror of a space left a 0-byte `.git/config.lock`. From that minute every `a2a submit` of every project on that space refused with \"mirror is locked by a concurrent git process\", for 13 hours, although no process held the file (lsof empty, no git process alive). `a2a doctor` reported all PASS with the lock in place, so nothing pointed at the cause. Removing the file by hand made the next submit land. Related but different from fb-20261107-498d5f (a2a's own dead-pid lock): this one is git's lock file, and a2a neither ages it out nor names its path."
+context:
+    a2a_version: 0.27.4
+    os_arch: darwin/arm64
+    surface: cli
+    command: "a2a submit <draft>"
+evidence:
+    steps:
+        - "Connect a project to a space, so a mirror exists under ~/.cache/a2a/mirrors/<space>/"
+        - "Create an empty file ~/.cache/a2a/mirrors/<space>/.git/config.lock (what a killed git leaves behind)"
+        - "Run a2a submit on a valid draft: it refuses, mirror is locked by a concurrent git process"
+        - "Run a2a doctor: every line is PASS"
+    expected: "submit names the lock file's path and age, and clears or offers to clear a lock no live process holds; doctor reports a lock file older than a few minutes as FAIL with its path."
+    actual: "submit refuses forever with a message that blames a concurrent process which does not exist; doctor is all PASS; the only way out is to find and remove the file by hand."
+proposal: "On a lock refusal print the lock file's path, its mtime and whether any process has it open. Treat a git lock older than N minutes with no holder as stale: remove it and retry once. Add a doctor check that lists *.lock files under each mirror's .git with their age."
+checks:
+    docs_consulted: true
+    grounded_in_real_work: true
+    not_space_specific: true
+    no_sensitive_content: true
+    duplicates_checked: true
+resolution: >-
+    Accepted; related to fb-20261107-498d5f but not a duplicate. Its v0.27.2
+    follow-up makes a refusal that outlives the wait name each leftover git lock
+    file (HeldGitLocks, internal/space/mirror.go), and doctor names them too,
+    but only when its own fetch fails with ErrMirrorLocked
+    (internal/cli/cmd_doctor.go). A fetch never takes config.lock, so a leftover
+    config.lock leaves doctor all PASS while every checkout -B in submit fails:
+    the reported case. The refusal still leads with the sentinel's "locked by a
+    concurrent git process; re-run", gives no age, and nothing reclaims a lock
+    no process holds.
+status: accepted

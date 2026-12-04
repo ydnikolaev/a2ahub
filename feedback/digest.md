@@ -181,3 +181,8 @@ re-triage.
 ## 2026-11-30 Triage
 
 - fb-20261123-96daf6 (friction -> accepted): submit names one placeholder per refusal; four placeholders cost four submits
+
+## 2026-12-04 Triage
+
+- fb-20261110-732823 (bug -> accepted): space join accepts a system id that can never mint artifact ids
+- fb-20261120-b546bc (bug -> accepted): stale git config.lock in a space mirror blocks every submit; doctor says PASS
