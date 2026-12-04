@@ -746,6 +746,14 @@ func (c *DoctorCommand) doctorCheckSpaceAccess(ctx context.Context, cfg space.Pr
 		}
 		err := c.cloneOrFetch(ctx, dir, ref.RepoURL, credential)
 		if err == nil {
+			// A fetch that succeeds proves nothing about git's lock files: it
+			// takes none of the ones a write needs, so a config.lock left by a
+			// crashed git leaves this row green while every submit refuses
+			// (fb-20261120-b546bc). Look for them directly.
+			if stale := space.StaleGitLocks(dir, time.Now()); len(stale) > 0 {
+				ok = false
+				failures = append(failures, fmt.Sprintf("%s: %s", ref.ID, doctorStaleGitLockDetail(stale)))
+			}
 			continue
 		}
 		ok = false
@@ -776,7 +784,8 @@ func (c *DoctorCommand) doctorCheckSpaceAccess(ctx context.Context, cfg space.Pr
 // itself (a stale one is reclaimed). git's own lock files do not: they carry
 // no pid, and one left by a crashed git stays until someone deletes it, so
 // that case names each file with its age instead of promising it clears
-// (fb-20261107-498d5f follow-up). It never offers to restore the space.
+// (fb-20261107-498d5f follow-up) and leads with them, not with the cause
+// (fb-20261120-b546bc). It never offers to restore the space.
 func doctorMirrorLockedDetail(err error, dir string) string {
 	const intact = "the space is intact, nothing to restore"
 	var locked *space.MirrorLockedError
@@ -791,16 +800,25 @@ func doctorMirrorLockedDetail(err error, dir string) string {
 	if len(held) == 0 {
 		return "mirror was busy with a git operation that has since finished; re-run doctor — " + intact
 	}
-	files := make([]string, 0, len(held))
-	for _, path := range held {
-		age := "age unknown"
-		if info, statErr := os.Stat(path); statErr == nil {
-			age = "for " + time.Since(info.ModTime()).Round(time.Hour).String()
-		}
-		files = append(files, fmt.Sprintf("%s (%s)", path, age))
-	}
-	return fmt.Sprintf("git lock file %s held; git removes its own lock when it finishes, so if no git process is running in this mirror it was left by a crash — delete it — %s",
-		strings.Join(files, ", "), intact)
+	return doctorGitLockDetail(held) + " — " + intact
+}
+
+// doctorGitLockDetail names each git lock file with its age and the one repair
+// there is. It leads with the files, not with the cause: the operator needs the
+// path to delete (fb-20261120-b546bc).
+func doctorGitLockDetail(held []string) string {
+	return fmt.Sprintf("git lock file %s; git removes its own lock when it finishes, so if no git process is running in this mirror it was left by a crash — delete it",
+		space.DescribeGitLocks(held, time.Now()))
+}
+
+// doctorStaleGitLockDetail words the proactive finding of
+// doctorCheckSpaceAccess: git lock files older than space.GitLockStaleAfter in
+// a mirror whose fetch succeeded. The space is intact, so the row never offers
+// to restore anything, and a2a never deletes the file itself — a lock carries
+// no pid, so a live git cannot be told from a dead one (fb-20261120-b546bc).
+func doctorStaleGitLockDetail(stale []string) string {
+	return fmt.Sprintf("%s (older than %s) — the space is intact, nothing to restore",
+		doctorGitLockDetail(stale), space.GitLockStaleAfter)
 }
 
 // doctorLocalSpaceRepairHint is the space access row's repair for a local space

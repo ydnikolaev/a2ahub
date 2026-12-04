@@ -1,0 +1,28 @@
+# fb-20261120-b546bc: a zero-byte `.git/config.lock` left in a space's cached
+# mirror by a killed git refused every `a2a submit` for 13 hours behind "mirror
+# is locked by a concurrent git process; re-run", while `a2a doctor` was all
+# PASS. git lock files carry no pid, so a2a never deletes one; what it owes the
+# operator is the file's path, its age, and what clears it.
+exec a2a new question --to beta --field title=lockprobe --field space=fixture-space --field category=clarification --body-file body.md
+exec sh -c ': > .a2a/cache/mirrors/fixture-space/.git/config.lock'
+
+# The refusal LEADS with the file and its age, not with the sentinel.
+! exec sh -c 'a2a submit .a2a/staging/XQ-axon-*.md'
+stderr 'git lock file still present after waiting 2s: \S+/fixture-space/\.git/config\.lock \(held for [0-9]+s\) — .*if no git process is running in this mirror it was left by a crashed git: delete it'
+! stderr 'concurrent git process'
+
+# An hours-old lock is a doctor FAIL naming the file and its age, never an offer
+# to restore the space (the unit tests cover the same finding when the fetch
+# itself succeeds, which this fixture's fetch cannot: its checkout takes
+# config.lock).
+exec touch -t 202001010000 .a2a/cache/mirrors/fixture-space/.git/config.lock
+! exec a2a doctor
+stdout 'space access: FAIL: fixture-space: git lock file \S+/fixture-space/\.git/config\.lock \(held for [0-9]+h[0-9]+m0s\); git removes its own lock when it finishes, so if no git process is running in this mirror it was left by a crash — delete it — the space is intact, nothing to restore'
+
+# Deleting it is the whole repair: the same doctor row is green again.
+rm .a2a/cache/mirrors/fixture-space/.git/config.lock
+exec a2a doctor
+stdout 'space access: PASS'
+
+-- body.md --
+Body.
