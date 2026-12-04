@@ -26,8 +26,10 @@ const perMirrorTimeout = 5 * time.Second
 // stating because `a2a inbox` is the verb the protocol's floor tells every agent
 // to run at session open: the remaining budget is checked BEFORE each mirror, so
 // a mirror admitted at 9.9s can still run its own 5s timeout to completion. The
-// real worst case is therefore totalBudget + perMirrorTimeout (~15s), and it is
-// independent of how many mirrors there are. Interrupting a fetch already in
+// real worst case is therefore totalBudget plus one mirror's worst case — the
+// per-mirror timeout, then the local checkout's own floor once its fetch has
+// landed (see SyncIfStale's doc trailer) — and it is independent of how many
+// mirrors there are. Interrupting a fetch already in
 // flight to honour a hard 10s would buy 5s at the cost of throwing away a
 // refresh that was about to succeed — the wrong trade for a cache.
 const totalBudget = 10 * time.Second
@@ -139,15 +141,25 @@ const ReadRefreshTTLForTest = readRefreshTTL
 //     "invisible artifact" this whole method exists to kill, just one
 //     layer downstream of it.
 //
-// A timed-out git fetch (this func's own ctxDerived expiring mid-run)
-// kills the git process (exec.CommandContext's own SIGKILL-on-cancel);
-// space.CloneOrFetch's fetch step only advances refs after git's fetch
-// completes successfully, and its checkoutRemoteHead step (the one thing
-// that touches the WORKING TREE) never runs at all when fetch itself
-// returns an error. So a killed fetch leaves the mirror's refs and
+// A timed-out git fetch (this func's own per-mirror context expiring
+// mid-run) stops the git process with SIGTERM, and SIGKILL only after a
+// grace (space's stopGitGracefully), so git removes its own lock files on
+// the way out; space.CloneOrFetch's fetch step only advances refs after
+// git's fetch completes successfully, and its checkoutRemoteHead step (the
+// one thing that touches the WORKING TREE) never runs at all when fetch
+// itself returns an error. So a stopped fetch leaves the mirror's refs and
 // working tree exactly as they were before the call — this method reads
 // nothing else from Store's own state, so there is nothing else to leave
 // inconsistent.
+//
+// A fetch that COMPLETES near the per-mirror deadline no longer hands the
+// checkout the sliver that is left: space.CloneOrFetch gives its local step
+// its own floor (checkoutStepFloor, 5s) and drops the deadline, while still
+// honouring a cancellation (fb-20261204-1f37b6). Before that, a slow fetch
+// left the checkout a few milliseconds, the checkout was killed holding
+// .git/index.lock, and every later write to the space refused until a
+// person deleted the file. One mirror's worst case is therefore
+// perMirrorTimeout + checkoutStepFloor + the git stop grace, still bounded.
 func (s *Store) SyncIfStale(ctx context.Context) []error {
 	results := s.SyncIfStaleResults(ctx)
 	errs := make([]error, 0, len(results))

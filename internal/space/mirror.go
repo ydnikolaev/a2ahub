@@ -3,6 +3,7 @@ package space
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -25,14 +26,13 @@ const indexLockPollInterval = 100 * time.Millisecond
 // indexLockWaitBudget bounds the TOTAL time checkoutRemoteHead will wait
 // across BOTH its git calls (checkout, then reset — the deadline is
 // computed once and shared) for a contending process's index.lock to
-// clear before giving up. internal/cache's SyncIfStale gives the whole
-// CloneOrFetch call (fetch, which runs first, PLUS this wait) a single
-// perMirrorTimeout of 5s (internal/cache/refresh.go) so a stale lock
-// degrades a read verb like `a2a inbox` into "returns a named
-// contention error promptly", never "hangs until the caller's own outer
-// timeout fires" — 2s leaves at least 3s of that budget for the network
-// fetch and branch resolution that run before this wait even starts,
-// while comfortably outlasting a normal concurrent checkout+reset.
+// clear before giving up, so a stale lock degrades a read verb like
+// `a2a inbox` into "returns a named contention error promptly", never
+// "hangs until the caller's own outer timeout fires". Inside CloneOrFetch
+// this wait runs within checkoutStepFloor (5s), the local step's own budget,
+// not within what the network fetch left of the caller's deadline
+// (fb-20261204-1f37b6); 2s comfortably outlasts a normal concurrent
+// checkout+reset and leaves the rest of that floor for the checkout itself.
 const indexLockWaitBudget = 2 * time.Second
 
 // CloneOrFetch establishes or refreshes a plain mirror clone of repoURL at
@@ -105,10 +105,75 @@ func CloneOrFetch(ctx context.Context, dir, repoURL string, credential host.Cred
 	if err := runNetworkGit(ctx, dir, credential, "fetch", "origin"); err != nil {
 		return &Error{Op: op, Input: dir, Err: err}
 	}
-	if err := checkoutRemoteHead(ctx, lock, dir); err != nil {
+	// The fetch has landed; the local checkout gets its own budget rather than
+	// whatever the network left of the caller's deadline (fb-20261204-1f37b6).
+	localCtx, stop := localStepContext(ctx, checkoutStepFloor)
+	defer stop()
+	if err := checkoutRemoteHead(localCtx, lock, dir); err != nil {
 		return &Error{Op: op, Input: dir, Err: err}
 	}
 	return nil
+}
+
+// checkoutStepFloor is the least time CloneOrFetch's local step — resolving
+// the remote head, then `checkout -B` and `reset --hard` — is given once the
+// fetch has completed, however much of the caller's deadline the fetch spent
+// (fb-20261204-1f37b6).
+//
+// Before it, the step inherited the caller's deadline: internal/cache gives a
+// whole refresh 5s, a slow fetch spent nearly all of it, and the checkout was
+// killed a sliver in, holding index.lock. Five seconds covers
+// indexLockWaitBudget (2s) for a contended lock plus the checkout itself, which
+// measured 0.65-1.0s for a full rewrite of a 3000-file tree on local disk and
+// 70 ms for the reset after it. A step that still overruns is stopped
+// gracefully (stopGitGracefully), so it leaves no lock and the next refresh
+// resumes it.
+const checkoutStepFloor = 5 * time.Second
+
+// localStepContext derives the context CloneOrFetch's local step runs under,
+// once the fetch it depends on has completed.
+//
+// It separates the two ways a caller's context ends, because they mean
+// different things here:
+//
+//   - a DEADLINE is a budget for the whole refresh, and the network already
+//     spent it. The fetched refs are on disk; abandoning the checkout now buys
+//     nothing but a killed git. So the step ignores the caller's deadline and
+//     gets floor instead — or the caller's own deadline when that is later,
+//     so a generous caller is never shortened. A caller with no deadline
+//     (an interactive `a2a sync`) keeps having none.
+//   - a CANCELLATION is someone stopping the work (Ctrl-C, a server
+//     shutting down). It still stops the step at once, and git is stopped
+//     gracefully by runGitOutput, so it removes its lock on the way out.
+//
+// The tradeoff, stated: a read verb whose refresh was admitted near its
+// deadline can now run for up to floor (plus gitStopGrace) past it, so one
+// mirror's worst case is perMirrorTimeout + checkoutStepFloor + gitStopGrace
+// rather than perMirrorTimeout. It stays bounded, which is what the
+// per-mirror timeout exists to guarantee; in exchange a slow network no
+// longer turns into a lock that refuses every later write until a person
+// deletes it.
+func localStepContext(parent context.Context, floor time.Duration) (context.Context, context.CancelFunc) {
+	detached := context.WithoutCancel(parent)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if deadline, ok := parent.Deadline(); ok {
+		if least := time.Now().Add(floor); deadline.Before(least) {
+			deadline = least
+		}
+		ctx, cancel = context.WithDeadline(detached, deadline)
+	} else {
+		ctx, cancel = context.WithCancel(detached)
+	}
+	stopPropagation := context.AfterFunc(parent, func() {
+		if errors.Is(parent.Err(), context.Canceled) {
+			cancel()
+		}
+	})
+	return ctx, func() {
+		stopPropagation()
+		cancel()
+	}
 }
 
 // checkoutRemoteHead moves the mirror's WORKING TREE onto the freshly
@@ -538,8 +603,15 @@ const cloneOriginTimeout = 10 * time.Second
 
 // runGitOutput runs `git <args...>` with cwd=dir and optional extraEnv,
 // returning trimmed stdout on success. Explicit argv only, never sh -c.
+//
+// When ctx ends, git is asked to stop with a graceful signal and killed only
+// after gitStopGrace (stopGitGracefully). exec.CommandContext's default is an
+// immediate SIGKILL, which leaves git's own index.lock behind mid-checkout and
+// refuses every later write to the mirror until a person deletes it
+// (fb-20261204-1f37b6).
 func runGitOutput(ctx context.Context, dir string, extraEnv []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
+	stopGitGracefully(cmd, gitStopGrace)
 	if dir != "" {
 		cmd.Dir = dir
 	}

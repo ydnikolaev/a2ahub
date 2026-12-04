@@ -272,6 +272,7 @@ func gitPlumbingOutput(ctx context.Context, dir string, extraEnv []string, stdin
 
 func gitPlumbingBytes(ctx context.Context, dir string, extraEnv []string, stdin []byte, limit int64, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git")
+	stopGitGracefully(cmd, gitStopGrace)
 	cmd.Args = append([]string{"git"}, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), extraEnv...)
