@@ -13,7 +13,7 @@ package main
 //
 // Designated CLI verb set = buildCommands() keys MINUS the CLI-only
 // exclusion set, with `contract` EXPANDED to cli.ContractSubcommands()'s
-// 6 sub-verbs (they are NOT buildCommands() keys — ContractCommand.Run's
+// sub-verbs (they are NOT buildCommands() keys — ContractCommand.Run's
 // own bare switch dispatches them, cli.ContractSubcommands() is their only
 // machine-enumerable home per its own doc comment).
 //
@@ -552,7 +552,7 @@ func TestMCPParityContractSubverbsExpanded(t *testing.T) {
 		designatedSet[v] = true
 	}
 	if designatedSet["contract"] {
-		t.Fatal("the bare `contract` key must NOT appear in the designated set (it is expanded to its 6 sub-verbs)")
+		t.Fatal("the bare `contract` key must NOT appear in the designated set (it is expanded to its sub-verbs)")
 	}
 	contractActions := make(map[string]bool, len(mcp.ContractActions))
 	for _, a := range mcp.ContractActions {

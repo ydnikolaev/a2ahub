@@ -58,7 +58,7 @@ var ExchangeActions = []string{"respond", "verify", "dispute", "note"}
 // because ADR-001 forbids internal/mcp importing internal/cli — the
 // cmd/a2a capability-parity test is the reconciliation gate that reds on
 // any drift between this slice and cli.ContractSubcommands().
-var ContractActions = []string{"new", "preflight", "publish", "materialize", "check", "deprecate", "retire", "diff", "verify-export", "verify-published", "adopt", "activate"}
+var ContractActions = []string{"new", "preflight", "publish", "materialize", "check", "deprecate", "retire", "diff", "verify-export", "verify-published", "adopt", "unadopt", "activate"}
 
 // newDispatch builds a grouped tool's handler: it reads the discKey
 // discriminator ("action"/"view"), looks up the matching per-verb handler,
@@ -153,6 +153,7 @@ func newContractDispatch(newDeps NewDeps, contractDeps ContractDeps) HandlerFunc
 		"verify-export":    newContractVerifyExportHandler(contractDeps),
 		"verify-published": newContractVerifyPublishedHandler(contractDeps),
 		"adopt":            newContractAdoptHandler(contractDeps),
+		"unadopt":          newContractUnadoptHandler(contractDeps),
 		"activate":         newContractActivateHandler(contractDeps),
 	}, ContractActions)
 }

@@ -266,6 +266,11 @@ var coverageManifest = []coverageEntry{
 	// missed it because the test's name carries no tier token at all — the
 	// mirror image of the tier-lying names AC9 removes.
 	{Verb: "contract retire", GoTest: "internal/e2e.TestHostLoopContractFamily", Tier: tierT3},
+	// fb-20261204-a24f26. The write is in-process (internal/cli, a fake funnel
+	// recording the consumes.yaml it would land); the binary row proves the
+	// idempotent answer and the refusals through the real wiring.
+	{Verb: "contract unadopt", GoTest: "internal/cli.TestContractUnadopt", Tier: tierInProcess},
+	{Verb: "contract unadopt", Txtar: "contract_unadopt.txtar", Tier: tierT3},
 	{Verb: "contract verify-export", GoTest: "internal/e2e.TestContractVerifyExportLocalDirectConstruction", Tier: tierInProcess},
 
 	// --- Data (spec 05a T1, spec 05 express): one row per catalog sub-verb.

@@ -148,6 +148,21 @@ sees you, and that deprecation still reaches your inbox.
    Re-running it is a no-op; a new `--major` re-pins. It reads the contract's
    currently published major off your local mirror, so run `a2a sync` first
    if you have not recently.
+   - **Which space it writes to.** The registration lands in the space whose
+     mirror holds the contract. Connected to one space, that is the one.
+     Connected to several, `adopt` finds the space that publishes the
+     contract. It refuses when that is none or more than one, and
+     `--space <id>` names the space explicitly. A contract missing from the
+     resolved space's mirror is refused even with `--major`. The MCP
+     `a2a_contract` action=adopt has no default: it takes `space` once more
+     than one space is connected.
+   - **Undo one: `a2a contract unadopt <XC-id> [--space <id>]`** removes
+     your own entry from your own `consumes.yaml`. It works in a space
+     that does not hold the contract (the stray-entry case). Without
+     `--space` it acts on the one space whose `consumes.yaml` lists the id
+     and refuses when several do. Re-running it, or naming an id nothing
+     lists, prints `already not adopted` and exits 0. On MCP:
+     `a2a_contract` action=unadopt, with the same explicit `space`.
    - **Unregistered consumption buys you none of the above, by design
      (D-022).** Read another system's contract without ever running `adopt`
      and nothing about *declaration* exists for you: no registration, and

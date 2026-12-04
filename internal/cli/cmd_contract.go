@@ -26,6 +26,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -201,18 +202,10 @@ type xOperationalItemProbe struct {
 // own <system>/provides/<slug>/ root, under which schema/ and fixtures/
 // live).
 func contractReadDescriptor(mirrorDir, id string) (fm artifact.Frontmatter, probe contractDescriptorProbe, relPath, relDir string, err error) {
-	parsed, perr := artifact.ParseID(id)
-	if perr != nil {
-		return artifact.Frontmatter{}, contractDescriptorProbe{}, "", "", fmt.Errorf("cli: %s: %w", id, perr)
+	relPath, err = contractDescriptorRelPath(id)
+	if err != nil {
+		return artifact.Frontmatter{}, contractDescriptorProbe{}, "", "", err
 	}
-	if parsed.Prefix != "XC" {
-		return artifact.Frontmatter{}, contractDescriptorProbe{}, "", "", fmt.Errorf("cli: %s: not a contract id (XC-)", id)
-	}
-	layout, lerr := space.NewLayout(parsed.System)
-	if lerr != nil {
-		return artifact.Frontmatter{}, contractDescriptorProbe{}, "", "", lerr
-	}
-	relPath = layout.ProvidesContract(parsed.Slug)
 	relDir = path.Dir(relPath)
 	raw, rerr := readBoundedFile(filepath.Join(mirrorDir, relPath), maxMirrorEventBytes)
 	if rerr != nil {
@@ -226,6 +219,70 @@ func contractReadDescriptor(mirrorDir, id string) (fm artifact.Frontmatter, prob
 		return artifact.Frontmatter{}, contractDescriptorProbe{}, "", "", fmt.Errorf("cli: %s: cannot decode descriptor: %w", id, err)
 	}
 	return fm, probe, relPath, relDir, nil
+}
+
+// contractDescriptorRelPath is the mirror-relative path of an XC id's
+// committed descriptor — the one path rule contractReadDescriptor and
+// MirrorHoldsContract both read.
+func contractDescriptorRelPath(id string) (string, error) {
+	parsed, err := artifact.ParseID(id)
+	if err != nil {
+		return "", fmt.Errorf("cli: %s: %w", id, err)
+	}
+	if parsed.Prefix != "XC" {
+		return "", fmt.Errorf("cli: %s: not a contract id (XC-)", id)
+	}
+	layout, err := space.NewLayout(parsed.System)
+	if err != nil {
+		return "", err
+	}
+	return layout.ProvidesContract(parsed.Slug), nil
+}
+
+// MirrorHoldsContract reports whether the space mirror at mirrorDir holds
+// id's committed descriptor, at the same path contractReadDescriptor reads.
+// A per-mirror fact only: which connected space to ask is the wiring's
+// question (cmd/a2a), never this package's (fb-20261204-a24f26).
+//
+// Only "the file is absent" is a negative. Any other stat failure is
+// returned, so a mirror that could not be judged is never reported as one
+// that does not hold the contract.
+func MirrorHoldsContract(mirrorDir, id string) (bool, error) {
+	relPath, err := contractDescriptorRelPath(id)
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Stat(filepath.Join(mirrorDir, filepath.FromSlash(relPath)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("cli: %s: %w", id, err)
+	}
+	return info.Mode().IsRegular(), nil
+}
+
+// ConsumesListsContract reports whether ownSystem's own consumes.yaml in
+// the space mirror at mirrorDir lists id — the fact `contract unadopt`'s
+// space resolution (cmd/a2a) asks of each connected mirror. It loads the
+// registry through the same contractLoadConsumes adopt and unadopt use, so
+// an absent file is "not listed" and an unreadable or unparseable one is an
+// error, never a negative (fb-20261204-a24f26).
+func ConsumesListsContract(mirrorDir, ownSystem, id string) (bool, error) {
+	layout, err := space.NewLayout(ownSystem)
+	if err != nil {
+		return false, err
+	}
+	registry, err := contractLoadConsumes(mirrorDir, layout.ConsumesYAML(), ownSystem)
+	if err != nil {
+		return false, err
+	}
+	for _, dep := range registry.Dependencies {
+		if dep.Contract == id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // contractAddFrontmatterFields decodes raw's frontmatter into a generic
@@ -371,12 +428,12 @@ func (c *ContractCommand) Synopsis() string {
 // Run implements cli.Command.
 func (c *ContractCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|activate> ...")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|unadopt|activate> ...")
 		return 2
 	}
 	sub, rest := args[0], args[1:]
 	if IsHelpArg(sub) {
-		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|activate> ...")
+		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|unadopt|activate> ...")
 		for _, s := range ContractSubcommands() {
 			_, _ = fmt.Fprintf(stdio.Stdout, "  %-14s %s\n", s.Name, s.Synopsis)
 		}
@@ -405,6 +462,8 @@ func (c *ContractCommand) Run(ctx context.Context, args []string, stdio IO) int 
 		return c.runVerifyPublished(ctx, rest, stdio)
 	case "adopt":
 		return c.runAdopt(ctx, rest, stdio)
+	case "unadopt":
+		return c.runUnadopt(ctx, rest, stdio)
 	case "activate":
 		return c.runActivate(ctx, rest, stdio)
 	default:
@@ -442,7 +501,8 @@ func ContractSubcommands() []ContractSubcommand {
 		{Name: "diff", Synopsis: "diff two contract versions (--json)"},
 		{Name: "verify-export", Synopsis: "verify a local export's digest tree (--local, --json)"},
 		{Name: "verify-published", Synopsis: "report whether every published contract this system provides still matches its code (--json, --local <id>=<path>)"},
-		{Name: "adopt", Synopsis: "register this system as a consumer of a contract (writes consumes.yaml)"},
+		{Name: "adopt", Synopsis: "register this system as a consumer of a contract (writes consumes.yaml; --space when ambiguous)"},
+		{Name: "unadopt", Synopsis: "remove this system's own dependency on a contract from consumes.yaml (--space when ambiguous)"},
 		{Name: "activate", Synopsis: "declare a published version's operational readiness (--version, --satisfies, event/v2 only)"},
 	}
 }
@@ -693,6 +753,7 @@ func contractInferBumpKind(baseline, newVersion contractSemver) string {
 func (c *ContractCommand) runDeprecate(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("contract deprecate", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	version := fs.String("version", "", "version to deprecate — required once more than one version is published (F4/AC-972.1); defaults to the sole published version otherwise")
 	successor := fs.String("successor", "", "successor XC-id@version (required)")
 	sunset := fs.String("sunset", "", "sunset date, YYYY-MM-DD (required)")
@@ -951,6 +1012,7 @@ func (c *ContractCommand) runDeprecate(ctx context.Context, args []string, stdio
 func (c *ContractCommand) runRetire(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("contract retire", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	version := fs.String("version", "", "version to retire — required once more than one version is published (F4/AC-972.1); defaults to the sole published version otherwise")
 	override := fs.Bool("override", false, "human-gated override (§5.4)")
 	actorKind, actorName, actorModel := lifecycleActorFlags(fs)
@@ -1297,6 +1359,7 @@ func (c *ContractCommand) runDiff(ctx context.Context, args []string, stdio IO) 
 	}
 	fs := flag.NewFlagSet("contract diff", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	jsonOut := fs.Bool("json", false, "JSON output")
 	positional, err := parseArgsAnyOrder(fs, args)
 	if err != nil {
@@ -1352,13 +1415,14 @@ func (c *ContractCommand) runAdopt(ctx context.Context, args []string, stdio IO)
 	fs.SetOutput(stdio.Stderr)
 	major := fs.Int("major", 0, "pinned major version to build against (default: the contract's currently published major)")
 	note := fs.String("note", "", "optional free-text rationale recorded with the dependency")
+	contractSpaceFlag(fs)
 
 	positional, err := parseArgsAnyOrder(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(positional) != 1 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract adopt <XC-id> [--major <n>] [--note <text>]")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract adopt <XC-id> [--major <n>] [--note <text>] [--space <id>]")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-first-integration"))
 		return 2
 	}
@@ -1374,22 +1438,31 @@ func (c *ContractCommand) runAdopt(ctx context.Context, args []string, stdio IO)
 		return 1
 	}
 
+	// The descriptor must be in THIS space's mirror, --major or not
+	// (fb-20261204-a24f26). This used to skip on a read failure, so with an
+	// explicit --major the consumes.yaml write went ahead in a space that
+	// does not hold the contract: the entry sat beside no contract and no
+	// provider, while the space that DOES hold it still listed no consumer,
+	// so its retire gate and deprecation notice could not see the
+	// dependency. Exit 0, no warning. The wiring now routes an XC id to the
+	// space whose mirror holds it; this is the same rule at the verb, for a
+	// caller who named the wrong space or whose mirror is stale.
+	_, adoptProbe, _, _, rerr := contractReadDescriptor(c.deps.mirrorDir, id)
+	if rerr != nil {
+		_, _ = fmt.Fprintf(stdio.Stderr, "contract adopt: %s is not in space %q's local mirror — run `a2a sync` first, or name the space that publishes it with --space <id> (an explicit --major does not skip this check): %v\n", id, c.deps.spaceID, rerr)
+		return 1
+	}
+
 	// P5 US-1's counterweight (specs/05-declared-nature.md, 2026-08-10
 	// amendment): a contract whose descriptor declares itself non-adoptable
 	// — the `x_binding: none` sentinel, or the long form with
 	// `adoptable: false` — refuses `a2a contract adopt` outright, so
 	// nobody pins it. This runs BEFORE --major resolution and regardless
 	// of whether --major was passed explicitly, so passing --major cannot
-	// route around the refusal. A read failure here (contract not yet
-	// synced) is NOT this check's error to report — that is
-	// contractPublishedMajor's existing, actionable "run `a2a sync`
-	// first" message below, so a read failure simply skips this check
-	// rather than shadowing it with a different one.
-	if _, adoptProbe, _, _, rerr := contractReadDescriptor(c.deps.mirrorDir, id); rerr == nil {
-		if adoptProbe.XBinding.nonAdoptable() {
-			_, _ = fmt.Fprintf(stdio.Stderr, "contract adopt: %s declares itself non-adoptable (x_binding) — nobody may pin it\n", id)
-			return 1
-		}
+	// route around the refusal.
+	if adoptProbe.XBinding.nonAdoptable() {
+		_, _ = fmt.Fprintf(stdio.Stderr, "contract adopt: %s declares itself non-adoptable (x_binding) — nobody may pin it\n", id)
+		return 1
 	}
 
 	pinned := *major
@@ -1434,6 +1507,82 @@ func (c *ContractCommand) runAdopt(ctx context.Context, args []string, stdio IO)
 	// SAME check the space's V3 runs) — this verb never re-implements it.
 	req := c.deps.buildRequest([]string{id}, []space.FileWrite{{Path: relPath, Content: raw}}, "contract-adopt", false)
 	return c.deps.submit(ctx, req, "contract adopt", []string{id}, stdio)
+}
+
+// runUnadopt implements `a2a contract unadopt <XC-id> [--space <id>]`:
+// remove this system's OWN dependency entry for <XC-id> from its own
+// `<own-system>/consumes.yaml` and submit the result through the same write
+// funnel `adopt` uses (fb-20261204-a24f26 — before this verb nothing could
+// remove an adoption, so an entry written into the wrong space stayed there).
+//
+// It deliberately reads NO contract descriptor: the case it exists for is
+// the stray entry in a space that does not hold the contract, where a
+// descriptor read would refuse the very cleanup it is for. Which space it
+// acts on is the wiring's call (cmd/a2a): --space, else the space whose
+// consumes.yaml lists the id.
+//
+// Idempotent (AC-301.1): an id the registry does not list is "already not
+// adopted", exit 0, and opens no PR.
+func (c *ContractCommand) runUnadopt(ctx context.Context, args []string, stdio IO) int {
+	fs := flag.NewFlagSet("contract unadopt", flag.ContinueOnError)
+	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
+
+	positional, err := parseArgsAnyOrder(fs, args)
+	if err != nil {
+		return 2
+	}
+	if len(positional) != 1 {
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract unadopt <XC-id> [--space <id>]")
+		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-first-integration"))
+		return 2
+	}
+	id := positional[0]
+
+	parsed, err := artifact.ParseID(id)
+	if err != nil || parsed.Prefix != "XC" {
+		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: %s: not a contract id (XC-<system>-<slug>)\n", id)
+		return 1
+	}
+
+	layout, err := space.NewLayout(c.deps.ownSystem)
+	if err != nil {
+		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: %v\n", err)
+		return 1
+	}
+	relPath := layout.ConsumesYAML()
+
+	registry, err := contractLoadConsumes(c.deps.mirrorDir, relPath, c.deps.ownSystem)
+	if err != nil {
+		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: %v\n", err)
+		return 1
+	}
+
+	updated, changed := contractRemoveDependency(registry, id)
+	if !changed {
+		_, _ = fmt.Fprintf(stdio.Stdout, "contract unadopt: %s already not adopted in space %q\n", id, c.deps.spaceID)
+		return 0
+	}
+
+	raw, err := yaml.Marshal(updated)
+	if err != nil {
+		_, _ = fmt.Fprintf(stdio.Stderr, "contract unadopt: cannot encode %s: %v\n", relPath, err)
+		return 1
+	}
+
+	// The funnel's own V2 pass validates the file against consumes/v1, as
+	// it does for adopt — this verb never re-implements that check.
+	req := c.deps.buildRequest([]string{id}, []space.FileWrite{{Path: relPath, Content: raw}}, "contract-unadopt", false)
+	return c.deps.submit(ctx, req, "contract unadopt", []string{id}, stdio)
+}
+
+// contractSpaceFlag registers `--space <id>` on a contract sub-verb's flag
+// set. The VALUE is consumed by the wiring (cmd/a2a), which picks the
+// connected space before this command is constructed — this package never
+// resolves a "connected space" itself (fb-20261204-a24f26). Registering it
+// here only keeps the flag from being an unknown-flag error.
+func contractSpaceFlag(fs *flag.FlagSet) {
+	_ = fs.String("space", "", "connected space this call targets (resolved before the verb runs; needed when the contract's space is ambiguous)")
 }
 
 // contractActivationEntry is `a2a contract activate`'s own `activation`
@@ -1507,6 +1656,7 @@ type contractActivateEventDoc struct {
 func (c *ContractCommand) runActivate(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("contract activate", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	targetVersion := fs.String("version", "", "published version this activation covers (required)")
 	note := fs.String("note", "", "optional free-text context")
 	var satisfiesFlags newStringList
@@ -1723,6 +1873,26 @@ func contractUpsertDependency(registry space.Consumes, dep space.Dependency) (sp
 	return registry, true
 }
 
+// contractRemoveDependency drops every entry for contractID from registry.
+// It reports changed=false when the registry lists no such entry — the
+// idempotent re-run of `contract unadopt`, which must not open a PR. The
+// dependency list stays non-nil, so removing the last entry serializes as
+// `dependencies: []`, the shape consumes/v1 and contractLoadConsumes'
+// fresh registry both use.
+func contractRemoveDependency(registry space.Consumes, contractID string) (space.Consumes, bool) {
+	kept := make([]space.Dependency, 0, len(registry.Dependencies))
+	for _, dep := range registry.Dependencies {
+		if dep.Contract != contractID {
+			kept = append(kept, dep)
+		}
+	}
+	if len(kept) == len(registry.Dependencies) {
+		return registry, false
+	}
+	registry.Dependencies = kept
+	return registry, true
+}
+
 // runVerifyExport implements `a2a contract verify-export --local <path>
 // <id>[@version] [--json]` (AC-1001.1; answers-that-hold-2026-08 P3 US-3).
 //
@@ -1749,6 +1919,7 @@ func (c *ContractCommand) runVerifyExport(ctx context.Context, args []string, st
 	}
 	fs := flag.NewFlagSet("contract verify-export", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	local := fs.String("local", "", "project-relative export path")
 	asJSON := fs.Bool("json", false, "emit JSON")
 	positionals, err := parseArgsAnyOrder(fs, args)

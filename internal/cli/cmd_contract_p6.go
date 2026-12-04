@@ -337,6 +337,7 @@ var contractPublicationWorkflowLines = map[string]string{
 func parseContractPublicationArgs(verb string, args []string, stdio IO, allowExpect, allowVerbose, allowApprove bool) (ContractPublicationRequest, contractPublicationFlags, bool) {
 	fs := flag.NewFlagSet("contract "+verb, flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	version := fs.String("version", "", "explicit semver")
 	bump := fs.String("bump", "", "major|minor|patch")
 	staging := fs.String("staging", "", "contained project-relative candidate directory")
@@ -449,6 +450,7 @@ func (c *ContractCommand) runMaterialize(ctx context.Context, args []string, std
 	}
 	fs := flag.NewFlagSet("contract materialize", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	destination := fs.String("to", "", "project-relative destination")
 	asJSON := fs.Bool("json", false, "emit JSON")
 	positionals, err := parseArgsAnyOrder(fs, args)
@@ -477,6 +479,7 @@ func (c *ContractCommand) runCheck(ctx context.Context, args []string, stdio IO)
 	}
 	fs := flag.NewFlagSet("contract check", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	contractSpaceFlag(fs)
 	payload := fs.String("payload", "", "project-relative payload file")
 	schemaPath := fs.String("schema", "", "declared schema path")
 	suite := fs.Bool("suite", false, "run declared self-suite")

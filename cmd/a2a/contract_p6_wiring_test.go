@@ -37,6 +37,12 @@ func TestContractTargetArgsSelectsOnlyXCArtifact(t *testing.T) {
 		{name: "local value cannot masquerade", args: []string{"verify-export", "--local", "XC-beta-wrong", "XC-axon-orders@1.2.3"}, want: []string{"XC-axon-orders"}},
 		{name: "equals flag value cannot masquerade", args: []string{"publish", "--staging=XC-beta-wrong", "XC-axon-orders", "--version=1.2.3"}, want: []string{"XC-axon-orders"}},
 		{name: "approve is a boolean, not a value", args: []string{"publish", "--approve", "--version", "1.0.0", "XC-axon-export"}, want: []string{"XC-axon-export"}},
+		// fb-20261204-a24f26: --space is a value flag on every contract verb,
+		// so its value can never be taken for the target.
+		{name: "adopt space value cannot masquerade", args: []string{"adopt", "--space", "XC-beta-wrong", "XC-axon-orders"}, want: []string{"XC-axon-orders"}},
+		{name: "unadopt space value cannot masquerade", args: []string{"unadopt", "--space", "XC-beta-wrong", "XC-axon-orders"}, want: []string{"XC-axon-orders"}},
+		{name: "publish space value cannot masquerade", args: []string{"publish", "--space=XC-beta-wrong", "--version", "1.0.0", "XC-axon-orders"}, want: []string{"XC-axon-orders"}},
+		{name: "activate space value cannot masquerade", args: []string{"activate", "--space", "XC-beta-wrong", "--version", "1.0.0", "XC-axon-orders"}, want: []string{"XC-axon-orders"}},
 		{name: "new slug is not target", args: []string{"new", "orders"}},
 		{name: "subcommand only", args: []string{"diff"}},
 	}

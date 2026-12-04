@@ -60,7 +60,7 @@ type catalogCommandRow struct {
 // buildCommands() keys, each read from a nil/stub-dep cli.Command
 // construction (never re-typed); `contract` EXPANDED to `contract <sub>`
 // rows from cli.ContractSubcommands() (its own doc comment: the ONLY
-// machine-enumerable home of the 6 contract sub-verbs — mirrors
+// machine-enumerable home of the contract sub-verbs — mirrors
 // mcp_parity_test.go's designatedCLIVerbs() two-level shape); and the 3
 // catalogHandTypedSynopsis entries for verbs with no cli.Command.
 //

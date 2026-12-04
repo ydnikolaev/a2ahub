@@ -1001,7 +1001,7 @@ func runContract(args []string, stdout, stderr io.Writer) int {
 		return cmd.Run(ctx, args[1:], stdio(stdout, stderr))
 	}
 	newCmd := cli.NewNewCommand(p.staging, cfg.System, actorResolver(), connectedSpaceIDs(cfg))
-	deps, code := resolveContractDeps(ctx, p, args, stderr)
+	deps, code := resolveContractDeps(ctx, p, args, stdout, stderr)
 	if code >= 0 {
 		return code
 	}
@@ -1018,16 +1018,184 @@ func runContract(args []string, stdout, stderr io.Writer) int {
 	return cmd.Run(ctx, args, stdio(stdout, stderr))
 }
 
-func resolveContractDeps(ctx context.Context, p paths, args []string, stderr io.Writer) (lifecycleDeps, int) {
+func resolveContractDeps(ctx context.Context, p paths, args []string, stdout, stderr io.Writer) (lifecycleDeps, int) {
 	action := ""
 	if len(args) != 0 {
 		action = args[0]
 	}
 	// P6 freezes the local candidate before publish's shared service refreshes
 	// authoritative main. Its read/preflight operations never fetch at all.
-	legacyMutation := action == "deprecate" || action == "retire" || action == "adopt"
+	legacyMutation := action == "deprecate" || action == "retire" || action == "adopt" || action == "unadopt"
 	needsCredential := legacyMutation || action == "publish"
-	return resolveLifecycleDepsWithPolicy(ctx, p, contractTargetArgs(args), stderr, legacyMutation, needsCredential)
+
+	cfg, machine, code := loadLifecycleConfigs(p, stderr)
+	if code >= 0 {
+		return lifecycleDeps{}, code
+	}
+	id := ""
+	if target := contractTargetArgs(args); len(target) == 1 {
+		id = target[0]
+	}
+	explicit := ""
+	if len(args) > 1 {
+		explicit = spaceFlagValue(args[1:])
+	}
+	// Only the verbs whose policy already syncs their mirror may fetch to
+	// recover from a miss; the P6 read/preflight/publish operations stay
+	// offline here exactly as the comment above says.
+	query := contractSpaceQuery{Action: action, ID: id, Explicit: explicit}
+	if legacyMutation {
+		query.Refresh = func(ctx context.Context) error {
+			return cache.FetchMirrorsForLookup(ctx, cfg.Spaces, func(ref space.Ref) string {
+				return space.ResolveMirrorLocation(p.projectRoot, ref, machine)
+			}, func(r space.Ref) host.Credential {
+				return readCredential(ctx, r.ID, machine)
+			})
+		}
+	}
+	ref, err := resolveContractSpaceRef(ctx, cfg, machine, p.projectRoot, query, stderr)
+	if err != nil {
+		var notAdopted *contractNotAdoptedError
+		if errors.As(err, &notAdopted) {
+			_, _ = fmt.Fprintln(stdout, notAdopted.Error())
+			return lifecycleDeps{}, 0
+		}
+		return lifecycleDeps{}, failf(stderr, "a2a: %v", err)
+	}
+	return buildLifecycleDepsForRef(ctx, p, cfg, machine, ref, stderr, legacyMutation, needsCredential)
+}
+
+// contractSpaceQuery is what resolveContractSpaceRef needs to pick the
+// connected space a contract verb acts on.
+type contractSpaceQuery struct {
+	Action   string // the contract sub-verb (adopt, unadopt, publish, ...)
+	ID       string // the XC target, "" when the verb names none
+	Explicit string // the --space value, "" when not given
+	// Refresh fetches every connected mirror so a miss can be asked again;
+	// nil for a verb that must stay offline.
+	Refresh func(context.Context) error
+}
+
+// contractNotAdoptedError is `contract unadopt`'s idempotent outcome when
+// no connected space's consumes.yaml lists the id: not a failure, the
+// already-done answer AC-301.1 asks for, printed on stdout with exit 0.
+type contractNotAdoptedError struct {
+	ID       string
+	Searched []string
+}
+
+func (e *contractNotAdoptedError) Error() string {
+	return fmt.Sprintf("contract unadopt: %s already not adopted (no connected space's consumes.yaml lists it; spaces searched: %s)", e.ID, strings.Join(e.Searched, ", "))
+}
+
+// resolveContractSpaceRef picks the connected space an `a2a contract` verb
+// acts on (fb-20261204-a24f26). resolveTargetSpaceRef cannot: an XC id is
+// never committed as "<id>.md", so it bypasses that walk and used to land
+// every contract verb in cfg.Spaces[0] — `contract adopt` then wrote
+// consumes.yaml into the first connected space although the contract was
+// published only in the second, exit 0, no warning.
+//
+// The rule, in order:
+//
+//  1. --space <id> wins; an id that is not a connected space refuses,
+//     naming the connected ones.
+//  2. No XC target (`contract new`, a usage error the verb will report) or
+//     a single connected space: cfg.Spaces[0], as before — there is no
+//     second space to land in by mistake.
+//  3. Otherwise each connected mirror is asked one per-mirror question:
+//     for `unadopt`, does this system's own consumes.yaml list the id
+//     (cli.ConsumesListsContract); for every other verb, does the mirror
+//     hold the contract's descriptor (cli.MirrorHoldsContract — the path
+//     contractReadDescriptor reads). On no match, and only when q.Refresh
+//     is set (a verb whose policy already syncs its mirror), every mirror
+//     is fetched and asked again, as resolveFreshTargetSpaceRef does.
+//  4. Exactly one match is that space. Several refuse, naming them and
+//     --space. None: unadopt is "already not adopted" (exit 0, AC-301.1)
+//     unless the recovery fetch failed, which refuses instead;
+//     publish/preflight of a contract no space holds yet refuses and asks
+//     for --space rather than picking the first; every other verb acts on
+//     an existing contract and refuses, naming the spaces searched.
+//
+// A mirror that could not be judged (an unreadable or unparseable file) is
+// an error, never a "does not hold it" (anti-pattern 22).
+func resolveContractSpaceRef(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig, projectRoot string, q contractSpaceQuery, stderr io.Writer) (space.Ref, error) {
+	verb := "contract " + q.Action
+	if q.Explicit != "" {
+		ref, ok := findSpace(cfg, q.Explicit)
+		if !ok {
+			return space.Ref{}, fmt.Errorf("%s: --space %q is not a connected space (connected: %s)", verb, q.Explicit, strings.Join(connectedSpaceIDs(cfg), ", "))
+		}
+		return ref, nil
+	}
+	if q.ID == "" || len(cfg.Spaces) <= 1 {
+		return cfg.Spaces[0], nil
+	}
+
+	mirrorDir := func(ref space.Ref) string {
+		return space.ResolveMirrorLocation(projectRoot, ref, machine)
+	}
+	holds := func(ref space.Ref) (bool, error) {
+		return cli.MirrorHoldsContract(mirrorDir(ref), q.ID)
+	}
+	if q.Action == "unadopt" {
+		holds = func(ref space.Ref) (bool, error) {
+			return cli.ConsumesListsContract(mirrorDir(ref), cfg.System, q.ID)
+		}
+	}
+	walk := func() ([]space.Ref, error) {
+		var found []space.Ref
+		for _, ref := range cfg.Spaces {
+			ok, err := holds(ref)
+			if err != nil {
+				return nil, fmt.Errorf("%s: cannot judge space %q for %s: %w", verb, ref.ID, q.ID, err)
+			}
+			if ok {
+				found = append(found, ref)
+			}
+		}
+		return found, nil
+	}
+
+	found, err := walk()
+	if err != nil {
+		return space.Ref{}, err
+	}
+	var fetchErr error
+	if len(found) == 0 && q.Refresh != nil {
+		if fetchErr = q.Refresh(ctx); fetchErr != nil {
+			_, _ = fmt.Fprintf(stderr, "a2a: looked for %s without a fresh copy of every space: %v\n", q.ID, fetchErr)
+		}
+		if found, err = walk(); err != nil {
+			return space.Ref{}, err
+		}
+	}
+
+	searched := connectedSpaceIDs(cfg)
+	switch {
+	case len(found) == 1:
+		return found[0], nil
+	case len(found) > 1:
+		ids := make([]string, len(found))
+		for i, ref := range found {
+			ids[i] = ref.ID
+		}
+		what := "is published"
+		if q.Action == "unadopt" {
+			what = "is listed in this system's consumes.yaml"
+		}
+		return space.Ref{}, fmt.Errorf("%s: %s %s in %d connected spaces (%s) — name one with --space <id>", verb, q.ID, what, len(found), strings.Join(ids, ", "))
+	case q.Action == "unadopt" && fetchErr != nil:
+		// "Already not adopted" is exit 0, so it may only be said over
+		// mirrors that were actually refreshed: a failed fetch is "could not
+		// judge", never a clean negative (anti-patterns 22/23).
+		return space.Ref{}, fmt.Errorf("%s: no local mirror lists %s in this system's consumes.yaml, but not every space could be refreshed to confirm it (spaces searched: %s) — retry, or name the space with --space <id>: %w", verb, q.ID, strings.Join(searched, ", "), fetchErr)
+	case q.Action == "unadopt":
+		return space.Ref{}, &contractNotAdoptedError{ID: q.ID, Searched: searched}
+	case q.Action == "publish" || q.Action == "preflight":
+		return space.Ref{}, fmt.Errorf("%s: %s is not in any connected space's mirror yet and %d spaces are connected (%s) — name the target with --space <id>", verb, q.ID, len(cfg.Spaces), strings.Join(searched, ", "))
+	default:
+		return space.Ref{}, fmt.Errorf("%s: %s is not published in any connected space's mirror (spaces searched: %s) — run `a2a sync` first, or name the space with --space <id>", verb, q.ID, strings.Join(searched, ", "))
+	}
 }
 
 // contractTargetArgs removes the contract subcommand and reduces the target
@@ -1094,29 +1262,35 @@ func contractTargetFlagGrammar(action string) (valueFlags, booleanFlags map[stri
 	booleans := func(names ...string) map[string]bool {
 		return values(names...)
 	}
-	actorFlags := []string{"actor-kind", "actor-name", "actor-model"}
+	// --space is a value flag on EVERY verb (fb-20261204-a24f26): the
+	// space id that follows it must never be read as the target.
+	actorFlags := []string{"actor-kind", "actor-name", "actor-model", "space"}
 
 	switch action {
 	case "preflight":
-		return values(append(actorFlags, "version", "bump", "staging", "expect-plan")...), booleans("json"), true
+		return values(append(actorFlags, "version", "bump", "staging", "expect-plan")...), booleans("json", "allow-empty-bump"), true
 	case "publish":
 		// --approve is a boolean: unknown here, the target scan would return
-		// nil and route the publish to the first connected space.
-		return values(append(actorFlags, "version", "bump", "staging", "expect-plan")...), booleans("json", "approve"), true
+		// nil and route the publish without its target id.
+		return values(append(actorFlags, "version", "bump", "staging", "expect-plan")...), booleans("json", "approve", "allow-empty-bump", "verbose"), true
 	case "materialize":
-		return values("to"), booleans("json"), true
+		return values("to", "space"), booleans("json"), true
 	case "check":
-		return values("payload", "schema"), booleans("suite", "json"), true
+		return values("payload", "schema", "space"), booleans("suite", "json"), true
 	case "deprecate":
 		return values(append(actorFlags, "version", "successor", "sunset")...), nil, true
 	case "retire":
 		return values(append(actorFlags, "version")...), booleans("override"), true
 	case "diff":
-		return nil, booleans("json"), true
+		return values("space"), booleans("json"), true
 	case "adopt":
-		return values("major", "note"), nil, true
+		return values("major", "note", "space"), nil, true
+	case "unadopt":
+		return values("space"), nil, true
+	case "activate":
+		return values(append(actorFlags, "version", "note", "satisfies")...), nil, true
 	case "verify-export":
-		return values("local"), nil, true
+		return values("local", "space"), booleans("json"), true
 	default:
 		return nil, nil, false
 	}
@@ -1355,22 +1529,38 @@ func resolveLifecycleDeps(ctx context.Context, p paths, args []string, stderr io
 }
 
 func resolveLifecycleDepsWithPolicy(ctx context.Context, p paths, args []string, stderr io.Writer, syncMirror, needsCredential bool) (lifecycleDeps, int) {
-	cfg, err := space.LoadProjectConfig(p.projectConfig)
-	if err != nil {
-		return lifecycleDeps{}, failf(stderr, "a2a: no project config (run `a2a init` first): %v", err)
+	cfg, machine, code := loadLifecycleConfigs(p, stderr)
+	if code >= 0 {
+		return lifecycleDeps{}, code
 	}
-	if len(cfg.Spaces) == 0 {
-		return lifecycleDeps{}, failf(stderr, "a2a: no connected space (run `a2a connect` first)")
-	}
-	machine, err := loadMachineConfigForWrite(p.machineConfig)
-	if err != nil {
-		return lifecycleDeps{}, failf(stderr, "a2a: unreadable machine config (%s): %v", p.machineConfig, err)
-	}
-
 	ref, err := resolveFreshTargetSpaceRef(ctx, cfg, machine, p.projectRoot, firstArtifactID(args), stderr)
 	if err != nil {
 		return lifecycleDeps{}, failf(stderr, "a2a: %v", err)
 	}
+	return buildLifecycleDepsForRef(ctx, p, cfg, machine, ref, stderr, syncMirror, needsCredential)
+}
+
+// loadLifecycleConfigs loads the project and machine configs every
+// per-space write path starts from. A non-negative code is terminal.
+func loadLifecycleConfigs(p paths, stderr io.Writer) (space.ProjectConfig, space.MachineConfig, int) {
+	cfg, err := space.LoadProjectConfig(p.projectConfig)
+	if err != nil {
+		return space.ProjectConfig{}, space.MachineConfig{}, failf(stderr, "a2a: no project config (run `a2a init` first): %v", err)
+	}
+	if len(cfg.Spaces) == 0 {
+		return space.ProjectConfig{}, space.MachineConfig{}, failf(stderr, "a2a: no connected space (run `a2a connect` first)")
+	}
+	machine, err := loadMachineConfigForWrite(p.machineConfig)
+	if err != nil {
+		return space.ProjectConfig{}, space.MachineConfig{}, failf(stderr, "a2a: unreadable machine config (%s): %v", p.machineConfig, err)
+	}
+	return cfg, machine, -1
+}
+
+// buildLifecycleDepsForRef builds the per-space funnel + deps for a space
+// the caller already resolved — resolveLifecycleDepsWithPolicy's id walk,
+// or resolveContractSpaceRef's contract rule.
+func buildLifecycleDepsForRef(ctx context.Context, p paths, cfg space.ProjectConfig, machine space.MachineConfig, ref space.Ref, stderr io.Writer, syncMirror, needsCredential bool) (lifecycleDeps, int) {
 	mirrorDir := space.ResolveMirrorLocation(p.projectRoot, ref, machine)
 	// baseBranch is derived from the mirror's OWN refs/remotes/origin/HEAD,
 	// whether or not this invocation just fetched it.
@@ -1468,14 +1658,13 @@ func resolveLifecycleDepsWithPolicy(ctx context.Context, p paths, args []string,
 //   - a contract id (XC-<slug>) or a data-package id (DP-<system>-...) —
 //     see cache.ResolveArtifactSpace's own doc comment: both are committed
 //     at a path that is never "<id>.md", so the walk cannot find either by
-//     construction. runContract's resolveContractDeps (via
-//     contractTargetArgs) reaches here with an XC id whenever a contract
-//     verb names its target; runData's resolveDataDeps (via
-//     dataTargetArgs) reaches here with a DP id for `data fetch`/`data
-//     verify`. Refusing REF-025 for either would be wrong even for the
-//     space that actually holds the contract/package — resolving those two
-//     verb families' OWN target space correctly (today: not reliably, in a
-//     multi-space project) is a pre-existing gap outside this rule's scope.
+//     construction. Refusing REF-025 for either would be wrong even for the
+//     space that actually holds the contract/package. The `a2a contract`
+//     family no longer reaches here at all: resolveContractDeps resolves
+//     its space with resolveContractSpaceRef (fb-20261204-a24f26). runData's
+//     resolveDataDeps (via dataTargetArgs) still reaches here with a DP id
+//     for `data fetch`/`data verify`, so a DP id in a multi-space project
+//     still resolves to cfg.Spaces[0] — the remaining, named gap.
 func resolveTargetSpaceRef(cfg space.ProjectConfig, machine space.MachineConfig, projectRoot, id string) (space.Ref, error) {
 	if id == "" || len(cfg.Spaces) <= 1 || bypassesArtifactWalk(id) {
 		return cfg.Spaces[0], nil

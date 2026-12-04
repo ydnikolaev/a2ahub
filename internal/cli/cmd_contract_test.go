@@ -1186,6 +1186,7 @@ func TestContractAdopt(t *testing.T) {
 	t.Run("re-pinning to a new major rewrites the entry", func(t *testing.T) {
 		t.Parallel()
 		mirrorDir := t.TempDir()
+		writeForeignContractDescriptor(t, mirrorDir, "beta", "content-feed", "1.0.0")
 		writeMirrorFile(t, mirrorDir, "axon/consumes.yaml",
 			"schema: consumes/v1\nsystem: axon\ndependencies:\n  - contract: XC-beta-content-feed\n    major: 1\n    since: \"2026-01-01\"\n")
 		fake := &fakeLifecycleFunnel{}
@@ -1207,6 +1208,7 @@ func TestContractAdopt(t *testing.T) {
 	t.Run("a note-only edit keeps the original since date", func(t *testing.T) {
 		t.Parallel()
 		mirrorDir := t.TempDir()
+		writeForeignContractDescriptor(t, mirrorDir, "beta", "content-feed", "1.0.0")
 		writeMirrorFile(t, mirrorDir, "axon/consumes.yaml",
 			"schema: consumes/v1\nsystem: axon\ndependencies:\n  - contract: XC-beta-content-feed\n    major: 1\n    since: \"2026-01-01\"\n")
 		fake := &fakeLifecycleFunnel{}

@@ -1,0 +1,36 @@
+# fb-20261204-a24f26: `a2a contract unadopt`, and adopt's refusal to write a
+# registration beside no contract, through the real binary.
+#
+# TestT3Scripts' Setup writes a ONE-space project config, so the multi-space
+# resolution (adopt lands where the contract is published; ambiguous and
+# absent cases refuse naming the spaces) is proven against real mirror files
+# by cmd/a2a's TestResolveContractSpaceRef, and the write itself by
+# internal/cli's TestContractUnadopt and internal/mcp's
+# TestContractUnadoptRemovesTheEntryInTheNamedSpace.
+
+# Nothing adopted: the idempotent answer, exit 0, no write.
+exec a2a contract unadopt XC-beta-never-adopted
+stdout 'already not adopted in space "fixture-space"'
+! stdout 'opened PR'
+
+# Re-running, with the space named, is the same answer.
+exec a2a contract unadopt --space fixture-space XC-beta-never-adopted
+stdout 'already not adopted in space "fixture-space"'
+
+# --space naming a space that is not connected refuses, naming the connected ones.
+! exec a2a contract unadopt XC-beta-never-adopted --space nowhere
+stderr 'is not a connected space \(connected: fixture-space\)'
+
+# A non-contract id refuses.
+! exec a2a contract unadopt XQ-beta-20260726-x
+stderr 'not a contract id'
+
+# No id prints the usage line.
+! exec a2a contract unadopt
+stderr 'usage: a2a contract unadopt <XC-id> \[--space <id>\]'
+
+# adopt of a contract this space's mirror does not hold refuses, and an
+# explicit --major is no longer a way around the check.
+! exec a2a contract adopt XC-beta-never-published --major 1
+stderr 'is not in space "fixture-space"''s local mirror'
+stderr 'an explicit --major does not skip this check'

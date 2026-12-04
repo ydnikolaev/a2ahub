@@ -19,7 +19,8 @@
 #
 #   verb    — the dispatch name, exactly as `a2a <verb>` is invoked. Most
 #             entries are a single buildCommands() key (cmd/a2a/wire.go).
-#             `contract`'s twelve sub-verbs are individually named
+#             `contract`'s sub-verbs (thirteen since `contract unadopt`,
+#             fb-20261204-a24f26) are individually named
 #             "contract <sub>" (cli.ContractSubcommands(), the same
 #             two-level shape cmd/a2a/catalog.go's own catalogCommandRows()
 #             already uses to expand the SAME family) — `contract` itself
@@ -95,8 +96,9 @@
 # SEEDED FROM THE COMPUTED SCAN (spec §7's own mandate: "never a hand-picked
 # subset"): every buildCommands() dispatch key (cmd/a2a/wire.go, its three
 # map literals — the direct `m["x"] =` assignments, readVerbs()'s returned
-# map, lifecycleVerbs()'s returned map), `contract` replaced by its twelve
-# ContractSubcommands() rows, plus the one extra `validate --ci` row (see
+# map, lifecycleVerbs()'s returned map), `contract` replaced by its
+# ContractSubcommands() rows (twelve at seeding; thirteen since `contract
+# unadopt`), plus the one extra `validate --ci` row (see
 # above). DEVIATION FROM §7's OWN PROSE, measured and reported rather than
 # silently reconciled: §7 states "contract's twelve sub-verbs alone live in
 # one file" as the justification for the 23-file/many-verb seed-size
@@ -469,6 +471,18 @@ entries:
     site: []
     mapping:
       clean: 0
+
+  - verb: contract unadopt
+    site:
+      - internal/cli/cmd_contract.go
+    mapping:
+      clean: 0
+      objections: 1
+    reason: >-
+      fb-20261204-a24f26. unadopt removes this system's own consumes.yaml
+      entry; "already not adopted" is the idempotent clean outcome (exit 0),
+      and a refused or failed write (not an XC id, an unreadable registry,
+      a funnel refusal) is an objection, never a measurement failure.
 
   - verb: contract activate
     site: []

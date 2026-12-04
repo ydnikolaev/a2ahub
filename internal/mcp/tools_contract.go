@@ -11,7 +11,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -1211,21 +1213,21 @@ func newContractAdoptHandler(deps ContractDeps) HandlerFunc {
 		// major-resolution branch, so a caller supplying `major` never
 		// touched the contract's own declaration.
 		//
-		// A read failure does NOT refuse here — it skips the check and falls
-		// through to the existing, actionable "sync first" message below when
-		// the major actually needs resolving, mirroring internal/cli's
-		// runAdopt so the two surfaces fail the same way on an unsynced
-		// mirror.
+		// A read failure REFUSES, major or not (fb-20261204-a24f26), the
+		// same rule internal/cli's runAdopt now applies: it used to skip, so
+		// an explicit major wrote consumes.yaml into a space that does not
+		// hold the contract — the registration then sits beside no contract
+		// while the space that holds it still lists no consumer.
 		_, adoptProbe, _, _, readErr := contractReadDescriptor(deps.MirrorDir, in.ID)
-		if readErr == nil && adoptProbe.XBinding.nonAdoptable() {
+		if readErr != nil {
+			return nil, "", fmt.Errorf("contract adopt: %s is not in space %q's local mirror — sync first, or name the space that publishes it in `space` (an explicit major does not skip this check): %w", in.ID, deps.SpaceID, readErr)
+		}
+		if adoptProbe.XBinding.nonAdoptable() {
 			return nil, "", fmt.Errorf("contract adopt: %s declares itself non-adoptable (x_binding) — nobody may pin it", in.ID)
 		}
 
 		major := in.Major
 		if major == 0 {
-			if readErr != nil {
-				return nil, "", fmt.Errorf("contract adopt: cannot read %s from the local mirror — sync first, or pass major: %w", in.ID, readErr)
-			}
 			v, verr := contractParseSemver(adoptProbe.Version)
 			if verr != nil {
 				return nil, "", fmt.Errorf("contract adopt: %s has no usable published version (%q): %w", in.ID, adoptProbe.Version, verr)
@@ -1280,6 +1282,114 @@ type contractAdoptResult struct {
 	ID                string `json:"id"`
 	Major             int    `json:"major"`
 	AlreadyRegistered bool   `json:"already_registered"`
+}
+
+// ContractUnadoptInput is a2a_contract action=unadopt's structured input —
+// the MCP twin of `a2a contract unadopt` (internal/cli's runUnadopt).
+type ContractUnadoptInput struct {
+	// Action is a2a_contract's own discriminator — never read here; see
+	// ContractNewInput's identical field for why it exists.
+	Action string `json:"action,omitempty"`
+	Space  string `json:"space,omitempty"`
+	ID     string `json:"id"`
+}
+
+// newContractUnadoptHandler removes this system's OWN dependency entry for
+// an XC id from its own <own-system>/consumes.yaml and submits the result
+// through the same write funnel adopt uses (fb-20261204-a24f26: no verb
+// could remove an adoption, so one made in the wrong space stayed there).
+//
+// Space selection is the same explicit, per-request `space` adopt takes —
+// no default once more than one space is connected (resolveWriteSpace).
+// It reads NO contract descriptor: the stray entry it exists to remove
+// usually sits in a space that does not hold the contract.
+//
+// Idempotent (AC-301.1): an id the registry does not list returns
+// already_not_adopted and opens no PR. Mirrors internal/cli's runUnadopt;
+// the duplication is ADR-001's, as adopt's is.
+func newContractUnadoptHandler(deps ContractDeps) HandlerFunc {
+	return func(ctx context.Context, args json.RawMessage) (any, string, error) {
+		var in ContractUnadoptInput
+		if err := decodeStrict(args, &in, "contract unadopt", 0); err != nil {
+			return nil, "", err
+		}
+		parsed, perr := artifact.ParseID(in.ID)
+		if perr != nil || parsed.Prefix != "XC" {
+			return nil, "", fmt.Errorf("contract unadopt: %q is not a contract id (XC-<system>-<slug>)", in.ID)
+		}
+
+		resolvedWrite, err := resolveWriteSpace(deps.WriteDeps, in.Space, nil)
+		if err != nil {
+			return nil, "", fmt.Errorf("contract unadopt: %w", err)
+		}
+		deps := deps
+		deps.WriteDeps = resolvedWrite
+
+		layout, lerr := space.NewLayout(deps.OwnSystem)
+		if lerr != nil {
+			return nil, "", fmt.Errorf("contract unadopt: %w", lerr)
+		}
+		relPath := layout.ConsumesYAML()
+
+		// Only an ABSENT registry means "nothing adopted"; any other read
+		// failure is an error, never a negative (anti-pattern 22).
+		raw, rerr := readBoundedFile(filepath.Join(deps.MirrorDir, relPath), maxMirrorEventBytes)
+		switch {
+		case errors.Is(rerr, fs.ErrNotExist):
+			return contractUnadoptResult{ID: in.ID, Space: deps.SpaceID, AlreadyNotAdopted: true}, "", nil
+		case rerr != nil:
+			return nil, "", fmt.Errorf("contract unadopt: cannot read %s: %w", relPath, rerr)
+		}
+		registry, cerr := space.ParseConsumes(raw)
+		if cerr != nil {
+			return nil, "", fmt.Errorf("contract unadopt: cannot parse %s: %w", relPath, cerr)
+		}
+		if registry.Schema == "" {
+			registry.Schema = "consumes/v1"
+		}
+		if registry.System == "" {
+			registry.System = deps.OwnSystem
+		}
+
+		updated, changed := contractRemoveDependency(registry, in.ID)
+		if !changed {
+			return contractUnadoptResult{ID: in.ID, Space: deps.SpaceID, AlreadyNotAdopted: true}, "", nil
+		}
+		encoded, merr := yaml.Marshal(updated)
+		if merr != nil {
+			return nil, "", fmt.Errorf("contract unadopt: cannot encode %s: %w", relPath, merr)
+		}
+
+		req := deps.buildRequest([]string{in.ID}, []space.FileWrite{{Path: relPath, Content: encoded}}, "contract-unadopt", false)
+		result, err := deps.submit(ctx, req, "contract unadopt", []string{in.ID})
+		return result, "", err
+	}
+}
+
+// contractUnadoptResult is unadopt's idempotent-no-op shape (a real write
+// returns the funnel's own submit result, like every other write handler).
+type contractUnadoptResult struct {
+	ID                string `json:"id"`
+	Space             string `json:"space"`
+	AlreadyNotAdopted bool   `json:"already_not_adopted"`
+}
+
+// contractRemoveDependency drops every entry for contractID and reports
+// changed=false when none was listed (the idempotent re-run). The list
+// stays non-nil so removing the last entry serializes `dependencies: []`.
+// Mirrors internal/cli's own copy, as contractUpsertDependency does.
+func contractRemoveDependency(registry space.Consumes, contractID string) (space.Consumes, bool) {
+	kept := make([]space.Dependency, 0, len(registry.Dependencies))
+	for _, dep := range registry.Dependencies {
+		if dep.Contract != contractID {
+			kept = append(kept, dep)
+		}
+	}
+	if len(kept) == len(registry.Dependencies) {
+		return registry, false
+	}
+	registry.Dependencies = kept
+	return registry, true
 }
 
 // contractUpsertDependency adds or updates dep in registry, keeping the
