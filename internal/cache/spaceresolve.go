@@ -35,8 +35,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 )
@@ -83,7 +85,8 @@ func (e *ArtifactSpaceNotFoundError) Error() string {
 //     one from ids.
 //   - a data-package id (DP-<system>-...): its committed path is
 //     <system>/data/<DP-id>/manifest.json (internal/space's own
-//     dataPackageManifestPath), never "<id>.md" either.
+//     dataPackageManifestPath), never "<id>.md" either — see
+//     ResolveDataPackageSpace, the sibling that answers for it.
 //
 // Every OTHER envelope type this rule is meant for (XQ/XW/XH/XA/XS via
 // space.Layout.Exchange, XR via Layout.Requires, XD via space.Decision) IS
@@ -98,6 +101,106 @@ func ResolveArtifactSpace(refs []space.Ref, mirrorDir func(space.Ref) string, id
 		}
 	}
 	return space.Ref{}, &ArtifactSpaceNotFoundError{ID: id, Searched: searched}
+}
+
+// DataPackageAmbiguousError is ResolveDataPackageSpace's refusal when more
+// than one connected space's mirror holds the package. Unlike
+// ArtifactSpaceNotFoundError it is NOT a miss a fetch could cure — a refresh
+// can only add holders — so resolveFreshTargetSpaceRef does not retry it.
+type DataPackageAmbiguousError struct {
+	ID      string
+	Holders []string
+}
+
+func (e *DataPackageAmbiguousError) Error() string {
+	return fmt.Sprintf("cache: data package %q is held by %d connected spaces' mirrors (%s); it cannot be told which one is meant",
+		e.ID, len(e.Holders), strings.Join(e.Holders, ", "))
+}
+
+// ResolveDataPackageSpace is ResolveArtifactSpace's sibling for the one id
+// family that walk cannot answer: a data package (DP-<system>-...) is
+// committed under "<system>/data/<DP-id>/" — a directory, never "<id>.md" —
+// so the question is whether some top-level section of the mirror holds
+// that directory. The section is "any system" on purpose: the package's own
+// bytes sit under its producer, but a verifying consumer's report.json sits
+// under the consumer's section (internal/space's DataPackageForPath), and
+// both are the same space's.
+//
+// Unlike ResolveArtifactSpace it collects EVERY holder instead of returning
+// the first, because a package id held by two spaces is a question the
+// caller must put to the user, not one the iteration order may answer:
+//   - exactly one holder: that ref;
+//   - none: *ArtifactSpaceNotFoundError, the same miss type a caller already
+//     refreshes on (a later fetch may have landed it);
+//   - several: *DataPackageAmbiguousError;
+//   - a mirror that could not be read (anything but "does not exist"): that
+//     error, wrapped — a space that could not be judged is not a space that
+//     does not hold the package (AGENTS.md anti-pattern 22).
+//
+// A mirror that was never cloned simply does not exist, so it holds nothing.
+// An id that is not a DP- id is refused rather than joined into a path.
+func ResolveDataPackageSpace(refs []space.Ref, mirrorDir func(space.Ref) string, id string) (space.Ref, error) {
+	parsed, err := artifact.ParseID(id)
+	if err != nil || parsed.Prefix != dataPackageIDPrefix {
+		return space.Ref{}, fmt.Errorf("cache: %q is not a data package id (DP-...)", id)
+	}
+	searched := make([]string, 0, len(refs))
+	var holders []space.Ref
+	for _, ref := range refs {
+		searched = append(searched, ref.ID)
+		held, err := mirrorHoldsDataPackage(mirrorDir(ref), id)
+		if err != nil {
+			return space.Ref{}, fmt.Errorf("cache: cannot judge space %q for data package %q: %w", ref.ID, id, err)
+		}
+		if held {
+			holders = append(holders, ref)
+		}
+	}
+	switch len(holders) {
+	case 0:
+		return space.Ref{}, &ArtifactSpaceNotFoundError{ID: id, Searched: searched}
+	case 1:
+		return holders[0], nil
+	default:
+		ids := make([]string, len(holders))
+		for i, ref := range holders {
+			ids[i] = ref.ID
+		}
+		return space.Ref{}, &DataPackageAmbiguousError{ID: id, Holders: ids}
+	}
+}
+
+// dataPackageIDPrefix is the DP- family prefix, spelled once here for the
+// same layering reason packageresolver.go's path helpers are: internal/space's
+// copy is unexported.
+const dataPackageIDPrefix = "DP"
+
+// mirrorHoldsDataPackage reports whether any top-level section of the mirror
+// holds "<section>/data/<id>" as a directory. A missing mirror or section is
+// "no"; any other failure is an error, never a quiet "no".
+func mirrorHoldsDataPackage(mirrorDir, id string) (bool, error) {
+	entries, err := os.ReadDir(mirrorDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Name() == ".git" {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(mirrorDir, entry.Name(), "data", id))
+		switch {
+		case err == nil && info.IsDir():
+			return true, nil
+		case err == nil, errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+			// not a package directory here (a stray file, or no data/ section)
+		default:
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // lookupFetchTimeout bounds each mirror's fetch in FetchMirrorsForLookup, so one

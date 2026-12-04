@@ -84,3 +84,22 @@ changes:
     why: >
       Nothing to do. A lock left by an earlier binary is removed by hand, as
       `a2a doctor` and the refusal say.
+- id: RN-02706-4
+  kind: fix
+  impact: normal
+  subject: data verbs and data package ids resolve the space that holds them, and data verbs take --space
+  detail: >
+    In a project connected to several spaces, a data package id (`DP-...`) went
+    to the first space in `.a2a/config.yaml`, and `a2a data pack` and
+    `a2a data request` went there for their `--contract` too. A data package id
+    now resolves to the connected space whose mirror holds it, refreshing the
+    mirrors once if none does, and refuses when no space or more than one does.
+    `data pack` and `data request` resolve the space that publishes the
+    contract, by the rule `a2a contract` uses. `data pack`, `fetch`, `verify`
+    and `request` take `--space <id>`. With one connected space nothing changes.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to do. A verb that cannot tell the space apart refuses and names
+      `--space <id>`.

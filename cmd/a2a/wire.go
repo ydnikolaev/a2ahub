@@ -1045,13 +1045,7 @@ func resolveContractDeps(ctx context.Context, p paths, args []string, stdout, st
 	// offline here exactly as the comment above says.
 	query := contractSpaceQuery{Action: action, ID: id, Explicit: explicit}
 	if legacyMutation {
-		query.Refresh = func(ctx context.Context) error {
-			return cache.FetchMirrorsForLookup(ctx, cfg.Spaces, func(ref space.Ref) string {
-				return space.ResolveMirrorLocation(p.projectRoot, ref, machine)
-			}, func(r space.Ref) host.Credential {
-				return readCredential(ctx, r.ID, machine)
-			})
-		}
+		query.Refresh = lookupRefresher(cfg, machine, p.projectRoot)
 	}
 	ref, err := resolveContractSpaceRef(ctx, cfg, machine, p.projectRoot, query, stderr)
 	if err != nil {
@@ -1068,6 +1062,9 @@ func resolveContractDeps(ctx context.Context, p paths, args []string, stdout, st
 // contractSpaceQuery is what resolveContractSpaceRef needs to pick the
 // connected space a contract verb acts on.
 type contractSpaceQuery struct {
+	// Verb is how a refusal names the command; "" means "contract <Action>".
+	// `a2a data pack`/`request` route on an XC id too and reuse this rule.
+	Verb     string
 	Action   string // the contract sub-verb (adopt, unadopt, publish, ...)
 	ID       string // the XC target, "" when the verb names none
 	Explicit string // the --space value, "" when not given
@@ -1119,7 +1116,10 @@ func (e *contractNotAdoptedError) Error() string {
 // A mirror that could not be judged (an unreadable or unparseable file) is
 // an error, never a "does not hold it" (anti-pattern 22).
 func resolveContractSpaceRef(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig, projectRoot string, q contractSpaceQuery, stderr io.Writer) (space.Ref, error) {
-	verb := "contract " + q.Action
+	verb := q.Verb
+	if verb == "" {
+		verb = "contract " + q.Action
+	}
 	if q.Explicit != "" {
 		ref, ok := findSpace(cfg, q.Explicit)
 		if !ok {
@@ -1393,7 +1393,59 @@ func resolveDataDeps(ctx context.Context, p paths, args []string, stderr io.Writ
 		action = args[0]
 	}
 	syncMirror, needsCredential := dataDepsPolicy(action)
-	return resolveLifecycleDepsWithPolicy(ctx, p, dataTargetArgs(args), stderr, syncMirror, needsCredential)
+
+	cfg, machine, code := loadLifecycleConfigs(p, stderr)
+	if code >= 0 {
+		return lifecycleDeps{}, code
+	}
+	ref, err := resolveDataSpaceRef(ctx, cfg, machine, p.projectRoot, action, args, syncMirror, lookupRefresher(cfg, machine, p.projectRoot), stderr)
+	if err != nil {
+		return lifecycleDeps{}, failf(stderr, "a2a: %v", err)
+	}
+	return buildLifecycleDepsForRef(ctx, p, cfg, machine, ref, stderr, syncMirror, needsCredential)
+}
+
+// resolveDataSpaceRef picks the connected space an `a2a data` verb acts on,
+// in this order:
+//
+//  1. --space <id> wins; an id that is not a connected space refuses.
+//  2. A target that is an XC id (`pack` and `request` route on --contract)
+//     goes to the space whose mirror holds that contract, by the rule
+//     `a2a contract` uses (resolveContractSpaceRef): none or several refuse
+//     rather than landing in cfg.Spaces[0].
+//  3. Anything else (a DP id for fetch/verify, an XW id for deliver/verify
+//     --for) is resolveFreshTargetSpaceRef's walk. A package or request id
+//     held by several spaces refuses, naming --space.
+//
+// With one connected space every branch is cfg.Spaces[0], as before.
+// refreshOnMiss is false for `pack`, which stays offline; refresh is how a
+// miss is asked again (lookupRefresher in production).
+func resolveDataSpaceRef(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig, projectRoot, action string, args []string, refreshOnMiss bool, refresh func(context.Context) error, stderr io.Writer) (space.Ref, error) {
+	explicit := ""
+	if len(args) > 1 {
+		explicit = spaceFlagValue(args[1:])
+	}
+	id := ""
+	if target := dataTargetArgs(args); len(target) == 1 {
+		id = target[0]
+	}
+	if explicit != "" || idPrefix(id) == "XC" {
+		q := contractSpaceQuery{Verb: "data " + action, Action: action, ID: id, Explicit: explicit}
+		if refreshOnMiss {
+			q.Refresh = refresh
+		}
+		return resolveContractSpaceRef(ctx, cfg, machine, projectRoot, q, stderr)
+	}
+	ref, err := resolveTargetSpaceRefRefreshing(ctx, cfg, machine, projectRoot, id, refresh, stderr)
+	var ambiguous *cache.DataPackageAmbiguousError
+	var missing *cache.ArtifactSpaceNotFoundError
+	switch {
+	case errors.As(err, &ambiguous):
+		return space.Ref{}, fmt.Errorf("data %s: %w — name one with --space <id>", action, err)
+	case errors.As(err, &missing) && idPrefix(id) == "DP":
+		return space.Ref{}, fmt.Errorf("data %s: %w — run `a2a sync` first, or name the space with --space <id>", action, err)
+	}
+	return ref, err
 }
 
 // dataDepsPolicy is resolveDataDeps' per-sub-verb policy, split out so a
@@ -1638,7 +1690,7 @@ func buildLifecycleDepsForRef(ctx context.Context, p paths, cfg space.ProjectCon
 // cfg.Spaces[0], which used to run a write verb against the wrong space
 // whenever the id actually lived in a DIFFERENT connected space.
 //
-// Three cases never reach that walk and keep cfg.Spaces[0] instead — the
+// Two cases never reach any walk and keep cfg.Spaces[0] instead — the
 // caller above already refused len(cfg.Spaces) == 0, so indexing it here is
 // safe:
 //
@@ -1655,55 +1707,81 @@ func buildLifecycleDepsForRef(ctx context.Context, p paths, cfg space.ProjectCon
 //     own SpaceOfArtifacts/ResolveSpace closures are installed under the
 //     identical len(cfg.Spaces) > 1 guard (wire.go:376), so this brings the
 //     CLI side to the same discipline rather than inventing a new one.
-//   - a contract id (XC-<slug>) or a data-package id (DP-<system>-...) —
-//     see cache.ResolveArtifactSpace's own doc comment: both are committed
-//     at a path that is never "<id>.md", so the walk cannot find either by
-//     construction. Refusing REF-025 for either would be wrong even for the
-//     space that actually holds the contract/package. The `a2a contract`
-//     family no longer reaches here at all: resolveContractDeps resolves
-//     its space with resolveContractSpaceRef (fb-20261204-a24f26). runData's
-//     resolveDataDeps (via dataTargetArgs) still reaches here with a DP id
-//     for `data fetch`/`data verify`, so a DP id in a multi-space project
-//     still resolves to cfg.Spaces[0] — the remaining, named gap.
+//
+// Two id families are committed at a path that is never "<id>.md", so the
+// "<id>.md" walk cannot find either by construction (see
+// cache.ResolveArtifactSpace's own doc comment):
+//
+//   - a data-package id (DP-<system>-...) is asked of the mirrors with
+//     cache.ResolveDataPackageSpace instead: the one space whose mirror
+//     holds "<system>/data/<DP-id>/". None refuses REF-025 (and
+//     resolveFreshTargetSpaceRef then refreshes once); several refuse as
+//     *cache.DataPackageAmbiguousError. It used to resolve to cfg.Spaces[0]
+//     whatever space held the package (fb-20261204-a24f26's follow-up).
+//   - a contract id (XC-<slug>) still keeps cfg.Spaces[0] here. The
+//     `a2a contract` family no longer reaches this at all:
+//     resolveContractDeps resolves its space with resolveContractSpaceRef
+//     (fb-20261204-a24f26), and so does resolveDataDeps for the data verbs
+//     that route on an XC id (pack, request).
 func resolveTargetSpaceRef(cfg space.ProjectConfig, machine space.MachineConfig, projectRoot, id string) (space.Ref, error) {
-	if id == "" || len(cfg.Spaces) <= 1 || bypassesArtifactWalk(id) {
+	if id == "" || len(cfg.Spaces) <= 1 {
 		return cfg.Spaces[0], nil
 	}
-	return cache.ResolveArtifactSpace(cfg.Spaces, func(ref space.Ref) string {
+	mirrorDir := func(ref space.Ref) string {
 		return space.ResolveMirrorLocation(projectRoot, ref, machine)
-	}, id)
+	}
+	switch idPrefix(id) {
+	case "XC":
+		return cfg.Spaces[0], nil
+	case "DP":
+		return cache.ResolveDataPackageSpace(cfg.Spaces, mirrorDir, id)
+	}
+	return cache.ResolveArtifactSpace(cfg.Spaces, mirrorDir, id)
 }
 
 // resolveFreshTargetSpaceRef is resolveTargetSpaceRef with one recovery: a
 // miss fetches every connected mirror and looks again, because the walk reads
 // mirrors as of their last sync and the id may have landed since.
 func resolveFreshTargetSpaceRef(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig, projectRoot, id string, stderr io.Writer) (space.Ref, error) {
+	return resolveTargetSpaceRefRefreshing(ctx, cfg, machine, projectRoot, id, lookupRefresher(cfg, machine, projectRoot), stderr)
+}
+
+// resolveTargetSpaceRefRefreshing is resolveFreshTargetSpaceRef with the
+// refresh injected, so a test can count it. It refreshes once, and only on a
+// miss (*cache.ArtifactSpaceNotFoundError): an ambiguous package id is not a
+// staleness problem a fetch could cure.
+func resolveTargetSpaceRefRefreshing(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig, projectRoot, id string, refresh func(context.Context) error, stderr io.Writer) (space.Ref, error) {
 	ref, err := resolveTargetSpaceRef(cfg, machine, projectRoot, id)
 	var missing *cache.ArtifactSpaceNotFoundError
 	if !errors.As(err, &missing) {
 		return ref, err
 	}
-	if ferr := cache.FetchMirrorsForLookup(ctx, cfg.Spaces, func(r space.Ref) string {
-		return space.ResolveMirrorLocation(projectRoot, r, machine)
-	}, func(r space.Ref) host.Credential {
-		return readCredential(ctx, r.ID, machine)
-	}); ferr != nil {
+	if ferr := refresh(ctx); ferr != nil {
 		_, _ = fmt.Fprintf(stderr, "a2a: looked for %s without a fresh copy of every space: %v\n", id, ferr)
 	}
 	return resolveTargetSpaceRef(cfg, machine, projectRoot, id)
 }
 
-// bypassesArtifactWalk reports whether id belongs to one of the two
-// artifact families whose committed path is never "<id>.md" — see
-// resolveTargetSpaceRef's own doc comment and cache.ResolveArtifactSpace's
-// for why that means bypassing the walk rather than feeding it an id it
-// can never match.
-func bypassesArtifactWalk(id string) bool {
+// lookupRefresher fetches every connected mirror so a lookup that missed can
+// be asked again (cache.FetchMirrorsForLookup).
+func lookupRefresher(cfg space.ProjectConfig, machine space.MachineConfig, projectRoot string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		return cache.FetchMirrorsForLookup(ctx, cfg.Spaces, func(ref space.Ref) string {
+			return space.ResolveMirrorLocation(projectRoot, ref, machine)
+		}, func(r space.Ref) host.Credential {
+			return readCredential(ctx, r.ID, machine)
+		})
+	}
+}
+
+// idPrefix returns id's artifact-family prefix ("XC", "DP", "XQ", ...), or ""
+// when id is not an artifact id at all.
+func idPrefix(id string) string {
 	parsed, err := artifact.ParseID(id)
 	if err != nil {
-		return false
+		return ""
 	}
-	return parsed.Prefix == "XC" || parsed.Prefix == "DP"
+	return parsed.Prefix
 }
 
 // firstArtifactID returns the positional artifact id most lifecycle verbs take

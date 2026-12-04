@@ -145,16 +145,16 @@ func dataTargetFlagGrammar(action string) (valueFlags, booleanFlags map[string]b
 
 	switch action {
 	case "pack":
-		return values("contract", "from", "profile", "format", "expires", "fulfills", "supersedes", "max-attempts"), booleans("json"), true
+		return values("contract", "from", "profile", "format", "expires", "fulfills", "supersedes", "max-attempts", "space"), booleans("json"), true
 	case "deliver":
 		return values(append(actorFlags, "fulfills", "supersedes", "expect-pack",
 			"for", "from", "profile", "format", "contract", "expires", "max-attempts", "timeout")...), booleans("json"), true
 	case "fetch":
-		return values("to"), booleans("json"), true
+		return values("to", "space"), booleans("json"), true
 	case "verify":
-		return values(append(actorFlags, "for", "to", "verdict", "reason", "timeout")...), booleans("record", "json"), true
+		return values(append(actorFlags, "for", "to", "verdict", "reason", "timeout", "space")...), booleans("record", "json"), true
 	case "request":
-		return values(append(actorFlags, "producer", "contract", "interim-behavior", "title", "needed-by", "acceptance-criterion", "timeout")...), booleans("json"), true
+		return values(append(actorFlags, "producer", "contract", "interim-behavior", "title", "needed-by", "acceptance-criterion", "timeout", "space")...), booleans("json"), true
 	default:
 		return nil, nil, false
 	}

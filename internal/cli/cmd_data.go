@@ -277,6 +277,7 @@ const DefaultDataPackExpiry = 168 * time.Hour
 func (c *DataCommand) runPack(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("data pack", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	dataSpaceFlag(fs)
 	contractRef := fs.String("contract", "", "pinned <XC-id>@<version>")
 	from := fs.String("from", "", "local source directory")
 	profile := fs.String("profile", "", "synthetic|sanitized")
@@ -434,6 +435,7 @@ func (c *DataCommand) runDeliver(ctx context.Context, args []string, stdio IO) i
 func (c *DataCommand) runFetch(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("data fetch", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	dataSpaceFlag(fs)
 	to := fs.String("to", "", "destination directory")
 	asJSON := fs.Bool("json", false, "emit JSON")
 	if dataHelpRequested(args) {
@@ -472,6 +474,7 @@ func (c *DataCommand) runFetch(ctx context.Context, args []string, stdio IO) int
 func (c *DataCommand) runVerify(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("data verify", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	dataSpaceFlag(fs)
 	record := fs.Bool("record", false, "perform ONE funnel write carrying the report and the lifecycle event; direction is derived from the report's own result, never chosen")
 	asJSON := fs.Bool("json", false, "emit JSON")
 	forID := fs.String("for", "", "judge the latest handoff answering this work_request; with --record also ack, verify and close or dispute (selects the composite mode)")
@@ -553,6 +556,7 @@ func (c *DataCommand) runVerify(ctx context.Context, args []string, stdio IO) in
 func (c *DataCommand) runRequest(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("data request", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
+	dataSpaceFlag(fs)
 	producer := fs.String("producer", "", "the system asked to deliver the data (required)")
 	contractRef := fs.String("contract", "", "pinned <XC-id>@<version> the data must conform to (required)")
 	interim := fs.String("interim-behavior", "", "what the consumer does while it waits (required)")
@@ -596,13 +600,23 @@ func (c *DataCommand) runRequest(ctx context.Context, args []string, stdio IO) i
 // prints the same text on stderr, so the two can never describe different
 // grammars.
 const (
-	dataPackUsage       = "usage: a2a data pack --contract <XC-id>@<version> --from <dir> --profile synthetic|sanitized --format json|ndjson [--expires <duration>] [--fulfills <id>] [--supersedes <package-id>] [--max-attempts <n>] [--json]"
+	dataPackUsage       = "usage: a2a data pack --contract <XC-id>@<version> --from <dir> --profile synthetic|sanitized --format json|ndjson [--expires <duration>] [--fulfills <id>] [--supersedes <package-id>] [--max-attempts <n>] [--space <id>] [--json]"
 	dataDeliverForUsage = "usage: a2a data deliver --for <XW-id> --from <dir> --profile synthetic|sanitized --format json|ndjson [--contract <XC-id>@<version>] [--expires <duration>] [--max-attempts <n>] [--timeout <duration>] [--json]"
 	dataDeliverUsage    = "usage: a2a data deliver <packed-staging-root> --fulfills <request-id> [--expect-pack <digest>] [--json]\n       " + "a2a data deliver --for <XW-id> --from <dir> --profile synthetic|sanitized --format json|ndjson [--contract <XC-id>@<version>] [--expires <duration>] [--max-attempts <n>] [--timeout <duration>] [--json]"
-	dataFetchUsage      = "usage: a2a data fetch <DP-package-id> --to <dir> [--json]"
-	dataVerifyUsage     = "usage: a2a data verify <DP-package-id> [--record] [--json]\n       " + "a2a data verify --for <XW-id> [--record] [--to <dir>] [--verdict <idx-or-id>:<verdict>:<cause_owner>]... [--reason <text>] [--timeout <duration>] [--json]"
-	dataRequestUsage    = "usage: a2a data request --producer <system> --contract <XC-id>@<version> --interim-behavior <text> [--title <text>] [--needed-by <YYYY-MM-DD>] [--acceptance-criterion <text>]... [--timeout <duration>] [--json]"
+	dataFetchUsage      = "usage: a2a data fetch <DP-package-id> --to <dir> [--space <id>] [--json]"
+	dataVerifyUsage     = "usage: a2a data verify <DP-package-id> [--record] [--space <id>] [--json]\n       " + "a2a data verify --for <XW-id> [--record] [--to <dir>] [--verdict <idx-or-id>:<verdict>:<cause_owner>]... [--reason <text>] [--timeout <duration>] [--json]"
+	dataRequestUsage    = "usage: a2a data request --producer <system> --contract <XC-id>@<version> --interim-behavior <text> [--title <text>] [--needed-by <YYYY-MM-DD>] [--acceptance-criterion <text>]... [--timeout <duration>] [--space <id>] [--json]"
 )
+
+// dataSpaceFlag registers `--space <id>` on the data sub-verbs that route on
+// a contract or a package id (pack, fetch, verify, request). The VALUE is
+// consumed by the wiring (cmd/a2a), which picks the connected space before
+// this command is constructed — this package never resolves a "connected
+// space" itself, exactly as contractSpaceFlag. It is the way out when the
+// contract or package is held by several connected spaces.
+func dataSpaceFlag(fs *flag.FlagSet) {
+	_ = fs.String("space", "", "connected space this call targets (resolved before the verb runs; needed when the contract or package is held by several spaces)") // reason: the value is read by cmd/a2a before construction; this registration only stops an unknown-flag error
+}
 
 // dataHelpRequested reports a help token before any `--` terminator. Help is
 // answered before the operations check and before flag parsing: a sub-verb's

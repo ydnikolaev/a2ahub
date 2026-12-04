@@ -423,25 +423,25 @@ func TestResolveTargetSpaceRefSingleSpaceNeverRefuses(t *testing.T) {
 	}
 }
 
-// TestResolveTargetSpaceRefContractAndDataPackageIDsBypassTheWalk pins the
-// two id families cache.ResolveArtifactSpace's own doc comment names as
-// never matching "<id>.md" — runContract and `data fetch`/`data verify`
-// reach resolveTargetSpaceRef with one of these even in a multi-space
-// project, and the walk must not refuse REF-025 for either.
-func TestResolveTargetSpaceRefContractAndDataPackageIDsBypassTheWalk(t *testing.T) {
+// TestResolveTargetSpaceRefContractIDBypassesTheWalk pins the one id family
+// resolveTargetSpaceRef still answers with cfg.Spaces[0]: a contract id is
+// committed at a path that is never "<id>.md", so the walk would refuse
+// REF-025 even for the space that holds it. The `a2a contract` family and the
+// data verbs that route on an XC id resolve their space elsewhere
+// (resolveContractSpaceRef). A data-package id no longer bypasses: see
+// TestResolveTargetSpaceRefDataPackage in data_space_resolution_test.go.
+func TestResolveTargetSpaceRefContractIDBypassesTheWalk(t *testing.T) {
 	projectRoot := t.TempDir()
 	cfg := space.ProjectConfig{System: "beta", Spaces: []space.Ref{
 		{ID: "space-one"}, {ID: "space-two"},
 	}}
 
-	for _, id := range []string{"XC-axon-orders", "DP-axon-20260827-ab12"} {
-		ref, err := resolveTargetSpaceRef(cfg, space.MachineConfig{}, projectRoot, id)
-		if err != nil {
-			t.Fatalf("resolveTargetSpaceRef(%q): %v", id, err)
-		}
-		if ref.ID != "space-one" {
-			t.Fatalf("resolveTargetSpaceRef(%q) = %q, want space-one (cfg.Spaces[0])", id, ref.ID)
-		}
+	ref, err := resolveTargetSpaceRef(cfg, space.MachineConfig{}, projectRoot, "XC-axon-orders")
+	if err != nil {
+		t.Fatalf("resolveTargetSpaceRef: %v", err)
+	}
+	if ref.ID != "space-one" {
+		t.Fatalf("resolveTargetSpaceRef = %q, want space-one (cfg.Spaces[0])", ref.ID)
 	}
 }
 
