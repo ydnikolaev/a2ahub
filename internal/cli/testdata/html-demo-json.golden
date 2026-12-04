@@ -10239,6 +10239,61 @@
             "scope": "none",
             "why": "No action. A space adopts the new toolchain when its workflow pin moves to this release."
           }
+        }
+      ]
+    },
+    {
+      "version": "0.27.6",
+      "released": "unreleased",
+      "headline": "contract verbs go to the space that holds the contract, and git lock files are named and aged",
+      "changes": [
+        {
+          "id": "RN-02706-0",
+          "kind": "fix",
+          "impact": "normal",
+          "subject": "space join, init --system and space rename-system refuse a system id that cannot mint artifact ids",
+          "detail": "Artifact ids are minted from the system id, and their grammar allows only lowercase letters and digits. `a2a space join`, `a2a init --system` and `a2a space rename-system` accepted ids with a hyphen, such as `ag-web`, so the system joined and then every `a2a submit` failed. These verbs now refuse such an id before writing anything and name the allowed grammar. Ids already registered are not checked, so a space that has one can still rename it away.\n",
+          "action": {
+            "scope": "none",
+            "why": "Nothing to do. A system already registered with a hyphen can rename itself with `a2a space rename-system \u003cold\u003e \u003cnew\u003e`.\n"
+          }
+        },
+        {
+          "id": "RN-02706-1",
+          "kind": "fix",
+          "impact": "normal",
+          "subject": "a leftover git lock file is named with its age, and a2a doctor finds it before a write does",
+          "detail": "When a crashed git process left a lock file such as `.git/config.lock` or `.git/index.lock` in a space mirror, every write refused with a message that named the mirror lock first and the git file last, and `a2a doctor` reported PASS. The refusal now leads with the lock file, says how long it has been held, and says to delete it when no git process is running in the mirror. `a2a doctor` now fails a mirror that holds a git lock file older than ten minutes and names it.\n",
+          "action": {
+            "scope": "none",
+            "why": "Nothing to do.\n"
+          }
+        },
+        {
+          "id": "RN-02706-2",
+          "kind": "fix",
+          "impact": "high",
+          "subject": "contract verbs resolve the space that holds the contract, take --space, and contract unadopt removes an adoption",
+          "detail": "In a project connected to several spaces, every `a2a contract` verb went to the first space in `.a2a/config.yaml`. `a2a contract adopt \u003cXC-id\u003e --major N` also skipped the descriptor check, so it recorded the adoption in a space that does not hold the contract and exited 0. Every contract verb now takes `--space \u003cid\u003e`. Without it, the verb uses the connected space whose mirror holds the contract, refreshing the mirrors once if none does, and refuses when no space or more than one does. `contract adopt` refuses when the chosen space does not hold the contract. A first `contract publish` or `preflight` in a project with several spaces now needs `--space`, because no mirror holds the contract yet. New: `a2a contract unadopt \u003cXC-id\u003e [--space \u003cid\u003e]`, on the CLI and in MCP, removes this system's entry from that space's `consumes.yaml`; re-running it reports that the contract is already not adopted.\n",
+          "affects": [
+            "cli",
+            "mcp"
+          ],
+          "action": {
+            "scope": "local",
+            "why": "A script that runs the first `a2a contract publish` or `preflight` in a project with several connected spaces must add `--space \u003cid\u003e`. A project that adopted a contract with an earlier binary may have an entry in the wrong space's `\u003csystem\u003e/consumes.yaml`; remove it with `a2a contract unadopt \u003cXC-id\u003e --space \u003cthat-space\u003e`.\n"
+          }
+        },
+        {
+          "id": "RN-02706-3",
+          "kind": "fix",
+          "impact": "normal",
+          "subject": "a sync that runs out of time no longer leaves git's index.lock behind",
+          "detail": "A read verb gave each space mirror five seconds for the fetch and the checkout together, and stopped git with SIGKILL when the time ran out. A slow fetch therefore killed the checkout halfway, git could not remove `.git/index.lock`, and every later write in that space refused on it. a2a now stops git with SIGTERM, which lets git remove its lock, and kills it only after a two-second grace. The checkout after a fetch gets at least five seconds of its own, and a cancellation (Ctrl-C) still stops it at once. One mirror's worst case for a read verb rises from about 5 to about 12 seconds. a2a still never deletes a git lock file itself.\n",
+          "action": {
+            "scope": "none",
+            "why": "Nothing to do. A lock left by an earlier binary is removed by hand, as `a2a doctor` and the refusal say.\n"
+          }
         },
         {
           "id": "KI-01900-PROVIDER-TIER-DEFERRED",
