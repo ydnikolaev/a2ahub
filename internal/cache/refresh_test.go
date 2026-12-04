@@ -353,8 +353,8 @@ func TestStoreIndexConcurrentManifestRefresh(t *testing.T) {
 // proves clause 5's claim about a timed-out fetch behaviorally, not just
 // by code-path argument: SyncIfStale derives each mirror's own context
 // from the CALLER's ctx (context.WithTimeout(ctx, perMirrorTimeout)), so
-// a caller context that is already about to expire kills the real `git
-// fetch` almost immediately — and the mirror is left exactly as usable
+// a caller context that has already expired stops the real `git fetch`
+// before it moves anything — and the mirror is left exactly as usable
 // as it was (its .git dir survives, and the pre-existing artifact is
 // still readable).
 func TestSyncIfStale_CallerCtxCancellation_MidFetchLeavesMirrorReadable(t *testing.T) {
@@ -368,11 +368,20 @@ func TestSyncIfStale_CallerCtxCancellation_MidFetchLeavesMirrorReadable(t *testi
 	store := NewStore("axon", t.TempDir(), []SpaceMirror{{SpaceID: "sp1", Dir: fx.dir, RepoURL: fx.dir, Manifest: mustManifest(t, fx)}}, time.Now, time.Hour)
 	ageMirror(t, fx.dir, 2*time.Hour)
 
-	// A caller ctx that is already about to expire — the real, un-mocked
-	// cloneOrFetch (space.CloneOrFetch) inherits this deadline via
-	// SyncIfStale's own context.WithTimeout(ctx, perMirrorTimeout), so
-	// the real `git fetch` subprocess is killed almost immediately.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	// A caller ctx whose deadline has already passed: the real, un-mocked
+	// cloneOrFetch (space.CloneOrFetch) inherits it via SyncIfStale's own
+	// context.WithTimeout(ctx, perMirrorTimeout), so the fetch cannot run.
+	//
+	// It used to be a 5 ms deadline, which raced the fetch: this fixture
+	// fetches from itself, so a fetch that won the race was followed by a
+	// checkout under the expired deadline, and THAT failure was the one
+	// error counted here. Since the checkout gets its own budget
+	// (fb-20261204-1f37b6) a fetch that wins the race now succeeds, so the
+	// test went red in the container (measured: 28/30 at 40 ms, 0/30 before
+	// that change). An expired deadline is the deterministic form of the
+	// same claim; a deadline landing mid-checkout is proved with shims in
+	// internal/space (TestCloneOrFetchCheckoutOutlivesTheFetchDeadline).
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 
 	errs := store.SyncIfStale(ctx)
