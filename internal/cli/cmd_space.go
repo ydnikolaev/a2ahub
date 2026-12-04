@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/contract"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/host"
@@ -1630,11 +1631,21 @@ func (c *SpaceCommand) spaceInitLocalRerun(ctx context.Context, spaceID, abs str
 
 // --- `a2a space join` (local-space-2026-10 spec 03 §T1.2) ----------------
 
-// spaceSystemIDPattern is the shape a system id must have to be written into a
-// manifest row and a path segment by `join` — the same lowercase-slug grammar
-// every id in this product uses. The id comes from the project's own config;
-// this is the boundary where it becomes YAML text and a directory name.
+// spaceSystemIDPattern is the shape a system id must have to be written as
+// YAML text and a directory name — the lowercase-slug grammar. It is
+// deliberately WIDER than the artifact grammar (hyphens allowed): it also
+// judges EXISTING participants, a space id and the old side of a rename. A
+// system id that must later MINT artifact ids is judged by
+// artifact.IsValidSystem instead (`join`, the new side of `rename-system`,
+// `init`) — see fb-20261110-732823.
 var spaceSystemIDPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// spaceSystemGrammarRefusal is the one line every verb that registers a NEW
+// system id prints when the id cannot mint artifact ids (fb-20261110-732823).
+func spaceSystemGrammarRefusal(verb, system string) string {
+	return fmt.Sprintf("%s: system id %q is not a valid system id: use %s (^[a-z0-9]+$), because artifact ids cannot be minted from any other",
+		verb, system, artifact.SystemGrammar)
+}
 
 // spaceJoinSectionDirs are the five section directories a participant owns
 // (onboarding.md §9.2; testkit/spacefixture's seed tree), each created with a
@@ -1700,8 +1711,13 @@ func (c *SpaceCommand) runJoin(ctx context.Context, args []string, stdio IO) int
 		return 1
 	}
 	system := c.OwnSystem
-	if !spaceSystemIDPattern.MatchString(system) {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space join: system id %q is not a valid system id\n", system)
+	// fb-20261110-732823: a hyphenated system id passes the manifest grammar but
+	// can never mint an artifact id, so it would join, receive and never author.
+	// artifact.IsValidSystem is the grammar artifact ids use; it is strictly
+	// narrower than spaceSystemIDPattern, so it also covers every shape that
+	// pattern refuses.
+	if !artifact.IsValidSystem(system) {
+		_, _ = fmt.Fprintln(stdio.Stderr, spaceSystemGrammarRefusal("space join", system))
 		return 1
 	}
 	baseBranch := c.HostCfg.BaseBranch

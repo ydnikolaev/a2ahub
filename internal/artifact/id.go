@@ -87,6 +87,23 @@ var (
 	standingSlugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 )
 
+// SystemGrammar names, for an operator-facing message, the grammar IsValidSystem
+// enforces.
+const SystemGrammar = "lowercase letters and digits only, no hyphen"
+
+// IsValidSystem reports whether system can be the <system> token of an
+// artifact id — the one definition, backed by systemShape, that every verb
+// registering a NEW system id must ask before the id is written anywhere.
+//
+// A system id is wider elsewhere (a manifest row accepts `my-project`), but an
+// id minted from it is not parseable: the <system> token is hyphen-free so
+// Parse can split it from a hyphenated <slug>. A system that passed only the
+// wider check could join a space and receive, yet never author
+// (fb-20261110-732823).
+func IsValidSystem(system string) bool {
+	return systemShape.MatchString(system)
+}
+
 // MintStandingID mints a standing §3.3 ID: <PREFIX>-<system>-<slug>.
 // prefix, system and slug MUST be non-empty; system MUST NOT contain a
 // hyphen (see systemShape) — a hyphenated system name would not

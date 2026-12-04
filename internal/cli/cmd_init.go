@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -271,6 +272,14 @@ func (c *InitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a init --system <id> --space <repo-url>... [--no-skill] [--no-skill-link] [--no-agents-pointer]")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-send"))
 		return 2
+	}
+
+	// fb-20261110-732823: init is where a hyphenated system id first enters a
+	// project's config; refuse it here, before anything is written, rather than
+	// let `join` and `doctor` pass it and every `a2a new` fail later.
+	if !artifact.IsValidSystem(*system) {
+		_, _ = fmt.Fprintln(stdio.Stderr, spaceSystemGrammarRefusal("init", *system))
+		return 1
 	}
 
 	existing, hasExisting := c.loadExisting()

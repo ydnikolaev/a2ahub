@@ -458,3 +458,39 @@ func TestMintStandingIDAcceptsLegitimateSlugs(t *testing.T) {
 		}
 	}
 }
+
+// TestIsValidSystem pins the one grammar a NEW system id must meet to mint
+// artifact ids (fb-20261110-732823): the same shape MintStandingID enforces,
+// so the check and the minting cannot drift.
+func TestIsValidSystem(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		system string
+		want   bool
+	}{
+		{"axon", true},
+		{"myproject", true},
+		{"billing2", true},
+		{"7up", true},
+		{"", false},
+		{"my-project", false},
+		{"-", false},
+		{"Axon", false},
+		{"under_score", false},
+		{"two words", false},
+		{"dot.ted", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.system, func(t *testing.T) {
+			t.Parallel()
+			if got := IsValidSystem(tc.system); got != tc.want {
+				t.Errorf("IsValidSystem(%q) = %v, want %v", tc.system, got, tc.want)
+			}
+			// The check and the minter must agree on every input.
+			_, err := MintStandingID("DR", tc.system, "slug")
+			if (err == nil) != tc.want {
+				t.Errorf("MintStandingID(system=%q) err = %v, disagrees with IsValidSystem = %v", tc.system, err, tc.want)
+			}
+		})
+	}
+}

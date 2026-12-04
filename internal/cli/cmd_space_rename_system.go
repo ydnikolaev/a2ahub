@@ -21,6 +21,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -175,15 +176,10 @@ func (c *SpaceCommand) runRenameSystem(ctx context.Context, args []string, stdio
 			fmt.Sprintf("%s has left %s; a left participant keeps its section read-only and is not renamed", oldID, c.SpaceID),
 			"rejoin under the new id with `a2a space join` instead")
 	}
-	if !spaceSystemIDPattern.MatchString(newID) {
-		return spaceRefuse(stdio, verb,
-			fmt.Sprintf("%q is not a system id: it is lowercase letters and digits, hyphen-separated", newID),
-			"choose an id such as `my-system`, then re-run `a2a "+verb+"`")
-	}
 	if space.ReservedTopLevelName(newID) {
 		return spaceRefuse(stdio, verb,
 			fmt.Sprintf("%q is a top-level name every space has (decisions/, vendored/, space.yaml, …), and a participant's section directory must never be one", newID),
-			"choose an id such as `my-system`, then re-run `a2a "+verb+"`")
+			"choose an id such as `mysystem`, then re-run `a2a "+verb+"`")
 	}
 	for _, p := range tip.Participants {
 		if p.System == newID || slices.Contains(p.PreviousSystemIDs(), newID) {
@@ -191,6 +187,18 @@ func (c *SpaceCommand) runRenameSystem(ctx context.Context, args []string, stdio
 				fmt.Sprintf("%q is already %s of %s's participants (current or previous id), and one id must never name two systems", newID, spaceRenameSystemWhose(p, newID), p.System),
 				"choose an id no participant has carried (`a2a space show` lists them)")
 		}
+	}
+
+	// fb-20261110-732823: the NEW id must be able to mint artifact ids, so it
+	// is judged by the artifact grammar (no hyphen), not by the wider manifest
+	// pattern. The OLD id is deliberately not judged: renaming a hyphenated
+	// `my-project` to `myproject` is the way out of that mistake. Placed after
+	// the holders check so an id another participant already holds still gets
+	// the more specific refusal.
+	if !artifact.IsValidSystem(newID) {
+		return spaceRefuse(stdio, verb,
+			fmt.Sprintf("%q is not a system id: it must be %s, because artifact ids cannot be minted from any other", newID, artifact.SystemGrammar),
+			"choose an id such as `mysystem`, then re-run `a2a "+verb+"`")
 	}
 
 	// `.a2a/config.yaml` has ONE `system:` for every connected space: refused
