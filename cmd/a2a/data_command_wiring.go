@@ -45,8 +45,13 @@ func dataTargetArgs(args []string) []string {
 	flagValues := make(map[string]string, len(valueFlags))
 	var positionals []string
 	positionalOnly := false
-	for index := 1; index < len(args); index++ {
-		candidate := args[index]
+	pendingFlag := "" // a value flag whose value is the next token
+	for _, candidate := range args[1:] {
+		if pendingFlag != "" {
+			flagValues[pendingFlag] = candidate
+			pendingFlag = ""
+			continue
+		}
 		if !positionalOnly && candidate == "--" {
 			positionalOnly = true
 			continue
@@ -60,11 +65,7 @@ func dataTargetArgs(args []string) []string {
 				flagValues[name] = value
 				continue
 			case valueFlags[name]:
-				index++
-				if index >= len(args) {
-					return nil
-				}
-				flagValues[name] = args[index]
+				pendingFlag = name
 				continue
 			default:
 				// The command will report the unknown flag. Target routing
@@ -74,6 +75,11 @@ func dataTargetArgs(args []string) []string {
 			}
 		}
 		positionals = append(positionals, candidate)
+	}
+	if pendingFlag != "" {
+		// The last token was a value flag with no value: the command will
+		// report it, and routing must not guess.
+		return nil
 	}
 
 	switch action {
