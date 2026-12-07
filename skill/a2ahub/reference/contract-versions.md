@@ -107,14 +107,14 @@ Since 0.19.6 the space's own `a2a validate --ci` refuses that shape at the PR
 instead, so the correction happens before the merge rather than after it. On a
 space whose CI pin is older, the first thing that tells you is preflight.
 
-A contract whose `schema_format` is not a JSON-Schema dialect is a deliberate
-exception, and the limit is stated rather than discovered: `a2a new contract`
-still authors openapi and proto3 at envelope/v1, because contract-set-v2
-requires the `schema`, `valid-fixture` and `invalid-fixture` roles those
-formats have no way to supply. Such a contract therefore has **no publishable
-shape** in a space at floor 0.19.0 or above. Publish it from a space still
-below the floor, or carry the interface as a `json-schema-2020-12` contract,
-until the declared carried set admits other formats.
+A contract whose `schema_format` is not a JSON-Schema dialect (openapi, proto3)
+publishes at floor 0.19.0 or above as an envelope/v2 carried set: the
+descriptor declares `schema: envelope/v2` and an `artifacts:` inventory holding
+the interface document in role `schema`, one `valid-fixture` and one
+`invalid-fixture`. The consumer adopts and materializes all three byte for byte.
+What is missing is the authoring step: `a2a new contract` still scaffolds these
+formats at envelope/v1, which this floor refuses with POL-013, and the refusal
+names the envelope/v2 shape to write instead.
 
 **A descriptor that already merged is fixed without a second submit.** Correct
 it in your own staged candidate — `.a2a/staging/<system>/provides/<slug>/contract.md`,
