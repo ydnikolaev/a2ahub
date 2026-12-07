@@ -249,3 +249,30 @@ changes:
     why: >
       Answering a request no longer costs the user a minute of waiting on
       a busy local space.
+- id: RN-02706-12
+  kind: feat
+  impact: normal
+  subject: every document the dashboard lists opens offline, and the dashboard renders in seconds
+  detail: >
+    The offline dashboard carried full details for 32 documents. Everything
+    else it listed, every thread member included, opened empty or said "Item
+    not found" without a server. Each listed document now carries its text and
+    history in a compressed block that the page unpacks the first time you open
+    it, and the text is shown as plain text. The release notes are compressed
+    the same way, so the file is smaller than before and stays under the
+    `a2a serve` limits. When the block cannot hold every document, the page
+    says how many of how many it carries. A render on a space with versioned
+    contracts no longer reads the whole history once per contract: on a busy
+    local space `a2a html` went from about 20 seconds to about 3. The
+    inspector stays in view on long lists, and `a2a html --timing` breaks the
+    assemble step into its stages.
+  affects: ["a2a html", "a2a serve", "threads", "exchange"]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+  roadmap:
+    visibility: shipped
+    why: >
+      A request's history can be read wherever the dashboard lists it, even
+      with no server running.
