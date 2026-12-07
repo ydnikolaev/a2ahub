@@ -1109,7 +1109,8 @@
       "spaces": [
         "checkout-core",
         "customer-ops"
-      ]
+      ],
+      "mono": ""
     },
     {
       "system": "catalog",
@@ -1121,7 +1122,8 @@
       ],
       "spaces": [
         "checkout-core"
-      ]
+      ],
+      "mono": ""
     },
     {
       "system": "checkout",
@@ -1134,7 +1136,8 @@
       ],
       "spaces": [
         "checkout-core"
-      ]
+      ],
+      "mono": ""
     },
     {
       "system": "comms",
@@ -1147,7 +1150,8 @@
       "spaces": [
         "checkout-core",
         "customer-ops"
-      ]
+      ],
+      "mono": ""
     },
     {
       "system": "fulfillment",
@@ -1159,7 +1163,8 @@
       ],
       "spaces": [
         "checkout-core"
-      ]
+      ],
+      "mono": ""
     },
     {
       "system": "legacycrm",
@@ -1171,7 +1176,8 @@
       ],
       "spaces": [
         "customer-ops"
-      ]
+      ],
+      "mono": ""
     },
     {
       "system": "support",
@@ -1183,7 +1189,8 @@
       ],
       "spaces": [
         "customer-ops"
-      ]
+      ],
+      "mono": ""
     }
   ],
   "contractEdges": [
@@ -7796,6 +7803,281 @@
         "total": 3,
         "shown": 3
       }
+    },
+    "needMove": {
+      "items": [
+        {
+          "space": "customer-ops",
+          "id": "XH-legacycrm-20260709-x3y4",
+          "type": "handoff",
+          "title": "\u003c/script\u003e\u003cimg src=x onerror=alert('rendering-test')\u003e",
+          "from": "legacycrm",
+          "to": [
+            "atlas"
+          ],
+          "state": "submitted",
+          "priority": "p2",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:legacycrm-20260709-x3y4",
+          "age": "3w",
+          "createdAt": "2026-07-09T17:05:00Z",
+          "feedRank": 17,
+          "movedAt": "2026-07-09T17:05:00Z",
+          "new": false,
+          "severity": "attention",
+          "reasons": [
+            "addressed-no-ack"
+          ],
+          "syncStale": true,
+          "yourMove": true,
+          "waitingOn": [
+            "atlas"
+          ],
+          "description": "This literal hostile-looking title is data. It must render as text and never execute.",
+          "prompt": {
+            "moves": [
+              "acknowledge"
+            ],
+            "doc": "reference/authoring/handoff.md",
+            "loop": "loops/receive.md §8.3 (receive loop)"
+          },
+          "outcome": "open",
+          "terminal": false,
+          "stateSince": "2026-07-09T10:01:00Z",
+          "stateBy": "legacycrm",
+          "stateEvent": "01K6A2B3C4D5E6F7G8H9J0K1M2"
+        },
+        {
+          "space": "customer-ops",
+          "id": "XH-support-20260729-q5n6",
+          "type": "handoff",
+          "title": "PII-redacted support case stream v2",
+          "from": "support",
+          "to": [
+            "atlas"
+          ],
+          "state": "acknowledged",
+          "priority": "p2",
+          "blocking": true,
+          "gatePending": false,
+          "thread": "thread:support-20260729-q5n6",
+          "age": "1d",
+          "createdAt": "2026-07-29T17:05:00Z",
+          "feedRank": 18,
+          "movedAt": "2026-07-29T17:05:00Z",
+          "new": false,
+          "severity": "blocking",
+          "reasons": [
+            "p1-or-blocking-open",
+            "notes-without-move"
+          ],
+          "syncStale": true,
+          "yourMove": true,
+          "waitingOn": [
+            "atlas"
+          ],
+          "description": "Support has delivered the v2 schema, fixtures and redaction proof; Atlas must verify the handoff.",
+          "prompt": {
+            "moves": [
+              "verify-pass",
+              "verify-fail"
+            ],
+            "doc": "reference/authoring/handoff.md",
+            "loop": "loops/receive.md §8.3 (receive loop)"
+          },
+          "outcome": "open",
+          "terminal": false,
+          "stateSince": "2026-07-29T05:45:00Z",
+          "stateBy": "atlas",
+          "stateEvent": "01K4A2B3C4D5E6F7G8H9J0K1MG"
+        },
+        {
+          "space": "checkout-core",
+          "id": "XQ-checkout-20260730-a1b2",
+          "type": "question",
+          "title": "Should a retry reuse the original capture idempotency key?",
+          "from": "checkout",
+          "to": [
+            "atlas"
+          ],
+          "state": "submitted",
+          "priority": "p2",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:checkout-20260728-c3d4",
+          "age": "5h",
+          "neededBy": "2026-07-31",
+          "createdAt": "2026-07-30T12:05:00Z",
+          "feedRank": 6,
+          "movedAt": "2026-07-30T12:05:00Z",
+          "new": true,
+          "severity": "normal",
+          "reasons": [
+            "addressed-no-ack"
+          ],
+          "yourMove": true,
+          "waitingOn": [
+            "atlas"
+          ],
+          "description": "Checkout needs one stable retry rule before it can finish the duplicate-capture fix.",
+          "prompt": {
+            "moves": [
+              "acknowledge",
+              "decline"
+            ],
+            "askFirst": [
+              "decline"
+            ],
+            "doc": "reference/authoring/question.md",
+            "loop": "loops/receive.md §8.3 (receive loop)"
+          },
+          "outcome": "open",
+          "terminal": false,
+          "stateSince": "2026-07-30T11:57:00Z",
+          "stateBy": "checkout",
+          "stateEvent": "01K1A2B3C4D5E6F7G8H9J0K1M9"
+        },
+        {
+          "space": "checkout-core",
+          "id": "XW-atlas-20260727-r7s8",
+          "type": "work_request",
+          "title": "Migrate the catalog adapter to product feed v4",
+          "from": "atlas",
+          "to": [
+            "catalog"
+          ],
+          "state": "responded",
+          "priority": "p2",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:atlas-20260727-r7s8",
+          "age": "9h",
+          "neededBy": "2026-08-15",
+          "createdAt": "2026-07-30T08:05:00Z",
+          "feedRank": 10,
+          "movedAt": "2026-07-30T08:05:00Z",
+          "new": true,
+          "severity": "normal",
+          "reasons": [
+            "state-changed-since-cursor",
+            "responded-awaiting-verify-close"
+          ],
+          "yourMove": true,
+          "waitingOn": [
+            "atlas",
+            "catalog"
+          ],
+          "description": "Catalog delivered a migration plan; Atlas must verify the attached response and close or dispute.",
+          "prompt": {
+            "moves": [
+              "close",
+              "supersede"
+            ],
+            "askFirst": [
+              "close",
+              "supersede"
+            ],
+            "doc": "reference/authoring/work_request.md",
+            "loop": "loops/send.md §8.2 (send loop)"
+          },
+          "outcome": "open",
+          "terminal": false,
+          "stateSince": "2026-07-30T07:56:00Z",
+          "stateBy": "catalog",
+          "stateEvent": "01K3A2B3C4D5E6F7G8H9J0K1MC"
+        },
+        {
+          "space": "checkout-core",
+          "id": "XW-checkout-20260728-c3d4",
+          "type": "work_request",
+          "title": "Prevent duplicate payment capture after a worker retry",
+          "from": "checkout",
+          "to": [
+            "atlas"
+          ],
+          "state": "in_progress",
+          "priority": "p1",
+          "blocking": true,
+          "gatePending": false,
+          "thread": "thread:checkout-20260728-c3d4",
+          "age": "1d",
+          "neededBy": "2026-07-29",
+          "createdAt": "2026-07-29T17:05:00Z",
+          "feedRank": 12,
+          "movedAt": "2026-07-29T17:05:00Z",
+          "new": false,
+          "severity": "blocking",
+          "reasons": [
+            "p1-or-blocking-open",
+            "overdue-on-me"
+          ],
+          "yourMove": true,
+          "waitingOn": [
+            "atlas"
+          ],
+          "description": "A worker retry can issue a second capture after the first provider call succeeds but the acknowledgement is lost.",
+          "prompt": {
+            "moves": [
+              "decline",
+              "block",
+              "respond"
+            ],
+            "askFirst": [
+              "decline",
+              "block"
+            ],
+            "doc": "reference/authoring/work_request.md",
+            "loop": "loops/receive.md §8.3 (receive loop)",
+            "drafts": [
+              "reference/authoring/response.md"
+            ]
+          },
+          "outcome": "open",
+          "terminal": false,
+          "stateSince": "2026-07-28T12:15:00Z",
+          "stateBy": "atlas",
+          "stateEvent": "01K1A2B3C4D5E6F7G8H9J0K1P4"
+        },
+        {
+          "space": "customer-ops",
+          "id": "XW-support-20260730-blocked",
+          "type": "work_request",
+          "title": "Backfill redacted attachment metadata",
+          "from": "support",
+          "to": [
+            "atlas"
+          ],
+          "state": "blocked",
+          "priority": "p1",
+          "blocking": true,
+          "gatePending": false,
+          "age": "8h",
+          "neededBy": "2026-08-02",
+          "createdAt": "2026-07-30T09:05:00Z",
+          "feedRank": 23,
+          "movedAt": "2026-07-30T09:05:00Z",
+          "new": true,
+          "severity": "blocking",
+          "reasons": [
+            "p1-or-blocking-open"
+          ],
+          "syncStale": true,
+          "yourMove": false,
+          "description": "The backfill cannot proceed until the archive mirror is readable again.",
+          "outcome": "open",
+          "terminal": false
+        }
+      ],
+      "window": {
+        "truncated": false,
+        "total": 6,
+        "shown": 6
+      },
+      "yourMove": 5,
+      "blocked": 1,
+      "overdue": 0,
+      "rest": 9
     },
     "noHumanMove": {
       "items": [
