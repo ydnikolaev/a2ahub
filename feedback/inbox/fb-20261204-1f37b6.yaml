@@ -1,0 +1,28 @@
+
+feedback: v1
+id: fb-20261204-1f37b6
+kind: bug
+severity: minor
+title: a killed mirror sync leaves git's index.lock and blocks every later write
+summary: "Twice in one day on one machine (two different space mirrors, hours apart) an empty `.git/index.lock` was left in a space mirror with no process holding it (lsof empty). From then every call that syncs that mirror failed: reads degrade to stale local data, and writes (`a2a submit`, `a2a contract adopt`) refuse with `mirror sync failed: ... mirror is locked by a concurrent git process ... still held: .../index.lock`, until a person deletes the file. Several agent sessions share one mirror, so one leftover stops all of them. Likely cause (read in source): runGitOutput (internal/space/mirror.go:539) starts git with exec.CommandContext and no Cancel or WaitDelay, so a context deadline sends SIGKILL; SyncIfStale gives each mirror a 5 s budget (internal/cache/refresh.go:18) covering `git fetch` (mirror.go:105) and then `checkout -B` (mirror.go:165). A slow fetch leaves the checkout a sliver of the budget, git is killed mid-checkout and its index.lock stays. a2a's own mirror lock is reclaimed by dead pid or age, but git's locks never are (HeldGitLocks doc, mirror.go:325-330). The two events were not tied to a process by a log, so the trigger is inferred, not measured."
+context:
+    a2a_version: 0.27.5
+    os_arch: darwin/arm64
+    surface: cli
+    command: "a2a submit --batch <ids>"
+evidence:
+    steps:
+        - "In an empty dir: `git init -q --bare origin.git`; clone it to `seed`, commit 3000 small files, push to main."
+        - "Clone origin.git to `mirror`; in it run `git rm -q -r --cached .` and delete the files, so a checkout must write them all."
+        - "Run `git checkout -q -f -B main origin/main &`, then `sleep 0.02; kill -9 $!` (what exec.CommandContext does at a deadline)."
+        - "Check `.git/index.lock`, then run `git checkout -q -B main origin/main` again."
+    expected: "A killed sync leaves the mirror usable: the next a2a call finds no live git in the mirror, clears the leftover lock under its own mirror lock and syncs, or the git child is stopped gently enough to clean up."
+    actual: "Measured with the steps above: `index.lock left: yes`, and the next checkout fails `fatal: Unable to create '.../.git/index.lock': File exists.` In a2a this becomes a permanent refusal of every write on that space, with a message that tells the user to delete the file by hand."
+proposal: "1) Stop git children gently: set cmd.Cancel to send SIGTERM and a WaitDelay, so git removes its lock on the way out. 2) Give the local `checkout -B` / `reset` its own budget, not what the network fetch left. 3) Backstop: while holding a2a's own mirror lock, a git lock file older than about 60 s with no git process whose cwd is the mirror is stale; remove it and say so on stderr, as the mirror lock is already reclaimed by dead pid or age. Secondary, for the wait caller: a process that stops `a2a wait` should signal its process group so no orphaned git outlives it."
+checks:
+    docs_consulted: true
+    grounded_in_real_work: true
+    not_space_specific: true
+    no_sensitive_content: true
+    duplicates_checked: true
+status: new
