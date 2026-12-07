@@ -9,6 +9,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -598,6 +599,9 @@ type SubmitCommand struct {
 	now      func() time.Time
 	entropy  io.Reader
 	readFile func(path string) ([]byte, error)
+	// writeFile writes the guidance-stripped draft back to its staging path
+	// (loadItems), so the bytes that were validated are the bytes that land.
+	writeFile func(path string, data []byte, perm os.FileMode) error
 }
 
 // NewSubmitCommand constructs the submit command. funnel, legality and
@@ -613,7 +617,7 @@ func NewSubmitCommand(funnel submitFunnel, legality *LegalityAdapter, pending Pe
 		funnel: funnel, legality: legality, pending: pending,
 		mirrorDir: mirrorDir, spaceID: spaceID, ownSystem: ownSystem, stagingDir: stagingDir,
 		hostCfg: hostCfg,
-		now:     time.Now, entropy: rand.Reader, readFile: os.ReadFile,
+		now:     time.Now, entropy: rand.Reader, readFile: os.ReadFile, writeFile: os.WriteFile,
 	}
 }
 
@@ -873,6 +877,21 @@ func (c *SubmitCommand) loadItems(targets []string) ([]submitItem, error) {
 		raw, err := c.readFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read %s: %w", path, err)
+		}
+		// Spec 06 AC2: the template's guidance comments are the drafting
+		// agent's, not the artifact's. Strip them here — before anything below
+		// validates or digests the bytes — and write the result back to the
+		// staging file, so what is validated is what lands. A comment the
+		// author wrote is kept; an already-clean draft is not rewritten.
+		stripped, err := template.StripGuidance(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if !bytes.Equal(stripped, raw) {
+			if err := c.writeFile(path, stripped, 0o644); err != nil {
+				return nil, fmt.Errorf("cannot write %s: %w", path, err)
+			}
+			raw = stripped
 		}
 		fm, err := artifact.ParseFrontmatter(raw)
 		if err != nil {

@@ -145,7 +145,10 @@ func Show(typ string) ([]byte, error) {
 // derived from "does typ have a shipped templates/v2/<type>.md" — that
 // table's own doc comment names the falsifying case (`announcement`).
 // `contract` is the one type where the choice is a genuine sniff, because an
-// openapi/proto3 contract has no publishable v2 shape at all;
+// openapi/proto3 contract has no v2 shape this surface authors (a publishable
+// one exists — envelope/v2 with an `artifacts:` inventory holding the document
+// in role `schema` plus a valid and an invalid fixture; what is missing is an
+// authoring surface that emits it);
 // `work_request` selects envelope/v2 unconditionally, per
 // specs/04-possession.md §11's 2026-08-10 amendment — its attachments[] and
 // binding are both optional, so a v2 draft is a strict superset of v1 and
@@ -197,7 +200,10 @@ const (
 // than being left to fall through a default and read as an oversight.
 //
 // `contract` is the sole generationContractSniff row: an openapi/proto3
-// contract has no publishable v2 shape at all, so the choice is real there.
+// contract has no v2 shape this surface authors (a publishable one exists —
+// envelope/v2 with an `artifacts:` inventory holding the document in role
+// `schema` plus a valid and an invalid fixture; what is missing is an
+// authoring surface that emits it), so the choice is real there.
 // Every other type — including `work_request`, which is
 // generationV2Unconditional because attachments[] and binding are both
 // optional and a v2 draft is a strict superset of v1 — is a fixed answer,

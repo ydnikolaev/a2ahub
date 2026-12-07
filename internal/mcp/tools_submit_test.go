@@ -657,3 +657,51 @@ func TestSubmitHandlerEmptyIDs(t *testing.T) {
 		t.Fatalf("State = %q, want nothing-to-submit", sr.State)
 	}
 }
+
+// TestSubmitHandlerStripsTemplateGuidanceBeforeTheFunnel is MCP parity with
+// the CLI's strip (federation-2026-12 P6, spec 06 AC2): the template's guidance
+// comments never reach the funnel, the author's own comment and the body do.
+func TestSubmitHandlerStripsTemplateGuidanceBeforeTheFunnel(t *testing.T) {
+	t.Parallel()
+	mirrorDir := t.TempDir()
+	staging := t.TempDir()
+	id := "XQ-beta-20260721-a077"
+	writeStagedDraft(t, staging, id, "question")
+	path := filepath.Join(staging, id+".md")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two comments schemas/templates/v1/question.md carries, one of the author's.
+	text := strings.Replace(string(raw), "blocking: true\n", "blocking: true                        # does the sender's own work block on the answer?\n", 1)
+	text = strings.Replace(text, "priority: p3\n", "# refs:\npriority: p3 # author: kept\n", 1)
+	text += "# refs: stays in the body\n"
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeMirrorFile(t, mirrorDir, "space.yaml", "id: fixture-space\nschema_version: \"1\"\nmin_binary_version: \"0.0.0\"\nparticipants:\n  axon-bot: axon\n  beta-bot: beta\n")
+
+	fake := &fakeFunnel{}
+	write := testWriteDeps(mirrorDir, fake)
+	legality := NewLegalityAdapter(mirrorDir, "beta", testManifest())
+	handler := newSubmitHandler(SubmitDeps{WriteDeps: write, StagingDir: staging, Legality: legality})
+
+	args, _ := json.Marshal(SubmitInput{IDs: []string{id}})
+	if _, _, err := handler(context.Background(), args); err != nil {
+		t.Fatalf("submit handler failed: %v", err)
+	}
+	if len(fake.calls) != 1 {
+		t.Fatalf("funnel calls = %d, want 1", len(fake.calls))
+	}
+	landed := string(fake.calls[0].Files[0].Content)
+	for _, gone := range []string{"does the sender's own work block", "# refs:\npriority"} {
+		if strings.Contains(landed, gone) {
+			t.Errorf("template guidance %q reached the funnel:\n%s", gone, landed)
+		}
+	}
+	for _, kept := range []string{"priority: p3 # author: kept\n", "# refs: stays in the body\n"} {
+		if !strings.Contains(landed, kept) {
+			t.Errorf("%q was removed:\n%s", kept, landed)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/cli"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/host"
@@ -1174,5 +1175,130 @@ func TestValidateAllIsADryRunOfSubmitsRefusals(t *testing.T) {
 		t.Fatalf("expected REF-014 for the declared-but-absent artifacts/MISSING.md; got %+v", reports)
 	} else if !strings.Contains(filepath.ToSlash(line), "artifacts/MISSING.md") {
 		t.Fatalf("REF-014 must be reported against the path the entry points at, got %q", line)
+	}
+}
+
+// --- guidance strip (federation-2026-12 P6, spec 06 AC2) ----------------
+
+// submitGuidanceComments are lines schemas/templates/v1/question.md carries as
+// comments; a fresh `a2a new question` draft has all of them.
+var submitGuidanceComments = []string{
+	"# exchange ID grammar §3.3",
+	"# does the sender's own work block on the answer?",
+	"# refs:",
+	`#   - {ref: "<id>#<digest>", note: "<what this points at>"}`,
+}
+
+// writeCommentedQuestionDraft stages the question draft writeQuestionDraft
+// makes, carrying the template's guidance comments plus one comment of the
+// author's own, and returns its path and bytes.
+func writeCommentedQuestionDraft(t *testing.T, dir, id string) (string, []byte) {
+	t.Helper()
+	path := writeQuestionDraft(t, dir, id, "axon", "other")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read draft: %v", err)
+	}
+	text := string(raw)
+	for old, repl := range map[string]string{
+		"id: " + id + "\n": "id: " + id + "     " + submitGuidanceComments[0] + "\n",
+		"blocking: true\n": "blocking: true                        " + submitGuidanceComments[1] + "\n",
+		"priority: p3\n":   "priority: p3 # author: kept\n",
+		"classification: ": submitGuidanceComments[2] + "\n" + submitGuidanceComments[3] + "\nclassification: ",
+		"\n---\nbody\n":    "\n---\nbody\n" + submitGuidanceComments[0] + " stays in the body\n",
+	} {
+		if !strings.Contains(text, old) {
+			t.Fatalf("draft fixture drifted: %q not found in\n%s", old, text)
+		}
+		text = strings.Replace(text, old, repl, 1)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatalf("write draft: %v", err)
+	}
+	return path, []byte(text)
+}
+
+// TestSubmitStripsTemplateGuidanceBeforeItValidatesOrLands: the bytes that
+// reach the funnel carry none of the template's comments, keep the author's
+// and the body, and are the very bytes left in staging.
+func TestSubmitStripsTemplateGuidanceBeforeItValidatesOrLands(t *testing.T) {
+	t.Parallel()
+	stagingDir := t.TempDir()
+	path, original := writeCommentedQuestionDraft(t, stagingDir, "XQ-axon-20260721-k3f9")
+
+	mirrorDir := t.TempDir()
+	writeMinimalSpaceYAML(t, mirrorDir)
+	legality := cli.NewLegalityAdapter(mirrorDir, "axon", testManifest())
+	fake := &fakeSubmitFunnel{}
+	cmd := cli.NewSubmitCommand(fake, legality, cli.NewNoopPendingMarker(), mirrorDir, "fixture-space", "axon", stagingDir, testHostConfig())
+
+	io, out, errOut := newIO()
+	if code := cmd.Run(context.Background(), []string{path}, io); code != 0 {
+		t.Fatalf("code = %d; stdout=%s stderr=%s", code, out.String(), errOut.String())
+	}
+	if len(fake.calls) != 1 {
+		t.Fatalf("funnel calls = %d, want 1", len(fake.calls))
+	}
+	landed := string(fake.calls[0].Files[0].Content)
+	fm, err := artifact.ParseFrontmatter([]byte(landed))
+	if err != nil {
+		t.Fatalf("landed artifact does not parse: %v\n%s", err, landed)
+	}
+	for _, c := range submitGuidanceComments {
+		if strings.Contains(string(fm.YAML), c) {
+			t.Errorf("template comment %q survived into the landed frontmatter:\n%s", c, fm.YAML)
+		}
+	}
+	if !strings.Contains(string(fm.YAML), "priority: p3 # author: kept\n") {
+		t.Errorf("the author's own comment was removed:\n%s", fm.YAML)
+	}
+	if !strings.HasSuffix(landed, "---\nbody\n"+submitGuidanceComments[0]+" stays in the body\n") {
+		t.Errorf("the body changed:\n%s", landed)
+	}
+
+	onDisk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read staging: %v", err)
+	}
+	if string(onDisk) != landed {
+		t.Errorf("staging file differs from the bytes that landed:\nstaging %q\nlanded  %q", onDisk, landed)
+	}
+	if string(onDisk) == string(original) {
+		t.Errorf("staging file was never rewritten")
+	}
+}
+
+// TestSubmitGuidanceStripIsIdempotentOnRerun: the same commented draft
+// submitted twice lands once — the second run reports "already submitted" and
+// leaves staging exactly as the first run left it.
+func TestSubmitGuidanceStripIsIdempotentOnRerun(t *testing.T) {
+	t.Parallel()
+	funnel, legality, mirrorDir, fx := newRealFunnelDeps(t)
+	stagingDir := t.TempDir()
+	path, _ := writeCommentedQuestionDraft(t, stagingDir, "XQ-axon-20260721-k3f9")
+
+	cmd := cli.NewSubmitCommand(funnel, legality, cli.NewNoopPendingMarker(), mirrorDir, "fixture-space", "axon", stagingDir, fixtureHostConfig(fx))
+	io1, out1, err1 := newIO()
+	if code := cmd.Run(context.Background(), []string{path}, io1); code != 0 {
+		t.Fatalf("first run code = %d; stdout=%s stderr=%s", code, out1.String(), err1.String())
+	}
+	afterFirst, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read staging: %v", err)
+	}
+
+	io2, out2, err2 := newIO()
+	if code := cmd.Run(context.Background(), []string{path}, io2); code != 0 {
+		t.Fatalf("second run code = %d; stdout=%s stderr=%s", code, out2.String(), err2.String())
+	}
+	if !strings.Contains(out2.String(), "already submitted") {
+		t.Errorf("second run stdout = %q, want it to say 'already submitted'", out2.String())
+	}
+	afterSecond, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read staging: %v", err)
+	}
+	if string(afterSecond) != string(afterFirst) {
+		t.Errorf("the second run rewrote staging:\nfirst  %q\nsecond %q", afterFirst, afterSecond)
 	}
 }

@@ -198,6 +198,16 @@ func loadSubmitItems(readFile func(string) ([]byte, error), stagingDir string, i
 		if err != nil {
 			return nil, fmt.Errorf("cannot read %s: %w", path, err)
 		}
+		// Spec 06 AC2, MCP parity with internal/cli's loadItems: the template's
+		// guidance comments never reach the funnel, so the bytes V2 validates
+		// are the bytes that land. Unlike the CLI this path holds no file
+		// writer (SubmitDeps carries none), so the staging copy is left as
+		// drafted; it strips to the same bytes on every re-run.
+		stripped, err := template.StripGuidance(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		raw = stripped
 		fm, err := artifact.ParseFrontmatter(raw)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
