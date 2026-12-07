@@ -177,7 +177,8 @@ changes:
     space. `a2a submit`, on the CLI and in MCP, now removes the frontmatter
     comments that equal its type's template comments before it validates, so
     what lands is what was validated. Comments the author wrote and the body
-    stay byte for byte. The CLI writes the stripped file back to staging; the
+    stay byte for byte. The CLI writes the stripped file back to staging by
+    replacing it whole, so an interrupted submit never leaves half a draft; the
     guidance is still printed by `a2a template show <type>`. When the strip
     cannot prove the frontmatter data unchanged, it leaves the file as it was;
     so it does with a frontmatter it cannot read or a type with no template,
@@ -236,7 +237,8 @@ changes:
     the merge check inside the verb, and that check read the space's whole
     event history one git process per event. On a space with 1500 events a
     respond took about 20 to 25 seconds, and a busy real space took a minute.
-    The history is now read with one git process, so the same respond takes
+    The history is now read with one git process, a bounded batch at a time
+    so a long history never sits in memory whole, and the same respond takes
     about 2.5 seconds and starts 49 git processes instead of 1547. `a2a submit`,
     every lifecycle verb and `a2a inbox` take `--timing`, which prints where the
     time went, and print it on their own when a run is slow.

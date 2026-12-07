@@ -161,13 +161,21 @@ func contractGitObjectID(value string) bool {
 }
 
 func contractGitListTree(ctx context.Context, repoDir, commit string, recursive bool, paths ...string) ([]contractGitTreeEntry, error) {
+	return contractGitListTreeBounded(ctx, repoDir, commit, recursive, maxContractGitListingBytes, paths...)
+}
+
+// contractGitListTreeBounded is contractGitListTree with the listing ceiling
+// named by the caller: the whole-tree read sizes its own (see
+// maxTreeBlobsListingBytes), every other caller lists a bounded subtree under
+// maxContractGitListingBytes.
+func contractGitListTreeBounded(ctx context.Context, repoDir, commit string, recursive bool, limit int64, paths ...string) ([]contractGitTreeEntry, error) {
 	args := []string{"ls-tree", "-z", "--full-tree"}
 	if recursive {
 		args = append(args, "-r")
 	}
 	args = append(args, commit, "--")
 	args = append(args, paths...)
-	raw, err := contractGitBytes(ctx, repoDir, maxContractGitListingBytes, args...)
+	raw, err := contractGitBytes(ctx, repoDir, limit, args...)
 	if err != nil {
 		return nil, err
 	}

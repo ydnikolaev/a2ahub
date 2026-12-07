@@ -179,6 +179,11 @@ func TestLifecycleReadBaseEventsKeepsItsErrors(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "decode merge-base event "+next+":axon/events/2026/Z99.yaml") {
 		t.Fatalf("undecodable event: err = %v, want it to name %s:axon/events/2026/Z99.yaml", err, next)
 	}
+	// The decode error is the reader's own, not wrapped a second time as a
+	// read failure of the whole history.
+	if !strings.HasPrefix(err.Error(), "cli: decode merge-base event ") {
+		t.Fatalf("undecodable event: err = %q, want it to start with %q", err, "cli: decode merge-base event ")
+	}
 	// The same document is excluded when this PR changes it.
 	if _, err := lifecycleReadBaseEvents(t.Context(), repo, next, map[string]bool{"axon/events/2026/Z99.yaml": true}); err != nil {
 		t.Fatalf("a changed path must not be read, got %v", err)

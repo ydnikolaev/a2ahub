@@ -3543,7 +3543,7 @@ func TestDoctorCheckSpacePolicy(t *testing.T) {
 		if status != doctorCheckUnverified {
 			t.Fatalf("status = %s, want UNVERIFIED (detail %q)", status, detail)
 		}
-		for _, want := range []string{"hub: space.yaml could not be read from the mirror", "loc: space.yaml could not be parsed"} {
+		for _, want := range []string{"hub: space.yaml could not be read from the mirror: ", "loc: space.yaml could not be parsed"} {
 			if !strings.Contains(detail, want) {
 				t.Errorf("detail %q lacks %q", detail, want)
 			}

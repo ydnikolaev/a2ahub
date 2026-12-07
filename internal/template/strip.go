@@ -38,8 +38,11 @@ import (
 // Before returning changed bytes it decodes the frontmatter both ways and
 // compares them. A difference means the line scanner misread the document (a
 // comment-like line inside a multi-line quoted scalar), and the input is
-// returned unchanged: the strip is cosmetic, so it never blocks a submit and
-// never edits data.
+// returned unchanged: the strip is cosmetic, so a misread document never blocks
+// a submit and the strip never edits data. The one error it returns is for a
+// template the binary itself embeds and cannot read (an unreadable embedded
+// file, or one whose frontmatter does not parse): that is a defect of this
+// build, not of the author's document, and it is reported rather than hidden.
 func StripGuidance(raw []byte) ([]byte, error) {
 	const op = "StripGuidance"
 	fm, ok := parsedFrontmatter(raw)

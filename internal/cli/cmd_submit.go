@@ -617,7 +617,7 @@ func NewSubmitCommand(funnel submitFunnel, legality *LegalityAdapter, pending Pe
 		funnel: funnel, legality: legality, pending: pending,
 		mirrorDir: mirrorDir, spaceID: spaceID, ownSystem: ownSystem, stagingDir: stagingDir,
 		hostCfg: hostCfg,
-		now:     time.Now, entropy: rand.Reader, readFile: os.ReadFile, writeFile: os.WriteFile,
+		now:     time.Now, entropy: rand.Reader, readFile: os.ReadFile, writeFile: atomicWriteFile,
 	}
 }
 

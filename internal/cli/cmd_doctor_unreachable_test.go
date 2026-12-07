@@ -131,6 +131,11 @@ func TestDoctorCheckAddresseesReachable(t *testing.T) {
 		if status != doctorCheckUnverified || !strings.Contains(detail, "getvisa: space.yaml could not be read") {
 			t.Fatalf("got %s %q, want UNVERIFIED naming the space", status, detail)
 		}
+		// The cause rides along: a permission error and a missing mirror are
+		// different repairs.
+		if want := filepath.Join(dir, "space.yaml"); !strings.Contains(detail, want) {
+			t.Errorf("detail = %q, want it to carry the read error naming %q", detail, want)
+		}
 	})
 
 	t.Run("a manifest that cannot be parsed: UNVERIFIED", func(t *testing.T) {

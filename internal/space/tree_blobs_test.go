@@ -1,6 +1,7 @@
 package space
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -29,6 +30,20 @@ func treeBlobsRepo(t *testing.T, files map[string]string) (repo, head string) {
 	return repo, strings.TrimSpace(contractTestGitOutput(t, repo, "rev-parse", "HEAD"))
 }
 
+// collectTreeBlobs is VisitTreeBlobs with every blob kept, for the tests that
+// compare the whole read. A refused read returns no blobs.
+func collectTreeBlobs(ctx context.Context, repoDir, commit string, selected func(string) bool, maxBlobBytes int) ([]TreeBlob, error) {
+	var blobs []TreeBlob
+	err := VisitTreeBlobs(ctx, repoDir, commit, selected, maxBlobBytes, func(blob TreeBlob) error {
+		blobs = append(blobs, blob)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return blobs, nil
+}
+
 func isYAMLEvent(path string) bool {
 	return strings.Contains(path, "/events/") && strings.HasSuffix(path, ".yaml")
 }
@@ -36,7 +51,7 @@ func isYAMLEvent(path string) bool {
 // The selected blobs come back in sorted path order with their own bytes, and
 // the whole read costs two processes (one ls-tree, one cat-file --batch) no
 // matter how many files are selected.
-func TestReadTreeBlobsReturnsSelectedBlobsInPathOrderForTwoSpawns(t *testing.T) {
+func TestVisitTreeBlobsReturnsSelectedBlobsInPathOrderForTwoSpawns(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"space.yaml": "space: loop\n", "axon/exchanges/X.md": "doc\n"}
 	var wantPaths []string
@@ -54,9 +69,9 @@ func TestReadTreeBlobsReturnsSelectedBlobsInPathOrderForTwoSpawns(t *testing.T) 
 	repo, head := treeBlobsRepo(t, files)
 
 	ctx, spawns := withContractGitSpawnCounter(t.Context())
-	blobs, err := ReadTreeBlobs(ctx, repo, head, isYAMLEvent, 1024)
+	blobs, err := collectTreeBlobs(ctx, repo, head, isYAMLEvent, 1024)
 	if err != nil {
-		t.Fatalf("ReadTreeBlobs: %v", err)
+		t.Fatalf("VisitTreeBlobs: %v", err)
 	}
 	var gotPaths []string
 	for _, blob := range blobs {
@@ -74,13 +89,13 @@ func TestReadTreeBlobsReturnsSelectedBlobsInPathOrderForTwoSpawns(t *testing.T) 
 }
 
 // Nothing selected means no batch process: the reader starts on its first read.
-func TestReadTreeBlobsSelectingNothingSpawnsOnlyTheListing(t *testing.T) {
+func TestVisitTreeBlobsSelectingNothingSpawnsOnlyTheListing(t *testing.T) {
 	t.Parallel()
 	repo, head := treeBlobsRepo(t, map[string]string{"space.yaml": "space: loop\n"})
 	ctx, spawns := withContractGitSpawnCounter(t.Context())
-	blobs, err := ReadTreeBlobs(ctx, repo, head, isYAMLEvent, 1024)
+	blobs, err := collectTreeBlobs(ctx, repo, head, isYAMLEvent, 1024)
 	if err != nil || len(blobs) != 0 {
-		t.Fatalf("ReadTreeBlobs = %d blobs, %v; want none", len(blobs), err)
+		t.Fatalf("VisitTreeBlobs = %d blobs, %v; want none", len(blobs), err)
 	}
 	if got := spawns.Load(); got != 1 {
 		t.Fatalf("spawns = %d, want 1 (the listing only)", got)
@@ -89,13 +104,13 @@ func TestReadTreeBlobsSelectingNothingSpawnsOnlyTheListing(t *testing.T) {
 
 // A blob over the bound is refused by name, never returned truncated, and a
 // blob under it still reads.
-func TestReadTreeBlobsRefusesAnOversizeBlob(t *testing.T) {
+func TestVisitTreeBlobsRefusesAnOversizeBlob(t *testing.T) {
 	t.Parallel()
 	repo, head := treeBlobsRepo(t, map[string]string{
 		"axon/events/2026/small.yaml": "ok\n",
 		"axon/events/2026/zbig.yaml":  strings.Repeat("0123456789", 100),
 	})
-	_, err := ReadTreeBlobs(t.Context(), repo, head, isYAMLEvent, 100)
+	_, err := collectTreeBlobs(t.Context(), repo, head, isYAMLEvent, 100)
 	if !errors.Is(err, ErrContractBoundedResult) || !strings.Contains(err.Error(), "axon/events/2026/zbig.yaml") {
 		t.Fatalf("oversize blob: err = %v, want ErrContractBoundedResult naming axon/events/2026/zbig.yaml", err)
 	}
@@ -103,7 +118,7 @@ func TestReadTreeBlobsRefusesAnOversizeBlob(t *testing.T) {
 
 // A selected path that is a symlink or a submodule is an error that names it. A
 // path the selector refuses is never looked at, whatever it is.
-func TestReadTreeBlobsRefusesANonRegularEntryNamingItsPath(t *testing.T) {
+func TestVisitTreeBlobsRefusesANonRegularEntryNamingItsPath(t *testing.T) {
 	t.Parallel()
 
 	symlink := func(t *testing.T, repo string) {
@@ -137,10 +152,10 @@ func TestReadTreeBlobsRefusesANonRegularEntryNamingItsPath(t *testing.T) {
 			contractTestGit(t, repo, "commit", "-q", "-m", "plant")
 			head := strings.TrimSpace(contractTestGitOutput(t, repo, "rev-parse", "HEAD"))
 
-			blobs, err := ReadTreeBlobs(t.Context(), repo, head, tc.selected, 1024)
+			blobs, err := collectTreeBlobs(t.Context(), repo, head, tc.selected, 1024)
 			if !tc.wantErr {
 				if err != nil || len(blobs) != 2 {
-					t.Fatalf("ReadTreeBlobs = %d blobs, %v; want the 2 regular events", len(blobs), err)
+					t.Fatalf("VisitTreeBlobs = %d blobs, %v; want the 2 regular events", len(blobs), err)
 				}
 				return
 			}
@@ -155,12 +170,12 @@ func TestReadTreeBlobsRefusesANonRegularEntryNamingItsPath(t *testing.T) {
 }
 
 // An argument that git would read as an option is refused before git runs.
-func TestReadTreeBlobsRefusesAnInvalidCommitReference(t *testing.T) {
+func TestVisitTreeBlobsRefusesAnInvalidCommitReference(t *testing.T) {
 	t.Parallel()
 	repo, _ := treeBlobsRepo(t, map[string]string{"space.yaml": "space: loop\n"})
 	for _, commit := range []string{"", "--output=/tmp/x", "abc\ndef", "abc\rdef", "abc\x00def"} {
 		ctx, spawns := withContractGitSpawnCounter(t.Context())
-		_, err := ReadTreeBlobs(ctx, repo, commit, isYAMLEvent, 1024)
+		_, err := collectTreeBlobs(ctx, repo, commit, isYAMLEvent, 1024)
 		if !errors.Is(err, ErrContractObjectUnavailable) || !strings.Contains(err.Error(), "invalid commit reference") {
 			t.Errorf("commit %q: err = %v, want ErrContractObjectUnavailable \"invalid commit reference\"", commit, err)
 		}
@@ -175,7 +190,7 @@ func TestReadTreeBlobsRefusesAnInvalidCommitReference(t *testing.T) {
 // flight) is read in order, byte for byte, still for two processes. 150 blobs
 // cross two window boundaries; each body names its own path, so a reply matched
 // to the wrong request cannot pass.
-func TestReadTreeBlobsAcrossWindowBoundariesKeepsEveryReplyWithItsRequest(t *testing.T) {
+func TestVisitTreeBlobsAcrossWindowBoundariesKeepsEveryReplyWithItsRequest(t *testing.T) {
 	t.Parallel()
 	const count = 150
 	files := map[string]string{}
@@ -188,9 +203,9 @@ func TestReadTreeBlobsAcrossWindowBoundariesKeepsEveryReplyWithItsRequest(t *tes
 	repo, head := treeBlobsRepo(t, files)
 
 	ctx, spawns := withContractGitSpawnCounter(t.Context())
-	blobs, err := ReadTreeBlobs(ctx, repo, head, isYAMLEvent, 4096)
+	blobs, err := collectTreeBlobs(ctx, repo, head, isYAMLEvent, 4096)
 	if err != nil {
-		t.Fatalf("ReadTreeBlobs: %v", err)
+		t.Fatalf("VisitTreeBlobs: %v", err)
 	}
 	if len(blobs) != count {
 		t.Fatalf("read %d blobs, want %d", len(blobs), count)
@@ -246,5 +261,66 @@ func TestReadBlobsMidWindowRefusalNamesTheEntryAndLeavesTheReaderUsable(t *testi
 	// ls-tree, the batch that was stopped at the refusal, and its replacement.
 	if got := spawns.Load(); got != 3 {
 		t.Fatalf("spawns = %d, want 3", got)
+	}
+}
+
+// A refusal after the first batches does not take those batches with it: they
+// were already visited and dropped, which is what bounds memory by the batch
+// and not by the history. A read that held every blob before visiting any
+// would have visited none. The visit ran for exactly the whole batches before
+// the batch holding the refused path, and the refusal is that path's own.
+func TestVisitTreeBlobsVisitsEachBatchBeforeReadingTheNext(t *testing.T) {
+	t.Parallel()
+	const count = 150
+	refusedAt := 3*treeBlobsBatch + 4 // inside the fourth batch
+	files := map[string]string{}
+	var refused string
+	for i := 0; i < count; i++ {
+		rel := fmt.Sprintf("axon/events/2026/E%03d.yaml", i)
+		files[rel] = "small\n"
+		if i == refusedAt {
+			files[rel] = strings.Repeat("x", 600)
+			refused = rel
+		}
+	}
+	repo, head := treeBlobsRepo(t, files)
+
+	visited := 0
+	err := VisitTreeBlobs(t.Context(), repo, head, isYAMLEvent, 256, func(TreeBlob) error {
+		visited++
+		return nil
+	})
+	if !errors.Is(err, ErrContractBoundedResult) || !strings.Contains(err.Error(), refused) {
+		t.Fatalf("err = %v, want ErrContractBoundedResult naming %s", err, refused)
+	}
+	if want := 3 * treeBlobsBatch; visited != want {
+		t.Fatalf("visited %d blobs before the refusal, want %d (the three whole batches before the refused one)", visited, want)
+	}
+}
+
+// The visitor's own error ends the walk as itself, and nothing after the blob
+// that returned it is visited.
+func TestVisitTreeBlobsStopsAtTheVisitorsErrorAndReturnsIt(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{}
+	for i := 0; i < 100; i++ {
+		files[fmt.Sprintf("axon/events/2026/E%03d.yaml", i)] = "small\n"
+	}
+	repo, head := treeBlobsRepo(t, files)
+
+	sentinel := errors.New("visitor refused")
+	var visited []string
+	err := VisitTreeBlobs(t.Context(), repo, head, isYAMLEvent, 256, func(blob TreeBlob) error {
+		visited = append(visited, blob.Path)
+		if len(visited) == 40 {
+			return sentinel
+		}
+		return nil
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("err = %v, want the visitor's own error", err)
+	}
+	if len(visited) != 40 {
+		t.Fatalf("visited %d blobs, want 40: nothing after the failing blob may be visited", len(visited))
 	}
 }

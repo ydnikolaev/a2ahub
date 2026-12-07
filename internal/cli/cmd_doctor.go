@@ -2661,7 +2661,7 @@ func (c *DoctorCommand) doctorCheckAddresseesReachable(ctx context.Context, cfg 
 		dir := c.resolveMirror(c.projectRoot, ref, machine)
 		raw, err := c.readFile(filepath.Join(dir, "space.yaml"))
 		if err != nil {
-			unverified = append(unverified, ref.ID+": space.yaml could not be read from the mirror")
+			unverified = append(unverified, ref.ID+": space.yaml could not be read from the mirror: "+err.Error())
 			continue
 		}
 		manifest, err := space.ParseManifest(raw)
@@ -3217,7 +3217,7 @@ func (c *DoctorCommand) doctorCheckSpacePolicy(cfg space.ProjectConfig, machine 
 		raw, err := c.readFile(filepath.Join(c.resolveMirror(c.projectRoot, ref, machine), "space.yaml"))
 		if err != nil {
 			unverified = true
-			parts = append(parts, ref.ID+": space.yaml could not be read from the mirror")
+			parts = append(parts, ref.ID+": space.yaml could not be read from the mirror: "+err.Error())
 			continue
 		}
 		manifest, err := space.ParseManifest(raw)

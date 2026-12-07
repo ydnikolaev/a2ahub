@@ -135,20 +135,26 @@ func lifecycleReadBaseEvents(ctx context.Context, root, base string, changed map
 	}
 	// One ls-tree and one long-lived cat-file --batch for the whole history: a
 	// `git show` per event made a land cost ~12 ms per event document.
-	blobs, err := space.ReadTreeBlobs(ctx, root, base, func(relPath string) bool {
+	// Each blob is decoded as it arrives, so the raw bytes of the history are
+	// never all in memory at once.
+	events := []lifecycleEventDoc{}
+	var decodeErr error
+	err := space.VisitTreeBlobs(ctx, root, base, func(relPath string) bool {
 		return !changed[filepath.ToSlash(relPath)] && isEventDocument(filepath.ToSlash(relPath))
-	}, maxMirrorEventBytes)
-	if err != nil {
-		return nil, fmt.Errorf("cli: read merge-base events %s: %w", base, err)
-	}
-
-	events := make([]lifecycleEventDoc, 0, len(blobs))
-	for _, blob := range blobs {
+	}, maxMirrorEventBytes, func(blob space.TreeBlob) error {
 		var event lifecycleEventDoc
 		if err := yaml.Unmarshal(blob.Raw, &event); err != nil {
-			return nil, fmt.Errorf("cli: decode merge-base event %s:%s: %w", base, blob.Path, err)
+			decodeErr = fmt.Errorf("cli: decode merge-base event %s:%s: %w", base, blob.Path, err)
+			return decodeErr
 		}
 		events = append(events, event)
+		return nil
+	})
+	if decodeErr != nil {
+		return nil, decodeErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cli: read merge-base events %s: %w", base, err)
 	}
 	return events, nil
 }

@@ -1268,6 +1268,70 @@ func TestSubmitStripsTemplateGuidanceBeforeItValidatesOrLands(t *testing.T) {
 	}
 }
 
+// TestSubmitRewritesTheStrippedDraftAtomically: the stripped draft replaces the
+// staging file in one step, so a reader that has the draft open, or a process
+// killed mid-write, sees the old bytes or the new ones and never a truncated
+// file. An in-place write would show the open reader the new bytes (and a crash
+// would leave a prefix). The draft keeps its own mode, and the rewrite leaves
+// no temp file beside it.
+func TestSubmitRewritesTheStrippedDraftAtomically(t *testing.T) {
+	t.Parallel()
+	stagingDir := t.TempDir()
+	path, original := writeCommentedQuestionDraft(t, stagingDir, "XQ-axon-20260721-k3f9")
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatalf("chmod draft: %v", err)
+	}
+	reader, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("open draft: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := reader.Close(); err != nil {
+			t.Errorf("close draft handle: %v", err)
+		}
+	})
+
+	mirrorDir := t.TempDir()
+	writeMinimalSpaceYAML(t, mirrorDir)
+	legality := cli.NewLegalityAdapter(mirrorDir, "axon", testManifest())
+	cmd := cli.NewSubmitCommand(&fakeSubmitFunnel{}, legality, cli.NewNoopPendingMarker(), mirrorDir, "fixture-space", "axon", stagingDir, testHostConfig())
+	io, out, errOut := newIO()
+	if code := cmd.Run(context.Background(), []string{path}, io); code != 0 {
+		t.Fatalf("code = %d; stdout=%s stderr=%s", code, out.String(), errOut.String())
+	}
+
+	var seenByOpenReader bytes.Buffer
+	if _, err := seenByOpenReader.ReadFrom(reader); err != nil {
+		t.Fatalf("read through the open handle: %v", err)
+	}
+	if seenByOpenReader.String() != string(original) {
+		t.Errorf("a reader holding the draft open saw it change under it:\n got  %q\n want %q", seenByOpenReader.String(), original)
+	}
+	onDisk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read staging: %v", err)
+	}
+	if string(onDisk) == string(original) {
+		t.Errorf("staging file was never rewritten")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat staging: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("draft mode = %v, want 0600 kept", info.Mode().Perm())
+	}
+	left, err := os.ReadDir(stagingDir)
+	if err != nil {
+		t.Fatalf("list staging: %v", err)
+	}
+	for _, entry := range left {
+		if filepath.Join(stagingDir, entry.Name()) != path {
+			t.Errorf("rewrite left %q beside the draft", entry.Name())
+		}
+	}
+}
+
 // TestSubmitGuidanceStripIsIdempotentOnRerun: the same commented draft
 // submitted twice lands once — the second run reports "already submitted" and
 // leaves staging exactly as the first run left it.
