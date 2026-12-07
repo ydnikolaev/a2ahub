@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/ydnikolaev/a2ahub/internal/host"
 )
 
 // recordingPhases is a hand-written PhaseRecorder; a pointer receiver because
@@ -65,3 +67,43 @@ func TestColdInboxWithoutARecorderStillReads(t *testing.T) {
 		}
 	}
 }
+
+// The mirror refresh runs in the transport before a read verb does, so the
+// Store keeps how long it took for the verb to report. A stale mirror's fetch is
+// counted; a fresh mirror, which is never fetched, reads as zero.
+func TestLastSyncDurationCountsTheFetchOfAStaleMirror(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		want func(d time.Duration) bool
+		desc string
+	}{
+		{"stale mirror", 2 * time.Hour, func(d time.Duration) bool { return d >= fetchDelay }, ">= the fetch's own duration"},
+		{"fresh mirror", 0, func(d time.Duration) bool { return d == 0 }, "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixtureSpace(t, fixtureParticipant{System: "axon"})
+			store := NewStore("axon", t.TempDir(), []SpaceMirror{{SpaceID: "sp1", Dir: fx.dir, RepoURL: fx.dir, Manifest: mustManifest(t, fx)}}, time.Now, time.Hour)
+			store.SetCloneOrFetchForTest(func(context.Context, string, string, host.Credential) error {
+				time.Sleep(fetchDelay) // real elapsed time is the quantity under test
+				return nil
+			})
+			if got := store.LastSyncDuration(); got != 0 {
+				t.Fatalf("before any sync, LastSyncDuration = %v, want 0", got)
+			}
+			if tc.age > 0 {
+				ageMirror(t, fx.dir, tc.age)
+			}
+			if errs := store.SyncIfStale(context.Background()); len(errs) != 0 {
+				t.Fatalf("SyncIfStale: %v", errs)
+			}
+			if got := store.LastSyncDuration(); !tc.want(got) {
+				t.Fatalf("LastSyncDuration = %v, want %s", got, tc.desc)
+			}
+		})
+	}
+}
+
+const fetchDelay = 30 * time.Millisecond

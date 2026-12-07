@@ -167,3 +167,23 @@ func TestPhaseClock_NilClockIsInert(t *testing.T) {
 		t.Fatalf("a nil clock printed %q", buf.String())
 	}
 }
+
+// Record puts work done before the clock started into the table and into the
+// total, so the rows still add up to what the person waited for.
+func TestPhaseClock_RecordAddsAPhaseThatEndedBeforeTheClockStarted(t *testing.T) {
+	t.Parallel()
+	p := newPhaseClock("a2a inbox", "read")
+	p.Record("sync", 2*time.Second)
+	p.Record("ignored", 0)
+	p.Record("ignored-too", -time.Second)
+
+	var buf bytes.Buffer
+	p.report(&buf, true)
+	lines := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "  sync ") || !strings.HasSuffix(lines[0], "      2s") {
+		t.Fatalf("want one sync row of 2s then TOTAL, got:\n%s", buf.String())
+	}
+	if !strings.HasPrefix(lines[1], "  TOTAL ") || !strings.HasSuffix(lines[1], "      2s") {
+		t.Fatalf("TOTAL must include the recorded 2s, got %q", lines[1])
+	}
+}

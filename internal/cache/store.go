@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
@@ -131,6 +132,12 @@ type Store struct {
 	// Store performs goes through it, beneath the in-process memo. Always set by
 	// NewStore; it disables itself when cacheDir is empty.
 	proj *projector
+
+	// lastSyncNanos is how long this Store's last SyncIfStale pass took, in
+	// nanoseconds (0 when nothing was stale or it never ran). The mirror
+	// refresh runs in the caller BEFORE the read verb does, so a verb that
+	// reports its own phases (`a2a inbox --timing`) reads it back from here.
+	lastSyncNanos atomic.Int64
 }
 
 // indexMemoEntry is one mirror's built read model, valid while the mirror's

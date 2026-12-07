@@ -98,18 +98,21 @@ func (r *contractGitBatchReader) start() error {
 }
 
 // fail records why the stream can no longer be trusted and stops the process.
-// A cancelled context is reported as itself, never as a git failure.
+// A cancelled context is reported as itself, never as a git failure. The
+// process is reaped BEFORE its stderr is read: exec copies stderr on its own
+// goroutine until Wait returns, so an earlier read races that copy.
 func (r *contractGitBatchReader) fail(cause error) error {
+	proc := r.proc
+	r.stop()
 	if ctxErr := r.ctx.Err(); ctxErr != nil {
 		r.err = ctxErr
 	} else {
 		stderr := ""
-		if r.proc != nil {
-			stderr = strings.TrimSpace(r.proc.stderr.String())
+		if proc != nil {
+			stderr = strings.TrimSpace(proc.stderr.String())
 		}
 		r.err = fmt.Errorf("%w: git cat-file --batch failed: %w: %s", ErrContractObjectUnavailable, cause, stderr)
 	}
-	r.stop()
 	return r.err
 }
 
@@ -165,14 +168,8 @@ func closeContractGitBatchReader(reader *contractGitBatchReader, err *error) {
 // ErrContractObjectUnavailable. The size is taken from the batch header and
 // checked BEFORE the body is read, so a hostile object is never buffered.
 func (r *contractGitBatchReader) readBlob(ctx context.Context, entry contractGitTreeEntry, maximum int) ([]byte, error) {
-	if entry.Kind != "blob" || (entry.Mode != "100644" && entry.Mode != "100755") {
-		return nil, fmt.Errorf("%w: %q has git mode/type %s/%s", ErrContractUnsafeEntry, entry.Path, entry.Mode, entry.Kind)
-	}
-	if err := ctx.Err(); err != nil {
+	if err := r.checkBlobEntry(ctx, entry); err != nil {
 		return nil, err
-	}
-	if !contractGitObjectID(entry.OID) {
-		return nil, fmt.Errorf("%w: blob for %q has no valid object id", ErrContractObjectUnavailable, entry.Path)
 	}
 	if err := r.start(); err != nil {
 		return nil, err
@@ -180,6 +177,85 @@ func (r *contractGitBatchReader) readBlob(ctx context.Context, entry contractGit
 	if _, err := io.WriteString(r.proc.stdin, entry.OID+"\n"); err != nil {
 		return nil, r.fail(err)
 	}
+	return r.receiveBlob(entry, maximum)
+}
+
+// contractBatchWindow is how many requests readBlobs writes before it reads
+// their replies. A request is a 41-byte line, so a window is ~2.6 KB: far under
+// the smallest pipe buffer, and written only after every earlier reply has been
+// read (so git has consumed every earlier request). A write of that size into a
+// drained pipe cannot block, which is what makes pipelining safe without a
+// writer goroutine: git blocking on a full stdout while this side blocks on a
+// full stdin needs both pipes full, and neither can be.
+const contractBatchWindow = 64
+
+// readBlobs is readBlob for many entries, in order, with up to
+// contractBatchWindow requests in flight. A ping-pong over the pipe costs a
+// scheduler wake-up in each direction per object: measured 2026-12-07, 1516
+// event blobs took 1.4-2.2 s one at a time and the same objects through one
+// `git cat-file --batch < oids` take 38 ms.
+//
+// Verdicts are readBlob's, and they arrive in entry order: the first entry that
+// cannot be read ends the call with its error, and entries after it are never
+// requested. A call that ends in an error stops the process, because replies
+// to requests already written would otherwise be left unread; the next read
+// starts a fresh one.
+func (r *contractGitBatchReader) readBlobs(ctx context.Context, entries []contractGitTreeEntry, maximum int) ([][]byte, error) {
+	blobs := make([][]byte, 0, len(entries))
+	for from := 0; from < len(entries); from += contractBatchWindow {
+		window := entries[from:min(from+contractBatchWindow, len(entries))]
+		var refusal error
+		for i, entry := range window {
+			if err := r.checkBlobEntry(ctx, entry); err != nil {
+				refusal, window = err, window[:i]
+				break
+			}
+		}
+		if len(window) > 0 {
+			if err := r.start(); err != nil {
+				return nil, err
+			}
+			var requests strings.Builder
+			for _, entry := range window {
+				requests.WriteString(entry.OID)
+				requests.WriteByte('\n')
+			}
+			if _, err := io.WriteString(r.proc.stdin, requests.String()); err != nil {
+				return nil, r.fail(err)
+			}
+			for _, entry := range window {
+				raw, err := r.receiveBlob(entry, maximum)
+				if err != nil {
+					r.stop()
+					return nil, err
+				}
+				blobs = append(blobs, raw)
+			}
+		}
+		if refusal != nil {
+			return nil, refusal
+		}
+	}
+	return blobs, nil
+}
+
+// checkBlobEntry is everything that can be decided about an entry before any
+// byte is asked of git: its mode and kind, the context, and its object id.
+func (r *contractGitBatchReader) checkBlobEntry(ctx context.Context, entry contractGitTreeEntry) error {
+	if entry.Kind != "blob" || (entry.Mode != "100644" && entry.Mode != "100755") {
+		return fmt.Errorf("%w: %q has git mode/type %s/%s", ErrContractUnsafeEntry, entry.Path, entry.Mode, entry.Kind)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !contractGitObjectID(entry.OID) {
+		return fmt.Errorf("%w: blob for %q has no valid object id", ErrContractObjectUnavailable, entry.Path)
+	}
+	return nil
+}
+
+// receiveBlob reads the one reply a request for entry's object produced.
+func (r *contractGitBatchReader) receiveBlob(entry contractGitTreeEntry, maximum int) ([]byte, error) {
 	line, err := r.proc.stdout.ReadSlice('\n')
 	if err != nil {
 		return nil, r.fail(err)

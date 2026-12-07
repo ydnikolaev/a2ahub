@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"sort"
-	"strings"
 
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
@@ -135,36 +133,20 @@ func lifecycleReadBaseEvents(ctx context.Context, root, base string, changed map
 	if !contractLooksLikeObjectID(base) {
 		return nil, fmt.Errorf("cli: %q is not a git object id", base)
 	}
-	rawPaths, err := contractGitBounded(
-		ctx,
-		root,
-		maxMirrorEventBytes,
-		"ls-tree", "-r", "-z", "--name-only", base, "--",
-	)
+	// One ls-tree and one long-lived cat-file --batch for the whole history: a
+	// `git show` per event made a land cost ~12 ms per event document.
+	blobs, err := space.ReadTreeBlobs(ctx, root, base, func(relPath string) bool {
+		return !changed[filepath.ToSlash(relPath)] && isEventDocument(filepath.ToSlash(relPath))
+	}, maxMirrorEventBytes)
 	if err != nil {
-		return nil, fmt.Errorf("cli: read merge-base event tree %s: %w", base, err)
+		return nil, fmt.Errorf("cli: read merge-base events %s: %w", base, err)
 	}
-	paths := strings.FieldsFunc(string(rawPaths), func(r rune) bool { return r == 0 })
-	sort.Strings(paths)
 
-	events := make([]lifecycleEventDoc, 0, len(paths))
-	for _, relPath := range paths {
-		relPath = filepath.ToSlash(relPath)
-		if changed[relPath] || !isEventDocument(relPath) {
-			continue
-		}
-		raw, err := contractGitBounded(
-			ctx,
-			root,
-			maxMirrorEventBytes,
-			"show", base+":"+relPath,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("cli: read merge-base event %s:%s: %w", base, relPath, err)
-		}
+	events := make([]lifecycleEventDoc, 0, len(blobs))
+	for _, blob := range blobs {
 		var event lifecycleEventDoc
-		if err := yaml.Unmarshal(raw, &event); err != nil {
-			return nil, fmt.Errorf("cli: decode merge-base event %s:%s: %w", base, relPath, err)
+		if err := yaml.Unmarshal(blob.Raw, &event); err != nil {
+			return nil, fmt.Errorf("cli: decode merge-base event %s:%s: %w", base, blob.Path, err)
 		}
 		events = append(events, event)
 	}

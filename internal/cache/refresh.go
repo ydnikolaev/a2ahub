@@ -195,6 +195,7 @@ func (s *Store) SyncIfStaleResults(ctx context.Context) []SpaceSyncResult {
 	}
 
 	start := time.Now()
+	defer func() { s.lastSyncNanos.Store(int64(time.Since(start))) }()
 	var results []SpaceSyncResult
 	for i, idx := range staleIdx {
 		if time.Since(start) >= s.totalSyncBudget() {
@@ -300,4 +301,12 @@ func (s *Store) perMirrorSyncTimeout() time.Duration {
 func (s *Store) SetSyncBudgetsForTest(total, perMirror time.Duration) {
 	s.syncTotalBudget = total
 	s.syncPerMirrorTimeout = perMirror
+}
+
+// LastSyncDuration is how long this Store's most recent SyncIfStale pass spent
+// refreshing stale mirrors: zero when every mirror was fresh or no pass ran.
+// It exists so a read verb that prints its own phase breakdown can account for
+// the refresh the transport ran before the verb did.
+func (s *Store) LastSyncDuration() time.Duration {
+	return time.Duration(s.lastSyncNanos.Load())
 }

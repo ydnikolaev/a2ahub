@@ -63,6 +63,21 @@ func (p *phaseClock) Mark(label string) {
 	p.last = now
 }
 
+// Record adds a phase that already happened, took d, and ended before this
+// clock started: work the transport did before it handed control to the verb
+// (a mirror refresh). The run's total grows by d, so the table still adds up.
+// A zero or negative d records nothing.
+func (p *phaseClock) Record(label string, d time.Duration) {
+	if p == nil || d <= 0 {
+		return
+	}
+	if _, seen := p.spent[label]; !seen {
+		p.order = append(p.order, label)
+	}
+	p.spent[label] += d
+	p.start = p.start.Add(-d)
+}
+
 // report writes the breakdown to w when asked, or unasked when the run was
 // slow enough to notice. It goes to STDERR: this is a diagnostic about the
 // run, not part of the artifact, and `--json`'s stdout must stay parseable.

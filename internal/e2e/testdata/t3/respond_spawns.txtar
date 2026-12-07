@@ -1,0 +1,122 @@
+# federation-2026-12 P8 (spec 08 AC4): a lifecycle move on a local-host space
+# reads the merge-base event history in ONE batch, not one process per event.
+#
+# On a local-host space the land check runs inside the write, and V3's lifecycle
+# check folds every event document already in the base tree. Read with a `git
+# show` per document that cost ~12 ms per event: 1500 events was a twenty-second
+# `respond` (measured 2026-12-07, step 8a), and the cost grew with the space.
+# The history is now one `ls-tree` and one long-lived `cat-file --batch`.
+#
+# A `git` shim goes first on PATH, logs each spawn's argv and runs the real
+# thing. The space carries nine events before the measured `respond`, so a
+# per-event read (one `show` per document) lands at nine or more, far above the
+# bound of one. The bounds are the batch's own spawn counts, measured, and are
+# upper bounds: a move that gets cheaper stays green, a move that gains a
+# per-event spawn goes red naming itself.
+#
+# No GitHub: the token variables are emptied and the API root is a closed port,
+# so a write that wrongly reached for GitHub fails loudly.
+env A2A_GITHUB_API=http://127.0.0.1:1
+env FIXTURE_TOKEN=
+env A2A_TOKEN_MASTER_SPACE=
+cd $WORK
+mkdir loop-a
+mkdir loop-b
+exec a2a space init loop --local --dir spaces/loop.git
+cd $WORK/loop-a
+exec a2a init --system axon --space $WORK/spaces/loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/loop.git
+exec a2a space join --approve
+cd $WORK/loop-b
+exec a2a init --system beta --space $WORK/spaces/loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/loop.git
+exec a2a space join --approve
+
+# axon asks beta eight questions: eight submit events in the base tree.
+cd $WORK/loop-a
+mkdir .a2a/staging
+exec sh -c 'set -eu; for n in 01 02 03 04 05 06 07 08; do sed "s/ZZZZ/p8$n/g" $WORK/q-axon.md > .a2a/staging/XQ-axon-20261207-p8$n.md; a2a submit .a2a/staging/XQ-axon-20261207-p8$n.md > /dev/null; done'
+
+# beta acknowledges the first question; the measured move is its response.
+cd $WORK/loop-b
+exec a2a sync
+exec a2a ack XQ-axon-20261207-p801
+# The base tree carries the eight submits and the ack; a per-event read would
+# spawn one process for each of them.
+exec sh -c 'n=$(git --git-dir=$WORK/spaces/loop.git ls-tree -r --name-only main | grep -c "/events/.*yaml$"); echo "events in base: $n"; [ "$n" -ge 9 ]'
+stdout 'events in base: '
+
+cd $WORK
+mkdir shims spawns
+cp shim-git shims/git
+chmod 0755 shims/git
+env SPAWNS=$WORK/spawns SHIMS=$WORK/shims
+env PATH=$WORK/shims:$PATH
+cd $WORK/loop-b
+exec a2a respond --result answered XQ-axon-20261207-p801
+stdout 'XQ-axon-20261207-p801'
+exec sh $WORK/check-spawns.sh respond 1 2
+
+-- q-axon.md --
+---
+schema: envelope/v1
+id: XQ-axon-20261207-ZZZZ
+type: question
+title: A question to beta
+space: loop
+from: axon
+to: [beta]
+thread: thread:axon-20261207-ZZZZ
+actor: {kind: agent, name: bot}
+created: 2026-12-07T09:00:00Z
+category: clarification
+priority: p3
+blocking: true
+classification: internal
+---
+body
+
+-- check-spawns.sh --
+# usage: check-spawns.sh <verb> <max show> <max cat-file>
+# Judges the spawn log the git shim wrote during ONE <verb> run. `show` is what
+# a per-document history read spawns. Measured on the fixed read (2026-12-07,
+# nine events in the base): show=1 (the land check reads one other document),
+# cat-file=2 (the history batch, and one more read). Both are upper bounds.
+verb=$1
+maxshow=$2
+maxcat=$3
+git=$SPAWNS/git.log
+[ -e "$git" ] || : > "$git"
+show=$(grep -c '^show ' "$git")
+cat=$(grep -c '^cat-file ' "$git")
+total=$(grep -c '' "$git")
+fail=0
+if [ "$show" -gt "$maxshow" ]; then
+  echo "$verb: $show git show spawns, bound $maxshow (a per-event history read?)"
+  grep '^show ' "$git"
+  fail=1
+fi
+if [ "$cat" -gt "$maxcat" ]; then
+  echo "$verb: $cat git cat-file spawns, bound $maxcat"
+  fail=1
+fi
+echo "$verb: show=$show cat-file=$cat total=$total"
+exit $fail
+
+-- shim-git --
+#!/bin/sh
+# Logs "<subcommand> <argv>" then runs the real git: the first PATH entry is
+# this directory, so dropping it finds the git the harness would have used.
+sub=
+skip=0
+for a in "$@"; do
+  if [ "$skip" = 1 ]; then skip=0; continue; fi
+  case $a in
+    -C|-c|--git-dir|--work-tree) skip=1 ;;
+    -*) ;;
+    *) sub=$a; break ;;
+  esac
+done
+echo "$sub $*" >> "$SPAWNS/git.log"
+PATH=${PATH#"$SHIMS":}
+exec git "$@"

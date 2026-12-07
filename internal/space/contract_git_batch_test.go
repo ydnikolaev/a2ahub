@@ -250,3 +250,21 @@ func TestContractGitBatchReaderReadPathMatchesContractGitReadPath(t *testing.T) 
 		t.Fatalf("readPath of an absent file = %v, want ErrContractHistoryInvalid", err)
 	}
 }
+
+// A batch process that dies writing to stderr must be reported with that text,
+// and the text must be read only after the process is reaped: exec copies
+// stderr on its own goroutine until Wait returns, so reading the buffer first
+// is a data race (seen under -race in wave 2 of federation-2026-12).
+func TestContractGitBatchReaderReportsStderrOfADeadProcessAfterReapingIt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	reader := newContractGitBatchReader(ctx, t.TempDir())
+	entry := contractGitTreeEntry{Mode: "100644", Kind: "blob", OID: strings.Repeat("a", 40), Path: "x"}
+	_, err := reader.readBlob(ctx, entry, 1024)
+	if err == nil {
+		t.Fatal("readBlob outside a repository = nil error, want the process failure")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "not a git repository") {
+		t.Fatalf("readBlob error = %q, want git's own stderr (not a git repository)", err)
+	}
+}

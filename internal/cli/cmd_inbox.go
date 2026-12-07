@@ -54,12 +54,13 @@ func (c *InboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	actionable := fs.Bool("actionable", false, "apply the normative --actionable union (OP-207)")
 	jsonOut := fs.Bool("json", false, "JSON array output (guaranteed shape)")
 	overdue := fs.Bool("overdue", false, "only open items addressed to you whose needed_by has passed — the work that is late and yours")
+	timing := fs.Bool("timing", false, "print a per-phase timing breakdown to stderr (also printed automatically for a slow read)")
 	exitCode := fs.Bool("exit-code", false, "exit with §7.5 severity instead of 0: 0 nothing, 10 items pending, 11 p1/blocking/gate (for schedulers and hooks)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a inbox [--actionable|--overdue] [--json] [--exit-code]")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a inbox [--actionable|--overdue] [--json] [--exit-code] [--timing]")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-watch"))
 		return 2
 	}
@@ -76,6 +77,15 @@ func (c *InboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 2
 	}
 
+	// The mirror refresh ran in the caller before this verb did; Record puts it
+	// in the table so a slow cold read names the refresh instead of hiding it
+	// in the total. The cache reports its own rebuild phases through the context.
+	clock := newPhaseClock("a2a inbox", "read")
+	clock.Record("sync", c.store.LastSyncDuration())
+	defer func() { clock.report(stdio.Stderr, *timing) }()
+	ctx = cache.WithPhases(ctx, clock)
+	clock.Mark("args")
+
 	var items []cache.Item
 	var err error
 	if *overdue {
@@ -83,11 +93,13 @@ func (c *InboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	} else {
 		items, err = c.store.Inbox(ctx, *actionable)
 	}
+	clock.Mark("query")
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "inbox: %v\n", err)
 		return 1
 	}
 	code := inboxRender(stdio, items, *jsonOut)
+	clock.Mark("render")
 	// Defect fix (filed 2026-07-26): a malformed mirror file used to drop
 	// out of the index without a word — see skipadvisory.go's own doc
 	// comment. inbox is cross-space, so this reports the union across every
@@ -99,6 +111,7 @@ func (c *InboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		// shared copy in skipadvisory.go — see skipAdvisoryUnavailable.
 		skipAdvisoryUnavailable(stdio, "inbox", skErr, *jsonOut)
 	}
+	clock.Mark("skip-advisory")
 	// Severity replaces the success code only — never an error. A render
 	// failure (code != 0) must stay distinguishable from "you have items",
 	// or a scheduler treats a broken run as work waiting and the other way

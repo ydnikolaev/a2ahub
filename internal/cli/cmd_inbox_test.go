@@ -3,6 +3,7 @@ package cli_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 	"github.com/ydnikolaev/a2ahub/internal/cli"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/release"
 )
 
@@ -241,4 +243,64 @@ func TestInboxCommand_Overdue(t *testing.T) {
 			t.Errorf("stderr = %q, want it to explain the two questions", errOut.String())
 		}
 	})
+}
+
+// `a2a inbox --timing` prints a per-phase breakdown to stderr and leaves the
+// JSON on stdout parseable. The table carries the cache's own cold-rebuild
+// phases (through the context) and the mirror refresh the transport ran before
+// the verb did (Store.LastSyncDuration), which is the part a slow live read
+// would otherwise hide.
+func TestInboxCommand_TimingFlag(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		wantReport bool
+	}{
+		{"asked", []string{"--json", "--timing"}, true},
+		{"unasked", []string{"--json"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			manifest := cliWriteManifest(t, dir, "axon", "seomatrix")
+			base := time.Date(2026, 7, 1, 8, 0, 0, 0, time.UTC)
+			cliWriteArtifact(t, dir, "seomatrix/exchanges/XW-seomatrix-20260701-a1.md", cliWR("XW-seomatrix-20260701-a1", "a1", "seomatrix", []string{"axon"}, "p1", false), "body")
+			cliWriteEvent(t, dir, "seomatrix", "01HFX00000000000000000001", cliEvt("XW-seomatrix-20260701-a1", "submit", "seomatrix", base))
+			// A .git entry makes the mirror refreshable; the fetch itself is a
+			// stand-in that takes a measurable time.
+			if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			store := cache.NewStore("axon", t.TempDir(), []cache.SpaceMirror{{SpaceID: "sp1", Dir: dir, RepoURL: dir, Manifest: manifest}}, func() time.Time { return base.Add(time.Hour) }, 0)
+			store.SetCloneOrFetchForTest(func(context.Context, string, string, host.Credential) error {
+				time.Sleep(20 * time.Millisecond) // real elapsed time is the quantity under test
+				return nil
+			})
+			if errs := store.SyncIfStale(context.Background()); len(errs) != 0 {
+				t.Fatalf("SyncIfStale: %v", errs)
+			}
+
+			io, out, errOut := newIO()
+			if code := cli.NewInboxCommand(store).Run(context.Background(), tc.args, io); code != 0 {
+				t.Fatalf("code = %d, stdout=%s stderr=%s", code, out.String(), errOut.String())
+			}
+			var items []cache.Item
+			if err := json.Unmarshal(out.Bytes(), &items); err != nil || len(items) != 1 {
+				t.Fatalf("stdout is not the JSON inbox: items=%d err=%v stdout=%s", len(items), err, out.String())
+			}
+			gotReport := strings.Contains(errOut.String(), "  TOTAL ")
+			if gotReport != tc.wantReport {
+				t.Fatalf("breakdown on stderr = %v, want %v; stderr:\n%s", gotReport, tc.wantReport, errOut.String())
+			}
+			if !tc.wantReport {
+				return
+			}
+			for _, label := range []string{"  sync ", "  walk-artifacts ", "  fold ", "  render "} {
+				if !strings.Contains(errOut.String(), label) {
+					t.Errorf("stderr has no %q row:\n%s", strings.TrimSpace(label), errOut.String())
+				}
+			}
+		})
+	}
 }
