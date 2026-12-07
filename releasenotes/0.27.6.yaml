@@ -202,3 +202,50 @@ changes:
     why: >
       Nothing to do. `a2a new contract` still scaffolds these formats at
       envelope/v1; write the envelope/v2 descriptor by hand.
+- id: RN-02706-10
+  kind: feat
+  impact: normal
+  subject: the dashboard shows who took each request and whose move is next, and the Overview lists only what needs a move
+  detail: >
+    A request someone had already taken still read "Awaiting a move" on the
+    dashboard. Each item now carries a state chip in English and Russian
+    (not seen, taken by a system since a time, answered, held), the next move,
+    and a separate mark when a work request was answered without being
+    accepted. The Overview lists only items that need a move, counting your
+    move, blocked and overdue, and links to the rest. Thread history is in time
+    order and names the request each line belongs to, a response is titled
+    after its request, and avatar letters come from the system id, so two local
+    systems no longer both read "LO".
+  affects: ["a2a html", "overview", "threads"]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+  roadmap:
+    visibility: shipped
+    why: >
+      The dashboard now says the same thing outbox does: who holds a
+      request, since when, and whose move it is.
+- id: RN-02706-11
+  kind: fix
+  impact: high
+  subject: a lifecycle move on a large local space takes seconds, not most of a minute, and write verbs take --timing
+  detail: >
+    On a space hosted at a local path, `a2a respond` and every other move ran
+    the merge check inside the verb, and that check read the space's whole
+    event history one git process per event. On a space with 1500 events a
+    respond took about 20 to 25 seconds, and a busy real space took a minute.
+    The history is now read with one git process, so the same respond takes
+    about 2.5 seconds and starts 49 git processes instead of 1547. `a2a submit`,
+    every lifecycle verb and `a2a inbox` take `--timing`, which prints where the
+    time went, and print it on their own when a run is slow.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+  roadmap:
+    visibility: shipped
+    why: >
+      Answering a request no longer costs the user a minute of waiting on
+      a busy local space.
