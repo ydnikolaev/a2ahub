@@ -49,6 +49,14 @@ const (
 	waitHostedMaxInterval = 5 * time.Minute
 	// waitCursorMaxBytes bounds a cursor file read. A cursor is one git sha.
 	waitCursorMaxBytes = 256
+	// waitMaxFailedObservations is how many consecutive failed observations of
+	// one selected space end the wait early as unmeasured. One failed fetch is a
+	// blip (a dropped connection, a mirror mid-update) and the next poll usually
+	// recovers, so a single failure must not end a long wait; three in a row
+	// (a baseline that could not be made counts as the first) is an outage, and
+	// a wait that keeps blocking on it would report "quiet" at its deadline, or,
+	// with no deadline, never report anything at all.
+	waitMaxFailedObservations = 3
 )
 
 // WaitSelectorKind names what a wait is listening for.
@@ -141,7 +149,8 @@ type WaitEvent struct {
 	At         string          `json:"at"`
 }
 
-// WaitRequest is one wait. The deadline is the caller's context's.
+// WaitRequest is one wait. The deadline is the caller's context's; a context
+// with none waits until an event lands or a space stays unobservable.
 type WaitRequest struct {
 	// Spaces restricts the wait to these configured space ids; empty means all.
 	Spaces   []string
@@ -155,7 +164,9 @@ type WaitRequest struct {
 
 // WaitResult is a wait's outcome. Events is non-empty exactly when the wait
 // ended on a landing; TimedOut is set when the context's deadline ended it.
-// Unmeasured lists the spaces whose latest observation failed.
+// Unmeasured lists the spaces whose latest observation failed. A wait that
+// ended with no events, TimedOut false and Unmeasured non-empty ended early:
+// a selected space failed waitMaxFailedObservations observations in a row.
 type WaitResult struct {
 	Events     []WaitEvent
 	TimedOut   bool
@@ -399,13 +410,21 @@ type spaceWatch struct {
 	// saved for it until then.
 	started bool
 	// failed: the latest observation of this space did not succeed.
-	failed   bool
-	interval time.Duration
-	next     time.Time
+	failed bool
+	// failStreak counts consecutive failed observations; any success resets it.
+	failStreak int
+	interval   time.Duration
+	next       time.Time
 }
 
 // Wait blocks until at least one event concerning the selector lands, the
-// context ends, or the first observation cannot be made. See spec 02 §T3-T4.
+// context ends, a selected space fails waitMaxFailedObservations observations
+// in a row, or the first observation cannot be made. See spec 02 §T3-T4.
+//
+// The early end is WaitResult{Unmeasured: ...} with TimedOut false: a wait with
+// no deadline would otherwise block on a broken space for ever, and one with a
+// deadline would report it only when the deadline passed. The failed space keeps
+// its cursor, as it does at a deadline.
 //
 // A returned error means no observation was possible at all: an unknown space,
 // or EVERY watched space without a baseline (no mirror, a local space that
@@ -442,7 +461,8 @@ func (w *Waiter) Wait(ctx context.Context, req WaitRequest) (WaitResult, error) 
 	}
 	now := w.env.now()
 	for _, wt := range watches {
-		wt.next = now // a local space's first poll is immediate
+		w.countObservation(wt) // a baseline that failed is the first failure
+		wt.next = now          // a local space's first poll is immediate
 		if !wt.local {
 			wt.next = now.Add(wt.interval) // the read verb just refreshed this mirror
 		}
@@ -464,6 +484,11 @@ func (w *Waiter) Wait(ctx context.Context, req WaitRequest) (WaitResult, error) 
 			if ctx.Err() != nil {
 				return w.timedOut(watches, ctx.Err())
 			}
+			w.countObservation(wt)
+		}
+		if len(events) == 0 && unobservable(watches) {
+			w.persist(watches, true)
+			return WaitResult{Unmeasured: unmeasured(watches)}, nil
 		}
 	}
 
@@ -545,6 +570,27 @@ func (w *Waiter) timedOut(watches []*spaceWatch, cause error) (WaitResult, error
 	}
 	w.persist(watches, true)
 	return WaitResult{TimedOut: true, Unmeasured: unmeasured(watches)}, nil
+}
+
+// countObservation records the outcome of one observation of wt: a failed one
+// extends the streak, anything else ends it.
+func (w *Waiter) countObservation(wt *spaceWatch) {
+	if wt.failed {
+		wt.failStreak++
+		return
+	}
+	wt.failStreak = 0
+}
+
+// unobservable reports whether some selected space has failed
+// waitMaxFailedObservations observations in a row.
+func unobservable(watches []*spaceWatch) bool {
+	for _, wt := range watches {
+		if wt.failStreak >= waitMaxFailedObservations {
+			return true
+		}
+	}
+	return false
 }
 
 func unmeasured(watches []*spaceWatch) []string {
@@ -726,12 +772,12 @@ func (w *Waiter) step(ctx context.Context, wt *spaceWatch) []WaitEvent {
 	return got.Events
 }
 
-// persist writes every space's cursor at the end of a wait. After a timeout a
-// space whose latest observation failed keeps its old cursor: "nothing landed"
-// was not measured there.
-func (w *Waiter) persist(watches []*spaceWatch, timedOut bool) {
+// persist writes every space's cursor at the end of a wait. After a timeout or
+// an early unmeasured end (partial) a space whose latest observation failed
+// keeps its old cursor: "nothing landed" was not measured there.
+func (w *Waiter) persist(watches []*spaceWatch, partial bool) {
 	for _, wt := range watches {
-		if !wt.started || (timedOut && wt.failed) {
+		if !wt.started || (partial && wt.failed) {
 			continue
 		}
 		w.saveCursor(wt)

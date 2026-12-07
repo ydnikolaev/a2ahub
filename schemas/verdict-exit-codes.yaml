@@ -548,12 +548,14 @@ entries:
       unmeasured: 3
     reason: >-
       0 means a counterparty's event that concerns this system landed and was
-      printed. 3 means the timeout passed while the latest observation of at
-      least one selected space had failed, so "nothing landed" was not
-      measured there and must not be read as quiet. 124 (timeout, every space
-      observed) is a transport outcome like usage's 2 and like await's
-      timeout, outside the verdict vocabulary: it is neither clean nor an
-      objection.
+      printed. 3 means a selected space could not be observed, so "nothing
+      landed" was not measured there and must not be read as quiet: either the
+      timeout passed while the latest observation of that space had failed, or
+      the wait ended early after three consecutive failed observations of it.
+      124 (timeout, every space observed) is a transport outcome like usage's
+      2 and like await's timeout, outside the verdict vocabulary: it is
+      neither clean nor an objection. With --until-event there is no deadline,
+      so 124 never occurs.
 
   - verb: doctor
     site: []

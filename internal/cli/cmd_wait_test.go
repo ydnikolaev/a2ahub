@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 )
@@ -146,6 +147,88 @@ func TestWait_Unmeasured(t *testing.T) {
 	_, stdout, _ = runWait(t, src, "--json")
 	if !strings.Contains(stdout, `"unmeasured":["sp2"]`) {
 		t.Fatalf("json = %s, want unmeasured to name sp2", stdout)
+	}
+}
+
+// TestWait_UnmeasuredEarly: a wait that ended early (TimedOut false) on a space
+// that could not be observed is exit 3 and must not claim it timed out.
+func TestWait_UnmeasuredEarly(t *testing.T) {
+	t.Parallel()
+	src := &fakeWaitSource{res: cache.WaitResult{Unmeasured: []string{"sp2"}}}
+	code, stdout, stderr := runWait(t, src, "--until-event")
+	if code != 3 {
+		t.Fatalf("exit = %d, want 3 (stderr %q)", code, stderr)
+	}
+	if want := "wait: could not observe: sp2\n"; stderr != want || stdout != "" {
+		t.Fatalf("stdout = %q stderr = %q, want nothing on stdout and %q on stderr", stdout, stderr, want)
+	}
+
+	src = &fakeWaitSource{res: cache.WaitResult{TimedOut: true, Unmeasured: []string{"sp2"}}}
+	_, _, stderr = runWait(t, src)
+	if want := "wait: timed out and could not observe: sp2\n"; stderr != want {
+		t.Fatalf("stderr = %q, want %q at a deadline", stderr, want)
+	}
+
+	src = &fakeWaitSource{res: cache.WaitResult{Unmeasured: []string{"sp2"}}}
+	code, stdout, _ = runWait(t, src, "--until-event", "--json")
+	if code != 3 || !strings.Contains(stdout, `"timed_out":false`) || !strings.Contains(stdout, `"unmeasured":["sp2"]`) {
+		t.Fatalf("exit = %d json = %s, want 3, timed_out false and sp2 unmeasured", code, stdout)
+	}
+}
+
+// TestWait_UntilEvent: the flag removes the outer deadline and is exclusive
+// with --timeout.
+func TestWait_UntilEvent(t *testing.T) {
+	t.Parallel()
+	t.Run("no deadline reaches the source", func(t *testing.T) {
+		t.Parallel()
+		src := &fakeWaitSource{res: cache.WaitResult{Events: []cache.WaitEvent{waitTestEvent()}}}
+		code, _, stderr := runWait(t, src, "--owed", "--until-event")
+		if code != 0 {
+			t.Fatalf("exit = %d, want 0 (stderr %q)", code, stderr)
+		}
+		if src.calls != 1 || src.deadline {
+			t.Fatalf("calls = %d deadline = %v, want one call with no deadline on its context", src.calls, src.deadline)
+		}
+		if src.got.Selector.Kind != cache.WaitOwed {
+			t.Fatalf("selector = %+v, want --owed to pass through", src.got.Selector)
+		}
+	})
+	t.Run("a caller's deadline still bounds it", func(t *testing.T) {
+		t.Parallel()
+		src := &fakeWaitSource{res: cache.WaitResult{TimedOut: true}}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		defer cancel()
+		var out, errb bytes.Buffer
+		NewWaitCommand(src).Run(ctx, []string{"--until-event"}, IO{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb})
+		if !src.deadline {
+			t.Fatal("--until-event dropped the caller's own deadline")
+		}
+	})
+	t.Run("the default keeps its deadline", func(t *testing.T) {
+		t.Parallel()
+		src := &fakeWaitSource{res: cache.WaitResult{TimedOut: true}}
+		runWait(t, src)
+		if !src.deadline {
+			t.Fatal("a wait without --until-event ran with no deadline")
+		}
+	})
+	for name, args := range map[string][]string{
+		"with --timeout":       {"--until-event", "--timeout", "5m"},
+		"with --timeout first": {"--timeout", "5m", "--until-event"},
+		"with the default 30m": {"--until-event", "--timeout", "30m"},
+	} {
+		t.Run("usage error "+name, func(t *testing.T) {
+			t.Parallel()
+			src := &fakeWaitSource{res: cache.WaitResult{TimedOut: true}}
+			code, _, stderr := runWait(t, src, args...)
+			if code != 2 || src.calls != 0 {
+				t.Fatalf("exit = %d calls = %d, want usage error 2 before any wait (stderr %q)", code, src.calls, stderr)
+			}
+			if !strings.Contains(stderr, "--until-event") {
+				t.Fatalf("stderr = %q, want the usage line to show --until-event", stderr)
+			}
+		})
 	}
 }
 

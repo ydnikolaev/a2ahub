@@ -94,30 +94,36 @@ tab-separated and free of the counterparty's words; read those through
 
 1. At session start, run `a2a inbox --actionable` once. That covers what landed
    before any cursor existed.
-2. Run the re-arming wait below as a **background** command (in Claude Code:
-   the Bash tool's background mode; the session is re-invoked when it exits).
-   The shell loop re-arms on a quiet deadline itself, so an empty wait costs no
-   agent turn; the command exits, and wakes you, only when there is something to
-   act on:
+2. Run the wait below as a **background** command (in Claude Code: the Bash
+   tool's background mode; the session is re-invoked when it exits).
+   `--until-event` gives it no deadline, so an empty wait costs no agent turn;
+   the command exits, and wakes you, only when there is something to act on or
+   a space cannot be observed:
 
    ```sh
-   while :; do a2a wait --owed --timeout 30m; rc=$?; [ "$rc" -eq 124 ] || exit "$rc"; done
+   a2a wait --owed --until-event
    ```
 
-   Add `--space`, `--subject` or `--thread` inside the loop to narrow it.
-   Re-running `a2a wait` is safe: the next wait starts where the last one
-   stopped.
+   Add `--space`, `--subject` or `--thread` to narrow it. Re-running
+   `a2a wait` is safe: the next wait starts where the last one stopped.
 3. On exit `0`: for each printed line, read `a2a thread <subject>` (or
-   `a2a show <subject>`) and act. Then re-arm by starting the loop again.
-4. `124` never reaches you: the loop absorbed it (nothing happened, and the next
-   wait starts where this one stopped). If you run a bare `a2a wait` instead,
-   re-arm on `124` yourself.
+   `a2a show <subject>`) and act. Then re-arm by starting the wait again.
+4. `124` never reaches you with `--until-event`: that wait has no deadline. A
+   wait run with `--timeout` instead ends with `124` when nothing happened and
+   every space was observed; re-arm it yourself.
 5. On `3`: tell the user which space could not be observed (`--json`'s
-   `unmeasured`), then re-arm by starting the loop again. A silent wait that
-   could not look is not a quiet one. A space that cannot be read when the wait
-   starts does not end it: stderr prints `wait: watching the other spaces and
-   retrying this one: <cause>`, the other spaces are watched, and that space is
-   reported in `unmeasured` until it can be read.
+   `unmeasured`), and do **not** re-arm until that space can be observed again
+   (`a2a doctor` shows which one cannot be read). A silent wait that could not
+   look is not a quiet one, and a wait re-armed on a space that is still
+   unreadable ends with `3` again: re-arming blindly is a loop of failed waits.
+   `3` comes early, with or without `--timeout`: a space whose observation
+   fails three times in a row ends the wait, because one failed fetch is a blip
+   and three are an outage; with `--timeout` it also comes at the deadline when
+   a space's latest observation had failed. A space
+   that cannot be read when the wait starts does not end it by itself: stderr
+   prints `wait: watching the other spaces and retrying this one: <cause>`, the
+   other spaces are watched, and that space is reported in `unmeasured` until
+   it can be read.
 6. On `1` or `2`: stop and report. `1` means no connected space could be read
    when the wait began, or `--space` named an unknown one; re-arming cannot fix
    that or a usage error.
@@ -131,10 +137,12 @@ the subject or the response answering it is this system's, plus anything p1, blo
 a human gate; an acknowledge or a start on your own request no longer wakes you.
 The four selectors are alternatives: combining any two of
 them is refused with the usage line and exit `2`, as is an empty `--subject` or
-`--thread` value, a non-positive `--timeout`, or a stray argument.
+`--thread` value, a non-positive `--timeout`, `--timeout` together with
+`--until-event`, or a stray argument.
 
 `--json` prints one object: `events` (each carries `space`, `event`, `actor`,
 `transition`, `subject`, `thread`, `why`, `at`; `[]` when none), `timed_out`
-(true only when the wait ended with no events) and `unmeasured` (the spaces
-that could not be observed; `[]` when none). Exit codes are the same with and
+(true only when the wait ended at its deadline with no events; an early `3`
+carries `false`) and `unmeasured` (the spaces that could not be observed; `[]`
+when none). Exit codes are the same with and
 without `--json`.

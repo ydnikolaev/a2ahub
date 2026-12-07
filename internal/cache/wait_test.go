@@ -755,6 +755,103 @@ func TestWait_Unmeasured_FailedFetch(t *testing.T) {
 	}
 }
 
+// TestWait_EarlyUnmeasured: a selected space that fails
+// waitMaxFailedObservations observations in a row ends the wait at once as
+// unmeasured (TimedOut false), without any deadline; fewer, or any success in
+// between, does not.
+func TestWait_EarlyUnmeasured(t *testing.T) {
+	t.Parallel()
+	t.Run("three failed polls end it early and the cursor stays", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpaces(t, true, "loc")
+		f.heads["loc"] = waitShaB // main is past the saved cursor, judged cleanly at the start
+		if err := writeWaitCursor(filepath.Join(f.store.cacheDir, "wait", "loc.mine.cursor"), waitShaA); err != nil {
+			t.Fatal(err)
+		}
+		f.refErr["loc"] = errors.New("bare repository unreadable")
+
+		res, err := f.wait(context.Background()) // no deadline: only the debounce can end it
+		if err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		if res.TimedOut || len(res.Events) != 0 || !reflect.DeepEqual(res.Unmeasured, []string{"loc"}) {
+			t.Fatalf("res = %+v, want an early end naming loc as unmeasured, TimedOut false", res)
+		}
+		// A local space's first poll is immediate: polls at t0, t0+2s, t0+4s.
+		if want := []time.Duration{waitLocalPollInterval, waitLocalPollInterval}; !reflect.DeepEqual(f.clock.sleeps, want) {
+			t.Fatalf("sleeps = %v, want %v (three observations)", f.clock.sleeps, want)
+		}
+		if got, _ := f.cursor("loc"); got != waitShaA {
+			t.Fatalf("cursor of the failed space moved to %s, want it left at %s", got, waitShaA)
+		}
+	})
+	t.Run("two failures then a success do not end it", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpaces(t, true, "loc")
+		f.refErr["loc"] = errors.New("bare repository unreadable")
+		f.judge = func(id, _, _ string) judgement { return judgement{Events: []WaitEvent{fakeEvent(id, "01X")}} }
+		f.clock.onSleep = func(n int, _ time.Duration) error {
+			switch n {
+			case 1: // polls 1 and 2 have failed once this sleep ends...
+			case 2:
+				f.refErr["loc"] = nil // ...poll 3 succeeds and resets the streak
+			case 5: // two more failures would not be a third in a row
+				f.refErr["loc"] = errors.New("bare repository unreadable")
+			case 6:
+				f.refErr["loc"] = nil
+			case 7:
+				f.refs["loc"], f.heads["loc"] = waitShaB, waitShaB
+			}
+			return nil
+		}
+		res, err := f.wait(context.Background())
+		if err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		if len(res.Events) != 1 || res.TimedOut || len(res.Unmeasured) != 0 {
+			t.Fatalf("res = %+v, want the wait to survive non-consecutive failures and end on its event", res)
+		}
+	})
+	t.Run("hosted: three failed fetches end it, backing off between them", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpaces(t, false, "gh")
+		f.store.SetCloneOrFetchForTest(func(context.Context, string, string, host.Credential) error { return errors.New("network unreachable") })
+		res, err := f.wait(context.Background())
+		if err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		if res.TimedOut || !reflect.DeepEqual(res.Unmeasured, []string{"gh"}) {
+			t.Fatalf("res = %+v, want an early end naming gh as unmeasured", res)
+		}
+		if want := []time.Duration{readRefreshTTL, 2 * readRefreshTTL, 4 * readRefreshTTL}; !reflect.DeepEqual(f.clock.sleeps, want) {
+			t.Fatalf("sleeps = %v, want %v (three polls, each backing off)", f.clock.sleeps, want)
+		}
+	})
+	t.Run("an event landing with the third failure still wins", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeSpaces(t, true, "good", "bad")
+		f.refErr["bad"] = errors.New("bare repository unreadable")
+		f.judge = func(id, _, _ string) judgement { return judgement{Events: []WaitEvent{fakeEvent(id, "01"+id)}} }
+		f.clock.onSleep = func(n int, _ time.Duration) error {
+			if n == 2 { // bad's third failure and good's event land in the same sweep
+				f.refs["good"], f.heads["good"] = waitShaB, waitShaB
+			}
+			return nil
+		}
+		res, err := f.wait(context.Background())
+		if err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		// Not asserted: res.Unmeasured. The exit's final sweep (collectLanded)
+		// re-reads each mirror's head, which succeeds for bad, so a failed ref
+		// read does not survive it; that is how the sweep already behaved before
+		// the debounce and is outside this test's claim.
+		if len(res.Events) != 1 || res.Events[0].Space != "good" || res.TimedOut {
+			t.Fatalf("res = %+v, want good's event: an event landing in the same sweep as bad's third failure wins", res)
+		}
+	})
+}
+
 // TestWait_CallerCancelIsAnErrorNotATimeout: a cancellation that is not the
 // wait's own deadline is an error, never a quiet 124.
 func TestWait_CallerCancelIsAnErrorNotATimeout(t *testing.T) {
@@ -849,23 +946,25 @@ func TestWait_OneSpaceUnreadableAtStart(t *testing.T) {
 			t.Fatal("a space with no baseline wrote a cursor")
 		}
 	})
+	// Meaning changed by the debounce (federation P5): this used to run to the
+	// scripted deadline at the second sleep. The baseline that could not be made
+	// is the first failed observation and the polls before and after the one
+	// sleep are the second and third, so the wait now ends there, early, naming
+	// bad, with no deadline involved.
 	t.Run("a quiet wait names it", func(t *testing.T) {
 		t.Parallel()
 		f := newFakeSpaces(t, true, "good", "bad")
 		f.badUnreadable = true
 		broken(f)
-		f.clock.onSleep = func(n int, _ time.Duration) error {
-			if n == 2 {
-				return context.DeadlineExceeded
-			}
-			return nil
-		}
 		res, err := f.wait(context.Background())
 		if err != nil {
 			t.Fatalf("Wait: %v", err)
 		}
-		if !res.TimedOut || !reflect.DeepEqual(res.Unmeasured, []string{"bad"}) {
-			t.Fatalf("res = %+v, want a timeout naming bad", res)
+		if res.TimedOut || len(res.Events) != 0 || !reflect.DeepEqual(res.Unmeasured, []string{"bad"}) {
+			t.Fatalf("res = %+v, want an early end (not a timeout) naming bad", res)
+		}
+		if len(f.clock.sleeps) != 1 {
+			t.Fatalf("sleeps = %v, want exactly 1: the baseline failure counts as the first of three", f.clock.sleeps)
 		}
 	})
 	t.Run("it joins once readable", func(t *testing.T) {

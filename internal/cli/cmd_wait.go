@@ -22,15 +22,18 @@ type WaitSource interface {
 
 // Exit codes (declared in schemas/verdict-exit-codes.yaml, row `wait`):
 // 0 events printed; 124 timed out with every space observed (the coreutils
-// `timeout` convention, so a shell loop reads it as "nothing happened"); 3 timed
-// out and at least one space's latest observation failed, so silence proves
-// nothing; 1 an error before the first observation; 2 usage.
+// `timeout` convention, so a shell loop reads it as "nothing happened"; it never
+// occurs with --until-event, which has no deadline); 3 a selected space could
+// not be observed, either at the deadline with its latest observation failed or
+// early, after three consecutive failed observations, so silence proves
+// nothing; 1 an error before the first observation; 2 usage (including
+// --timeout together with --until-event).
 const (
 	waitExitTimeout    = 124
 	waitExitUnmeasured = 3
 )
 
-const waitUsage = "usage: a2a wait [--space <id>] [--mine | --owed | --subject <id> | --thread <id>] [--timeout <duration>] [--json]"
+const waitUsage = "usage: a2a wait [--space <id>] [--mine | --owed | --subject <id> | --thread <id>] [--timeout <duration> | --until-event] [--json]"
 
 // WaitCommand owns only transport: flags in, one fact-only line per event out.
 // Selection, the cursor and the watch loop live in internal/cache.
@@ -47,7 +50,7 @@ func (c *WaitCommand) Name() string { return "wait" }
 
 // Synopsis implements Command.
 func (c *WaitCommand) Synopsis() string {
-	return "block until another system's move concerning you lands: wait [--space <id>] [--mine | --owed | --subject <id> | --thread <id>] [--timeout <duration>] [--json]"
+	return "block until another system's move concerning you lands: wait [--space <id>] [--mine | --owed | --subject <id> | --thread <id>] [--timeout <duration> | --until-event] [--json]"
 }
 
 type waitJSON struct {
@@ -66,6 +69,7 @@ func (c *WaitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	subject := fs.String("subject", "", "events on this artifact id")
 	thread := fs.String("thread", "", "events on this thread id")
 	timeout := fs.Duration("timeout", 30*time.Minute, "maximum wait duration (must be positive)")
+	untilEvent := fs.Bool("until-event", false, "no deadline: wait until an event lands or a space cannot be observed (excludes --timeout)")
 	jsonOut := fs.Bool("json", false, "JSON output (guaranteed shape)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -88,7 +92,7 @@ func (c *WaitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		sel = cache.WaitSelector{Kind: cache.WaitThread, ID: *thread}
 	}
 	emptyValue := (waitFlagSet(fs, "subject") && *subject == "") || (waitFlagSet(fs, "thread") && *thread == "")
-	if fs.NArg() != 0 || selectors > 1 || emptyValue || *timeout <= 0 {
+	if fs.NArg() != 0 || selectors > 1 || emptyValue || *timeout <= 0 || (*untilEvent && waitFlagSet(fs, "timeout")) {
 		_, _ = fmt.Fprintln(stdio.Stderr, waitUsage)
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-watch"))
 		return 2
@@ -103,8 +107,14 @@ func (c *WaitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		req.Spaces = []string{*spaceID}
 	}
 
-	waitCtx, cancel := context.WithTimeout(ctx, *timeout)
-	defer cancel()
+	// --until-event applies no deadline: the caller's context alone (or an
+	// event, or an unobservable space) ends the wait.
+	waitCtx := ctx
+	if !*untilEvent {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(ctx, *timeout)
+		defer cancel()
+	}
 	res, err := c.src.Wait(waitCtx, req)
 	if err != nil {
 		return spaceRefuse(stdio, "wait: watch the connected spaces", waitScrub(err.Error()),
@@ -137,7 +147,12 @@ func (c *WaitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 0
 	}
 	if len(res.Unmeasured) > 0 {
-		_, _ = fmt.Fprintf(stdio.Stderr, "wait: timed out and could not observe: %s\n", waitScrub(strings.Join(res.Unmeasured, ", ")))
+		// An early end is not a timeout and must not say so.
+		lead := "wait: could not observe"
+		if res.TimedOut {
+			lead = "wait: timed out and could not observe"
+		}
+		_, _ = fmt.Fprintf(stdio.Stderr, "%s: %s\n", lead, waitScrub(strings.Join(res.Unmeasured, ", ")))
 		return waitExitUnmeasured
 	}
 	if res.TimedOut {

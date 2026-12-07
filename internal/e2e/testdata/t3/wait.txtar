@@ -10,6 +10,13 @@
 ! exec a2a wait --timeout 0s
 stderr 'usage: a2a wait'
 
+# --until-event has no deadline, so a deadline beside it is a usage error. (A
+# no-deadline wait cannot be a step here: it ends only on an event, which this
+# fixture cannot make land.)
+! exec a2a wait --until-event --timeout 5m
+stderr 'usage: a2a wait'
+stderr '--until-event'
+
 # Two selectors together are a usage error too.
 ! exec a2a wait --mine --thread thread:fixture
 stderr 'usage: a2a wait'
