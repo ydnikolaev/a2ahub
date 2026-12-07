@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import vm from 'node:vm';
 import { injectCardManifest, runtimeDesignPage } from '../src/lib/design-source.ts';
+import { projectDemo } from '../src/lib/demo-projection.ts';
 
 function dashboardController({ fetch, EventSource, hash = '', protocol = 'http:', hostname = '127.0.0.1', demo, focus = null }) {
   class DCLogic {
@@ -24,6 +26,9 @@ function dashboardController({ fetch, EventSource, hash = '', protocol = 'http:'
     setTimeout,
     clearTimeout,
     URLSearchParams,
+    // PackedBlock inflates with the platform's own gzip stream, so the harness
+    // hands its context the same globals a browser has.
+    atob, Blob, DecompressionStream, Response,
     AbortController,
     document: {
       documentElement,
@@ -56,6 +61,10 @@ function dashboardController({ fetch, EventSource, hash = '', protocol = 'http:'
   const resolverLogic = runtimeDesignPage(`${resolverImport[1]}.dc.html`).logic;
   vm.runInNewContext(`(() => { ${resolverLogic}\nreturn Component; })();`, context);
   assert.equal(typeof context.A2A_VOCABULARY_RESOLVER?.lookup, 'function', 'root resolver import must expose one lookup');
+  const packedImport = rootSource.match(/<dc-import name="(PackedBlock)"[^>]*><\/dc-import>/);
+  assert.ok(packedImport, 'root must literally import the packed-block decoder');
+  vm.runInNewContext(`(() => { ${runtimeDesignPage(`${packedImport[1]}.dc.html`).logic}\nreturn Component; })();`, context);
+  assert.equal(typeof context.A2A_PACKED_BLOCK?.decode, 'function', 'root packed-block import must expose one decode');
   const rootViews = [...rootSource.matchAll(/<dc-import name="([A-Z][A-Za-z0-9]*)" ctx="\{\{ ([A-Za-z][A-Za-z0-9]*) \}\}"[^>]*><\/dc-import>/g)]
     .filter(([, name]) => name !== 'DashboardShell' && name !== 'Modal');
   const projectedDashboard = runtimeDesignPage('14-local-dashboard-v4.dc.html');
@@ -113,8 +122,8 @@ function dashboardController({ fetch, EventSource, hash = '', protocol = 'http:'
   const leaveActions = [...cardActions, 'closeCard'];
   const expectedActions = {
     Overview: [...leaveActions, 'navigate', 'openAggregate', 'patch'].sort(),
-    ExchangeView: [...leaveActions, 'navigate', 'patch'].sort(),
-    ThreadsView: [...leaveActions, 'navigate', 'patch'].sort(),
+    ExchangeView: [...leaveActions, 'artifactDetail', 'itemRow', 'navigate', 'patch'].sort(),
+    ThreadsView: [...leaveActions, 'artifactDetail', 'navigate', 'patch'].sort(),
     ContractsView: [...cardActions, 'copy', 'navigate', 'patch', 'sourceURL'].sort(),
     MapView: [...cardActions, 'navigate', 'patch'].sort(),
     SpacesView: cardActions,
@@ -191,7 +200,10 @@ const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 const digest = character => `sha256:${character.repeat(64)}`;
 const etag = value => `W/"${value}"`;
 const responseHeaders = value => ({ get(name) { return String(name).toLowerCase() === 'etag' ? value : null; } });
-const dashboardData = () => JSON.parse(readFileSync(new URL('../public/demo-data.json', import.meta.url), 'utf8'));
+// The public fixture file carries the three expanded release notes as a plain
+// array; the dashboard reads them packed, so the fixture goes through the same
+// projection the site's /dashboard.html does.
+const dashboardData = () => projectDemo(JSON.parse(readFileSync(new URL('../public/demo-data.json', import.meta.url), 'utf8')), 'full');
 
 function dashboardImportGraph() {
   const pending = ['14-local-dashboard-v4.dc.html'];
@@ -286,7 +298,9 @@ test('dashboard card seam is manifest-backed and keeps identity opaque', () => {
   assert.strictEqual(controller.resolveCard(movedItemData, itemSelection), itemSelection, 'duplicate carried item membership is existence-only');
   movedItemData.archive = movedItemData.archive.filter(item => controller.cardID('item', item) !== itemSelection.id);
   movedItemData.outbox = movedItemData.outbox.filter(item => controller.cardID('item', item) !== itemSelection.id);
-  assert.equal(controller.resolveCard(movedItemData, itemSelection), null, 'removing an item from every manifest path makes it gone');
+  assert.strictEqual(controller.resolveCard(movedItemData, itemSelection), itemSelection, 'a document a thread still lists stays selectable after the exchange lists drop it');
+  for (const view of movedItemData.threadViews) view.artifacts = view.artifacts.filter(artifact => !(view.space === data.inbox[0].space && artifact.id === data.inbox[0].id));
+  assert.equal(controller.resolveCard(movedItemData, itemSelection), null, 'removing an item from every list the page shows makes it gone');
 
   const oldVersion = contract.versions[0];
   const versionSelection = { kind:'cver', id:controller.cardID('cver', { space:contract.space, id:contract.id, version:oldVersion.version }), accent:'document-accent' };
@@ -1048,7 +1062,9 @@ test('P11 Threads renders the carried reason sentence and honest transcript wind
 
 test('contract version selection switches one atomic package without cross-version facts', () => {
   const controller = dashboardController({ fetch: async () => ({ ok: false }), EventSource: null });
-  controller.state.data = JSON.parse(readFileSync(new URL('../../internal/html/testdata/demo.json', import.meta.url), 'utf8'));
+  // Views read the DECODED release notes; the raw Go fixture carries none, and
+  // this test sets state directly instead of adopting a packed snapshot.
+  controller.state.data = { ...JSON.parse(readFileSync(new URL('../../internal/html/testdata/demo.json', import.meta.url), 'utf8')), releaseNotes: [] };
   controller.state.view = 'contracts';
   controller.state.conSel = 'XC-atlas-order-envelope';
   const contract = controller.state.data.contracts.find(candidate => candidate.id === controller.state.conSel);
@@ -1616,7 +1632,7 @@ test('file and non-loopback dashboards are inert and teardown aborts late refres
 });
 
 test('DashboardShell exposes carried live chrome only when refresh is eligible', () => {
-  const data = dashboardData();
+  const data = { ...dashboardData(), releaseNotes: [] }; // decoded shape: state is set directly, not adopted
   data.spaces = [{ id:'carried-order' }];
   data.nodes = [
     { system:'zeta', org:'Zed', spaces:['carried-order'] },
@@ -1933,8 +1949,12 @@ test('the public changelog renders embedded releases before hydration', () => {
   const { logic } = runtimeDesignPage('15-changelog-v4.dc.html');
 
   assert.match(logic, /const INDEX = window\.A2A_RELEASE_INDEX \|\| \[/);
-  assert.match(logic, /state = \{ data: globalThis\.A2A_DEMO \|\| null,/);
-  assert.match(logic, /if \(this\.state\.data\) return;/);
+  // Embedded releases are PACKED (gzip+base64); the page decodes them through
+  // PackedBlock before it renders, and refuses a plain array rather than showing
+  // an empty changelog.
+  assert.match(logic, /if \(window\.A2A_DEMO\) \{ this\.adopt\(window\.A2A_DEMO\); return; \}/);
+  assert.match(logic, /typeof raw\.releaseNotes !== "string"/);
+  assert.match(logic, /A2A_PACKED_BLOCK/);
   assert.match(logic, /isLatest: INDEX\.length > 0 && r\.version === INDEX\[0\]\[0\]/);
 });
 
@@ -2033,5 +2053,187 @@ test('a narrowed vocabulary projection carries every family its page resolves', 
       needed,
       `${projection} declares [${[...declared].sort()}] but ${page} resolves [${needed}]`
     );
+  }
+});
+
+// --- Offline documents: the packed block, read lazily (federation P4, 4b-2) ---
+
+async function adoptedDashboard(mutate = data => data) {
+  const controller = dashboardController({ fetch: async () => ({ ok: false }), EventSource: null });
+  assert.equal(controller.hydrate(mutate(dashboardData())), true, 'the packed fixture must be accepted as a complete dashboard');
+  // The inflate is asynchronous; wait on the observable state it produces.
+  for (let turn = 0; turn < 200 && controller.state.data.documentBlock === undefined && !controller.state.data.packedFieldError; turn += 1) await nextTurn();
+  return controller;
+}
+
+test('PackedBlock inflates gzip+base64 once, memoised by the packed string', async () => {
+  const controller = dashboardController({ fetch: async () => ({ ok: false }), EventSource: null });
+  const packer = controller.testContext.A2A_PACKED_BLOCK;
+  const pack = value => gzipSync(Buffer.from(JSON.stringify(value)), { level: 9 }).toString('base64');
+  const first = pack({ a: 1 });
+  assert.equal(packer.peek(first), undefined, 'a field nobody decoded has no synchronous value');
+  // Values come out of the harness's own realm, so they are compared as JSON.
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(await packer.decode(first, null)), { a: 1 });
+  assert.deepEqual(plain(packer.peek(first)), { a: 1 }, 'a decoded field is available in the same frame');
+  assert.equal(await packer.decode(first, null), packer.peek(first), 'the second decode is the memoised value');
+  assert.deepEqual(plain(await packer.decode('', { empty: true })), { empty: true }, 'an absent field decodes to the caller\'s empty value');
+  await assert.rejects(() => packer.decode('!!not base64!!', null));
+  await assert.rejects(() => packer.decode(Buffer.from('plain text').toString('base64'), null), 'base64 that is not gzip is refused');
+  assert.equal(packer.peek('!!not base64!!'), undefined, 'a failed decode is not remembered as a value');
+  // The memo is capped: a long-running dashboard does not keep every snapshot.
+  for (let index = 0; index < 8; index += 1) await packer.decode(pack({ index }), null);
+  assert.equal(packer.peek(first), undefined, 'the oldest snapshot was evicted past the cap');
+});
+
+test('a document with no eager detail opens from the packed block as plain text', async () => {
+  const controller = await adoptedDashboard();
+  const data = controller.state.data;
+  const hostile = data.inbox.find(item => item.id === 'XS-checkout-20260730-disputed');
+  assert.ok(hostile && !data.artifactDetails.some(detail => detail.id === hostile.id && detail.space === hostile.space), 'the fixture document must be one without an eager detail');
+  const detail = controller.detailFor(hostile.id, data.inbox);
+  assert.equal(detail.present, true);
+  assert.equal(detail.bodyHTML, '', 'a lazy body is never markup');
+  assert.match(detail.body, /<\/script><img src=x onerror=alert\('rendering-test'\)>/, 'the hostile body arrives verbatim, as text');
+  assert.ok(detail.events.length > 0, 'the lean events become the event rows');
+  assert.ok(detail.events.every(event => event.actionText), 'every lean transition reads through the vocabulary');
+  assert.ok(!('envelope' in detail) || !Object.keys(detail.envelope || {}).length, 'no envelope is invented for a document that was never given one');
+});
+
+test('a lean event shows its reason and note on any transition, a full one only on a note', async () => {
+  const controller = await adoptedDashboard();
+  const data = controller.state.data;
+  const declined = data.outbox.concat(data.inbox, data.archive).find(item => item.id === 'XH-atlas-20260724-declined');
+  assert.ok(declined, 'the fixture must carry a declined document');
+  const detail = controller.detailFor(declined.id, [declined]);
+  const decline = detail.events.find(event => event.transitionRaw === 'decline');
+  assert.ok(decline && decline.hasNoteText, 'the decline row carries its recorded reason');
+});
+
+test('a document outside the embedded window says it is not embedded, never that it is missing', async () => {
+  const controller = await adoptedDashboard(data => {
+    const truncated = structuredClone(data);
+    truncated.windows.documents = { truncated: true, total: 15, shown: 14 };
+    return truncated;
+  });
+  const data = controller.state.data;
+  const target = data.inbox.find(item => item.id === 'XS-checkout-20260730-disputed');
+  delete data.documentBlock[`${target.space}:${target.id}`];
+  const detail = controller.detailFor(target.id, data.inbox);
+  assert.equal(detail.present, false);
+  assert.match(detail.missingText, /not embedded in this file/);
+  assert.match(detail.missingText, /14 of 15/);
+});
+
+test('a document whose block has not been inflated yet says so instead of reading as missing', () => {
+  const controller = dashboardController({ fetch: async () => ({ ok: false }), EventSource: null });
+  const data = dashboardData();
+  controller.hydrate(data);
+  const loaded = controller.state.data;
+  assert.equal(loaded.documentBlock, undefined, 'nothing has been inflated in the same tick');
+  const item = loaded.inbox.find(candidate => candidate.id === 'XS-checkout-20260730-disputed');
+  const detail = controller.detailFor(item.id, loaded.inbox);
+  assert.equal(detail.present, false);
+  assert.match(detail.missingText, /unpacked/);
+});
+
+test('the Work subtitle claims completeness only while every window is whole, and otherwise names each bound', async () => {
+  const subtitle = controller => {
+    const shell = new controller.testClasses.DashboardShell();
+    shell.props = { ctx: controller.renderVals().shellPageCtx };
+    return shell.renderVals().workSub;
+  };
+  const whole = await adoptedDashboard();
+  whole.state.view = 'work';
+  assert.match(subtitle(whole), /^The complete exchange history/);
+
+  const bounded = await adoptedDashboard(data => {
+    const clone = structuredClone(data);
+    clone.windows.archive = { truncated: true, total: 900, shown: 64 };
+    clone.windows.documents = { truncated: true, total: 1016, shown: 474 };
+    return clone;
+  });
+  bounded.state.view = 'work';
+  const text = subtitle(bounded);
+  assert.doesNotMatch(text, /complete exchange history/i);
+  assert.match(text, /64 of 900 archived/);
+  assert.match(text, /474 of 1016 document texts embedded in this file/);
+  assert.doesNotMatch(text.match(/\(([^)]*)\)/)[1], /incoming|outgoing/, 'a whole collection is not named as a bound');
+});
+
+test('the Overview rest link opens the list its count stands for', async () => {
+  const controller = await adoptedDashboard(data => {
+    const clone = structuredClone(data);
+    const [first, second] = clone.inbox;
+    clone.aggregates.needMove = { ...clone.aggregates.needMove, rest: 2, restItems: [first, second], restWindow: { truncated: false, total: 2, shown: 2 } };
+    return clone;
+  });
+  controller.openAggregate('needMoveRest');
+  assert.equal(controller.state.view, 'work');
+  assert.equal(controller.state.dashboardSet, 'needMoveRest');
+  const values = controller.renderVals();
+  assert.equal(values.workRows.length, 2, 'the opened list is exactly the rest items the count named');
+});
+
+// The page opens a document from more places than the Exchange list: a thread
+// member, a work report's subject, an item card. The eager cap cuts the refs of
+// those places first (internal/html/assemble.go), so each of them has to read
+// the packed block too. They do it through the ONE artifactDetail the root
+// owns; a view that searched `artifactDetails` itself would be a second copy
+// that is eager-only and shows its document as missing.
+test('every view opens a document through the root artifactDetail, never its own artifactDetails search', () => {
+  for (const name of ['ExchangeView', 'ThreadsView', 'ArtifactDetail']) {
+    const source = designSource(`${name}.dc.html`);
+    assert.doesNotMatch(source, /\.artifactDetails\b/, `${name} must not search artifactDetails itself`);
+    assert.match(source, /actions\.artifactDetail\(/, `${name} must resolve documents through the root artifactDetail`);
+  }
+});
+
+test('a thread member with no eager detail resolves from the block, with its thread row for metadata', async () => {
+  const controller = await adoptedDashboard();
+  const data = controller.state.data;
+  const space = data.inbox[0].space;
+  const id = 'XD-thread-only-20260801';
+  assert.ok(!data.artifactDetails.some(detail => detail.id === id), 'the document must have no eager detail');
+  data.documentBlock[`${space}:${id}`] = { body: 'only the thread names me\n</script>', events: [{ transition: 'publish', actor: 'agent', system: 'atlas', at: '2026-08-01T09:00:00Z' }] };
+  data.threadViews[0].space = space;
+  data.threadViews[0].artifacts = [...data.threadViews[0].artifacts, { id, type: 'note', title: 'Only in the thread', from: 'atlas', to: [], state: 'open' }];
+  for (const view of ['ThreadsView', 'ExchangeView']) {
+    const lookup = controller.viewContext(view).actions.artifactDetail;
+    const found = lookup(data, space, id);
+    assert.ok(found, `${view} must resolve a block-only document`);
+    assert.equal(found.body, 'only the thread names me\n</script>');
+    assert.equal(found.bodyHTML, '', 'a lazy body is never markup');
+    assert.equal(found.title, 'Only in the thread', 'metadata comes from the thread row that names the document');
+    assert.equal(found.events[0].lean, true);
+  }
+  const eager = data.artifactDetails[0];
+  const lookup = controller.viewContext('ThreadsView').actions.artifactDetail;
+  assert.strictEqual(lookup(data, eager.space, eager.id), eager, 'an eager detail is returned as itself, never rebuilt');
+  assert.equal(lookup(data, space, 'XD-nobody-has-this'), null, 'a document in neither is null, not an empty object');
+});
+
+// A document the page lists is a document an item card can open, thread members
+// included (the lead's 2026-12 ruling): a thread member that is in no exchange
+// list has to survive a data refresh in resolveCard, and the card renderers have
+// to find the same row. They all ask the root's one itemCandidates.
+test('an item card opens for a thread member that is in no exchange list', async () => {
+  const controller = await adoptedDashboard();
+  const data = controller.state.data;
+  const member = data.threadViews.flatMap(view => view.artifacts.map(artifact => ({ view, artifact })))
+    .find(({ view, artifact }) => ![].concat(data.inbox, data.outbox, data.archive).some(row => row.space === view.space && row.id === artifact.id));
+  assert.ok(member, 'the fixture must carry a thread-only member');
+  const id = controller.cardID('item', { space: member.view.space, id: member.artifact.id });
+  assert.notEqual(id, '');
+  const selection = { kind: 'item', id, accent: 'kept' };
+  assert.strictEqual(controller.resolveCard(data, selection), selection, 'a thread member must stay selected across a refresh');
+  const row = controller.viewContext('ExchangeView').actions.itemRow(data, id);
+  assert.ok(row, 'the card renderers find the member through the root');
+  assert.equal(row.space, member.view.space);
+  assert.equal(row.title, member.artifact.title, 'metadata comes from the thread row');
+  assert.equal(row.thread, member.view.thread);
+  assert.equal(controller.viewContext('ExchangeView').actions.itemRow(data, id + '-absent'), null);
+  for (const name of ['ExchangeView', 'ArtifactDetail']) {
+    assert.match(designSource(`${name}.dc.html`), /actions\.itemRow\(/, `${name} must find an item card's row through the root's itemRow`);
   }
 });

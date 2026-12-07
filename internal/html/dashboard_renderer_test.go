@@ -42,7 +42,7 @@ func TestDashboardRendererInjectsExactOperationalSnapshot(t *testing.T) {
 	if fingerprint == "" {
 		t.Fatal("Render returned an empty content fingerprint")
 	}
-	const prefix = "window.A2A_DEMO="
+	const prefix = "window.A2A_DATA="
 	start := bytes.Index(page, []byte(prefix))
 	if start < 0 {
 		t.Fatal("rendered shell has no DATA payload")
@@ -87,3 +87,32 @@ func TestDashboardRendererRejectsUnversionedSnapshot(t *testing.T) {
 type fixedOperationalClock struct{ now time.Time }
 
 func (c fixedOperationalClock) Now() time.Time { return c.now }
+
+// The local dashboard names its payload window.A2A_DATA; window.A2A_DEMO is the
+// public site's synthetic demo (web/src/components/DesignRuntimeBoot.astro). The
+// design source reads `A2A_DATA || A2A_DEMO`, so a real render that still wrote
+// A2A_DEMO would be indistinguishable from the demo it is not.
+func TestDashboardRendererEmitsTheLiveGlobalAndNotTheDemoOne(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+	snapshot, err := operational.Build(operational.Input{}, fixedOperationalClock{now: now}, operational.Limits{})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	store := cache.NewStore("atlas", t.TempDir(), nil, func() time.Time { return now }, time.Minute)
+	renderer, err := NewDashboardRenderer(store, "atlas")
+	if err != nil {
+		t.Fatalf("NewDashboardRenderer: %v", err)
+	}
+	page, _, _, err := renderer.Render(context.Background(), snapshot)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !bytes.Contains(page, []byte("<script>window.A2A_DATA=")) {
+		t.Fatal("a real render does not assign window.A2A_DATA")
+	}
+	if bytes.Contains(page, []byte("window.A2A_DEMO=")) {
+		t.Fatal("a real render assigns window.A2A_DEMO, the public site's demo global")
+	}
+}

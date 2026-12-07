@@ -10,7 +10,7 @@ func TestDashboardLiveClientConsumesRevisionThenCompleteDashboard(t *testing.T) 
 	t.Parallel()
 	live := []byte(dashboardDesignSource(t, "DashboardLive.dc.html"))
 	shipped := DefaultTemplate()
-	rootEnd := strings.Index(string(shipped), `<script>window.A2A_DEMO=`)
+	rootEnd := strings.Index(string(shipped), `<script>window.A2A_DATA=`)
 	if rootEnd < 0 {
 		t.Fatal("shipped dashboard has no root/resource boundary")
 	}

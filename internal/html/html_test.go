@@ -960,7 +960,7 @@ func TestDefaultTemplate_HasNoUnresolvedNodeEnvironmentReference(t *testing.T) {
 func TestDefaultTemplate_HydratesOnlyTheEmbeddedDashboard(t *testing.T) {
 	t.Parallel()
 	tmpl := string(DefaultTemplate())
-	if !strings.Contains(tmpl, `this.hydrate(window.A2A_DEMO)`) {
+	if !strings.Contains(tmpl, `const embedded = window.A2A_DATA || window.A2A_DEMO;`) || !strings.Contains(tmpl, `this.hydrate(embedded)`) {
 		t.Fatal("self-contained dashboard must adopt embedded data through the single hydrate path")
 	}
 	if strings.Contains(tmpl, `fetch("demo-data.json")`) || strings.Contains(tmpl, `fetch(\"demo-data.json\")`) {

@@ -33,15 +33,16 @@ var demoJSON []byte
 
 // DemoData returns the embedded demo model (`a2a html --demo`).
 func DemoData() (Data, error) {
-	var d Data
+	var fixture demoFixture
 	decoder := json.NewDecoder(bytes.NewReader(demoJSON))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&d); err != nil {
+	if err := decoder.Decode(&fixture); err != nil {
 		return Data{}, fmt.Errorf("html: demo data: %w", err)
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return Data{}, fmt.Errorf("html: demo data: trailing content")
 	}
+	d := fixture.Data
 	d.Vocabulary = DashboardVocabulary()
 	releases, err := adoption.Load(releasenotes.FS, notes.CorpusPattern)
 	if err != nil {
@@ -52,7 +53,10 @@ func DemoData() (Data, error) {
 		return Data{}, fmt.Errorf("html: demo current known issues: %w", err)
 	}
 	releases = adoption.AttachStanding(releases, releases, currentIssues)
-	d.ReleaseNotes = toReleaseNotes(releases)
+	d.ReleaseNotes, err = PackReleaseNotes(toReleaseNotes(releases))
+	if err != nil {
+		return Data{}, fmt.Errorf("html: demo release notes: %w", err)
+	}
 	deriveDemoOwnership(&d)
 	// The fixture is authored by hand and carries no feed order. Deriving it
 	// here — with the same comparator the real projection uses — keeps the demo
@@ -96,7 +100,52 @@ func DemoData() (Data, error) {
 	if err := deriveDemoDashboardAdmission(&d); err != nil {
 		return Data{}, fmt.Errorf("html: demo dashboard admission: %w", err)
 	}
+	if err := deriveDemoDocuments(&d, fixture.DocumentSources); err != nil {
+		return Data{}, fmt.Errorf("html: demo document block: %w", err)
+	}
 	return d, nil
+}
+
+// demoFixture is the fixture's on-disk shape: the dashboard model plus the
+// authored text of the documents that have no eager ArtifactDetail. The text is
+// authored here, beside the rows it belongs to, because the demo has no cache
+// to read it from; DemoData packs it into Data.Documents exactly as Assemble
+// packs what the cache resolved.
+type demoFixture struct {
+	Data
+	DocumentSources map[string]DocumentEntry `json:"documentSources"`
+}
+
+// deriveDemoDocuments builds the demo's document block from the fixture. It is
+// strict in both directions: a document the page lists (an exchange row or a
+// thread member) without an eager detail and without authored text would show
+// "not embedded" in a demo that claims to be complete, and a source nobody asks
+// for is a fixture row that rots.
+func deriveDemoDocuments(d *Data, sources map[string]DocumentEntry) error {
+	eager := make([]string, 0, len(d.ArtifactDetails))
+	for _, detail := range d.ArtifactDetails {
+		eager = append(eager, documentKey(detail.Space, detail.ID))
+	}
+	members := make([]string, 0)
+	for _, view := range d.ThreadViews {
+		for _, artifact := range view.Artifacts {
+			members = append(members, documentKey(view.Space, artifact.ID))
+		}
+	}
+	overflow, exchange := documentBlockCandidates(eager, members, d.Inbox, d.Outbox, d.Archive)
+	order := append(append([]string{}, overflow...), exchange...)
+	wanted := make(map[string]bool, len(order))
+	for _, key := range order {
+		wanted[key] = true
+	}
+	for key := range sources {
+		if !wanted[key] {
+			return fmt.Errorf("documentSources carries %q, which is neither a listed document nor one without an eager detail", key)
+		}
+	}
+	var err error
+	d.Documents, d.Windows.Documents, err = admitDocumentBlock(order, sources, maximumDashboardDocumentBlockBytes)
+	return err
 }
 
 type demoOperationalClock struct{ now time.Time }

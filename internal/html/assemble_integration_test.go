@@ -90,7 +90,11 @@ func TestAssemble_NodesAndContractEdges(t *testing.T) {
 		data.Spaces[0].WorkflowVersion != "0.13.0" {
 		t.Fatalf("space compatibility axes not assembled: %+v", data.Spaces[0])
 	}
-	if len(data.ReleaseNotes) == 0 {
+	notes, err := UnpackReleaseNotes(data.ReleaseNotes)
+	if err != nil {
+		t.Fatalf("UnpackReleaseNotes: %v", err)
+	}
+	if len(notes) == 0 {
 		t.Fatal("embedded release-note corpus must be available to the HTML data model")
 	}
 

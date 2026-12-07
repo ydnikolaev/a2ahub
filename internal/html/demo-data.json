@@ -3195,7 +3195,8 @@
       "source": "cache-index"
     }
   ],
-  "releaseNotes": null,
+  "releaseNotes": "",
+  "documents": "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",
   "updateDetail": {
     "status": "verified",
     "version": "0.16.3",
@@ -8077,7 +8078,292 @@
       "yourMove": 5,
       "blocked": 1,
       "overdue": 0,
-      "rest": 9
+      "rest": 9,
+      "restItems": [
+        {
+          "space": "checkout-core",
+          "id": "XA-atlas-20260730-d9e2",
+          "type": "announcement",
+          "title": "Order envelope v2 rollout enters the observation window",
+          "from": "atlas",
+          "to": [
+            "catalog",
+            "checkout",
+            "comms",
+            "fulfillment"
+          ],
+          "state": "published",
+          "priority": "p3",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:atlas-20260730-d9e2",
+          "age": "4h",
+          "createdAt": "2026-07-30T13:05:00Z",
+          "feedRank": 1,
+          "movedAt": "2026-07-30T13:05:00Z",
+          "new": true,
+          "severity": "normal",
+          "reasons": [
+            "state-changed-since-cursor"
+          ],
+          "yourMove": false,
+          "description": "The v2 payload is now default; participating systems should report regressions in the linked thread.",
+          "outcome": "settled",
+          "terminal": false,
+          "stateSince": "2026-07-30T13:05:00Z",
+          "stateBy": "atlas",
+          "stateEvent": "01K9D9E2F0A1B2C3D4E5F60718"
+        },
+        {
+          "space": "customer-ops",
+          "id": "XA-comms-20260730-r7t8",
+          "type": "announcement",
+          "title": "Delivery status — São Paulo ✓ · مرحبا · 東京",
+          "from": "comms",
+          "to": [
+            "atlas",
+            "support"
+          ],
+          "state": "published",
+          "priority": "p4",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:comms-20260730-r7t8",
+          "age": "5h",
+          "createdAt": "2026-07-30T12:05:00Z",
+          "feedRank": 13,
+          "movedAt": "2026-07-30T12:05:00Z",
+          "new": true,
+          "severity": "attention",
+          "reasons": [
+            "addressed-no-ack"
+          ],
+          "syncStale": true,
+          "yourMove": false,
+          "description": "A routine liveness announcement with multilingual content for layout and escaping coverage.",
+          "outcome": "settled",
+          "terminal": false
+        },
+        {
+          "space": "checkout-core",
+          "id": "XW-catalog-20260731-accepted",
+          "type": "work_request",
+          "title": "Prepare the product-feed v4 cutover checklist",
+          "from": "catalog",
+          "to": [
+            "atlas"
+          ],
+          "state": "accepted",
+          "priority": "p2",
+          "blocking": false,
+          "gatePending": false,
+          "age": "6h",
+          "neededBy": "2026-08-15",
+          "createdAt": "2026-07-30T11:05:00Z",
+          "feedRank": 11,
+          "movedAt": "2026-07-30T11:05:00Z",
+          "new": true,
+          "severity": "attention",
+          "reasons": [
+            "activation-owed"
+          ],
+          "yourMove": false,
+          "description": "Atlas accepted ownership of the cutover checklist and must explicitly start the work.",
+          "outcome": "open",
+          "terminal": false
+        },
+        {
+          "space": "checkout-core",
+          "id": "XA-catalog-20260728-f6g7",
+          "type": "announcement",
+          "title": "Product feed v3 sunsets on 2026-09-01",
+          "from": "catalog",
+          "to": [
+            "atlas",
+            "checkout"
+          ],
+          "state": "published",
+          "priority": "p2",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:catalog-20260728-f6g7",
+          "age": "2d",
+          "createdAt": "2026-07-28T17:05:00Z",
+          "feedRank": 2,
+          "movedAt": "2026-07-28T17:05:00Z",
+          "new": true,
+          "severity": "normal",
+          "reasons": [
+            "addressed-no-ack"
+          ],
+          "yourMove": false,
+          "description": "Registered v3 consumers must move to XC-catalog-product-feed@4.0.0 before the sunset date.",
+          "outcome": "settled",
+          "terminal": false,
+          "stateSince": "2026-07-28T07:01:00Z",
+          "stateBy": "catalog",
+          "stateEvent": "01K9A2B3C4D5E6F7G8H9J0K1M2"
+        },
+        {
+          "space": "customer-ops",
+          "id": "XC-support-case-stream",
+          "type": "contract",
+          "title": "Support case stream",
+          "from": "support",
+          "to": [
+            "atlas"
+          ],
+          "state": "published",
+          "priority": "p3",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:support-20260718-b3c4",
+          "age": "2d",
+          "createdAt": "2026-07-28T17:05:00Z",
+          "feedRank": 14,
+          "movedAt": "2026-07-28T17:05:00Z",
+          "new": false,
+          "severity": "attention",
+          "syncStale": true,
+          "yourMove": false,
+          "operationalItems": [
+            {
+              "name": "case-event-stream",
+              "state": "ready"
+            },
+            {
+              "name": "historical-attachment-replay",
+              "state": "absent"
+            },
+            {
+              "name": "regional-residency-routing",
+              "state": "undeclared"
+            }
+          ],
+          "description": "Customer case updates and redacted conversation references.",
+          "outcome": "settled",
+          "terminal": false
+        },
+        {
+          "space": "checkout-core",
+          "id": "XD-atlas-20260720-w3x4",
+          "type": "decision",
+          "title": "Adopt order envelope v2 as the default cross-system payload",
+          "from": "atlas",
+          "to": [
+            "checkout",
+            "fulfillment"
+          ],
+          "state": "proposed",
+          "priority": "p3",
+          "blocking": false,
+          "gatePending": true,
+          "thread": "thread:atlas-20260720-w3x4",
+          "age": "1w",
+          "createdAt": "2026-07-23T17:05:00Z",
+          "feedRank": 4,
+          "movedAt": "2026-07-23T17:05:00Z",
+          "new": false,
+          "severity": "normal",
+          "reasons": [
+            "state-changed-since-cursor",
+            "gate-pending-on-me"
+          ],
+          "yourMove": false,
+          "humanGate": "G3",
+          "description": "Checkout approved; Atlas is waiting for Fulfillment to complete the decision quorum.",
+          "outcome": "open",
+          "terminal": false
+        },
+        {
+          "space": "checkout-core",
+          "id": "XD-atlas-20260723-rejected",
+          "type": "decision",
+          "title": "Route every retry through a shared global lock",
+          "from": "atlas",
+          "to": [
+            "checkout"
+          ],
+          "state": "rejected",
+          "priority": "p3",
+          "blocking": false,
+          "gatePending": false,
+          "age": "1w",
+          "createdAt": "2026-07-23T17:05:00Z",
+          "feedRank": 5,
+          "movedAt": "2026-07-23T17:05:00Z",
+          "new": false,
+          "severity": "normal",
+          "yourMove": false,
+          "description": "The owner rejected a global lock in favor of provider-scoped idempotency keys.",
+          "outcome": "refused",
+          "terminal": false
+        },
+        {
+          "space": "checkout-core",
+          "id": "XR-atlas-notification-locale",
+          "type": "requirement",
+          "title": "Notification requests must carry an explicit locale",
+          "from": "atlas",
+          "to": [
+            "comms"
+          ],
+          "state": "acknowledged",
+          "priority": "p3",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:atlas-20260722-y5z6",
+          "age": "1w",
+          "createdAt": "2026-07-23T17:05:00Z",
+          "feedRank": 8,
+          "movedAt": "2026-07-23T17:05:00Z",
+          "new": false,
+          "severity": "normal",
+          "reasons": [
+            "stale-sla"
+          ],
+          "yourMove": false,
+          "description": "Comms acknowledged the requirement; Atlas is waiting for contract evidence before marking it satisfied.",
+          "outcome": "open",
+          "terminal": false
+        },
+        {
+          "space": "customer-ops",
+          "id": "XQ-atlas-20260717-h5j6",
+          "type": "question",
+          "title": "Can closed support cases emit one final redacted transcript ref?",
+          "from": "atlas",
+          "to": [
+            "support"
+          ],
+          "state": "acknowledged",
+          "priority": "p2",
+          "blocking": false,
+          "gatePending": false,
+          "thread": "thread:atlas-20260717-h5j6",
+          "age": "1w",
+          "neededBy": "2026-07-24",
+          "createdAt": "2026-07-23T17:05:00Z",
+          "feedRank": 19,
+          "movedAt": "2026-07-23T17:05:00Z",
+          "new": false,
+          "severity": "attention",
+          "reasons": [
+            "stale-sla",
+            "needed-by-passed"
+          ],
+          "syncStale": true,
+          "yourMove": false,
+          "description": "Support acknowledged the question but has not attached an answer; the requested date has passed.",
+          "outcome": "open",
+          "terminal": false
+        }
+      ],
+      "restWindow": {
+        "truncated": false,
+        "total": 9,
+        "shown": 9
+      }
     },
     "noHumanMove": {
       "items": [
@@ -8541,6 +8827,11 @@
       "truncated": false,
       "total": 10,
       "shown": 10
+    },
+    "documents": {
+      "truncated": false,
+      "total": 25,
+      "shown": 25
     }
   }
 }

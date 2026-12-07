@@ -68,7 +68,7 @@ func TestAssemble_MarksItsStagesOnTheContextRecorder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Assemble: %v", err)
 	}
-	for _, stage := range []string{"nodes", "contract-deps", "dashboard-snapshot", "map-items", "aggregates", "threads", "thread-admit", "exchange-edges", "protocol-flags", "flags", "show-many", "details", "release-notes"} {
+	for _, stage := range []string{"nodes", "contract-deps", "dashboard-snapshot", "map-items", "aggregates", "threads", "thread-admit", "exchange-edges", "protocol-flags", "flags", "show-many", "details", "documents", "release-notes"} {
 		if _, ok := rec.spent[stage]; !ok {
 			t.Errorf("Assemble never marked stage %q; marked %v", stage, rec.spent)
 		}

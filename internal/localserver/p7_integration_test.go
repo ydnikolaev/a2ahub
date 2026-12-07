@@ -268,7 +268,7 @@ func operationalFromDashboardPage(t *testing.T, page []byte) operational.Snapsho
 
 func dashboardDataBytes(t *testing.T, page []byte) []byte {
 	t.Helper()
-	const prefix = "window.A2A_DEMO="
+	const prefix = "window.A2A_DATA="
 	start := bytes.Index(page, []byte(prefix))
 	if start < 0 {
 		t.Fatal("dashboard page has no DATA payload")

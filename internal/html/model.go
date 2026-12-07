@@ -24,22 +24,35 @@ import (
 // Data is the full dashboard model — the `DATA` global the page renders from.
 // Everything is space-tagged so the per-space tabs filter by space id.
 type Data struct {
-	Meta            DemoMeta             `json:"meta,omitempty"`
-	Vocabulary      VocabularyTable      `json:"vocabulary"`
-	GeneratedAt     time.Time            `json:"generatedAt"` // snapshot time (STATIC view)
-	Self            string               `json:"self"`        // the viewing system (ego node)
-	Tooling         Tooling              `json:"tooling"`
-	Spaces          []SpaceHealth        `json:"spaces"`
-	Nodes           []Node               `json:"nodes"`
-	ContractEdges   []ContractEdge       `json:"contractEdges"`
-	ExchangeEdges   []ExchangeEdge       `json:"exchangeEdges"`
-	Threads         []Thread             `json:"threads"`
-	Inbox           []Item               `json:"inbox"`
-	Outbox          []Item               `json:"outbox"`
-	Archive         []Item               `json:"archive"`
-	Contracts       []Contract           `json:"contracts"`
-	Flags           []Flag               `json:"flags"`
-	ReleaseNotes    []ReleaseNote        `json:"releaseNotes"`
+	Meta          DemoMeta        `json:"meta,omitempty"`
+	Vocabulary    VocabularyTable `json:"vocabulary"`
+	GeneratedAt   time.Time       `json:"generatedAt"` // snapshot time (STATIC view)
+	Self          string          `json:"self"`        // the viewing system (ego node)
+	Tooling       Tooling         `json:"tooling"`
+	Spaces        []SpaceHealth   `json:"spaces"`
+	Nodes         []Node          `json:"nodes"`
+	ContractEdges []ContractEdge  `json:"contractEdges"`
+	ExchangeEdges []ExchangeEdge  `json:"exchangeEdges"`
+	Threads       []Thread        `json:"threads"`
+	Inbox         []Item          `json:"inbox"`
+	Outbox        []Item          `json:"outbox"`
+	Archive       []Item          `json:"archive"`
+	Contracts     []Contract      `json:"contracts"`
+	Flags         []Flag          `json:"flags"`
+	// ReleaseNotes is a PACKED field: the JSON array of ReleaseNote,
+	// gzip-compressed and base64-encoded (PackReleaseNotes). Plain, the 66
+	// published releases were the model's largest field at 564 KB; packed
+	// they are 235 KB. Every reader decodes it — the browser with
+	// DecompressionStream, Go with UnpackReleaseNotes — and there is no
+	// plain fallback, so no reader can drift onto a second shape.
+	ReleaseNotes string `json:"releaseNotes"`
+	// Documents is the PACKED document block: one gzip+base64 JSON object
+	// keyed by "space:id" holding each exchange document's body (frontmatter
+	// stripped) and lean event rows, for every document that has no eager
+	// ArtifactDetail. Windows.Documents says how many were admitted under
+	// maximumDashboardDocumentBlockBytes. Bodies are DATA: the browser renders
+	// them as text, never as markup.
+	Documents       string               `json:"documents"`
 	UpdateDetail    UpdateDetail         `json:"updateDetail"`
 	Focus           *Focus               `json:"focus,omitempty"`
 	ThreadViews     []ThreadView         `json:"threadViews,omitempty"`
@@ -128,6 +141,10 @@ type DashboardWindows struct {
 	Flags           operational.Window `json:"flags"`
 	WorkReports     operational.Window `json:"workReports"`
 	ArtifactDetails operational.Window `json:"artifactDetails"`
+	// Documents is the document block's admission: Total is every exchange
+	// document without an eager detail, Shown how many the packed block
+	// carries.
+	Documents operational.Window `json:"documents"`
 }
 
 // DemoMeta labels the canonical dense design fixture. Live data leaves this

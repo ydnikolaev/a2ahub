@@ -79,7 +79,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	mirrors := store.SpaceMirrors()
 	d := Data{Vocabulary: DashboardVocabulary(), GeneratedAt: now, Self: self, Nodes: []Node{}, ContractEdges: []ContractEdge{},
 		ExchangeEdges: []ExchangeEdge{}, Threads: []Thread{}, Inbox: []Item{}, Outbox: []Item{}, Archive: []Item{}, Contracts: []Contract{},
-		Spaces: []SpaceHealth{}, Flags: []Flag{}, ReleaseNotes: []ReleaseNote{}, ThreadViews: []ThreadView{},
+		Spaces: []SpaceHealth{}, Flags: []Flag{}, ThreadViews: []ThreadView{},
 		WorkReports: []WorkReport{}, Operational: snapshot, ArtifactDetails: []ArtifactDetail{}, Unavailable: []UnavailableFact{},
 		Aggregates: DashboardAggregates{
 			NeedYou: DashboardItemSet{Items: []Item{}}, NoHumanMove: DashboardItemSet{Items: []Item{}},
@@ -374,10 +374,26 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	// actionable attention card. The union itself is stable and unsorted.
 	detailRefs := dashboardArtifactDetailRefs(d)
 	admittedDetailRefs, detailWindow := admitPrefix(detailRefs, maximumDashboardArtifactDetails)
-	details, detailErr := store.ShowMany(ctx, admittedDetailRefs)
+	// The document block is for every document the page can open that the eager
+	// details do not cover: first the refs the eager cap cut from the ordered
+	// union above, then the rest of the exchange. Its bodies and events come from
+	// the SAME composed index the eager details read: no extra git read. The
+	// exchange rows are the cache's own, so a missing one fails here exactly as a
+	// missing eager detail does; an overflow ref can name nothing the cache holds
+	// (a thread as a work report's subject), and only the cache's typed not-found
+	// excuses it.
+	overflowRefs, exchangeRefs := documentBlockCandidates(admittedDetailRefs, detailRefs[len(admittedDetailRefs):], fullInbox, fullOutbox, fullArchive)
+	shown, detailErr := store.ShowMany(ctx, append(append([]string{}, admittedDetailRefs...), exchangeRefs...))
 	if detailErr != nil {
 		return Data{}, fmt.Errorf("html: artifact details: %w", detailErr)
 	}
+	overflowShown, overflowResolved, overflowErr := showExisting(ctx, store, overflowRefs)
+	if overflowErr != nil {
+		return Data{}, fmt.Errorf("html: artifact details: %w", overflowErr)
+	}
+	details := shown[:len(admittedDetailRefs)]
+	blockRefs := append(append([]string{}, overflowResolved...), exchangeRefs...)
+	blockShown := append(append([]cache.ShowResult{}, overflowShown...), shown[len(admittedDetailRefs):]...)
 	phases.Mark("show-many")
 	for _, detail := range details {
 		projected, projectErr := toArtifactDetail(detail)
@@ -389,6 +405,17 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	}
 	d.Windows.ArtifactDetails = detailWindow
 	phases.Mark("details")
+
+	blockEntries := make(map[string]DocumentEntry, len(blockRefs))
+	for index, show := range blockShown {
+		blockEntries[blockRefs[index]] = documentEntryFrom(show)
+	}
+	var documentsErr error
+	d.Documents, d.Windows.Documents, documentsErr = admitDocumentBlock(blockRefs, blockEntries, maximumDashboardDocumentBlockBytes)
+	if documentsErr != nil {
+		return Data{}, fmt.Errorf("html: document block: %w", documentsErr)
+	}
+	phases.Mark("documents")
 
 	// Release notes are already embedded in the binary and parsed by the same
 	// internal/notes package as `a2a whatsnew`; the HTML view projects that
@@ -402,7 +429,10 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		return Data{}, fmt.Errorf("html: current known issues: %w", err)
 	}
 	releases = adoption.AttachStanding(releases, releases, currentIssues)
-	d.ReleaseNotes = toReleaseNotes(releases)
+	d.ReleaseNotes, err = PackReleaseNotes(toReleaseNotes(releases))
+	if err != nil {
+		return Data{}, fmt.Errorf("html: release notes: %w", err)
+	}
 	phases.Mark("release-notes")
 	d.Unavailable = append(d.Unavailable,
 		UnavailableFact{ID: "snapshot-v3-verdict", Scope: "all-spaces", Title: "Whole-snapshot V3 verdict", Reason: "No persisted validation run with timestamp, scope, inputs and codes is mounted in this static HTML read.", SourceClass: "unavailable"},

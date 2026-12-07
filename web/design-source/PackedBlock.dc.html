@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1,&quot;height&quot;:1}}">
+// The view model carries two large, text-heavy fields PACKED: the release notes
+// and the document block (internal/html/documents.go). A packed field is the
+// JSON text of its value, gzip-compressed and base64-encoded; this is the one
+// place the browser reverses it. DecompressionStream("gzip") is Baseline widely
+// available (MDN, since May 2023) with no secure-context restriction, so it
+// works from a file: page as well as from a served one.
+//
+// Decoded on first use and memoised BY THE PACKED STRING: a live refresh that
+// carries the same bytes costs nothing, and one that carries new bytes decodes
+// them instead of showing the previous snapshot's documents. A small cap keeps
+// a long-running local dashboard from retaining every snapshot it ever saw.
+const A2A_PACKED_MEMO_LIMIT = 4;
+const a2aPackedMemo = new Map();
+
+function a2aRemember(packed, value) {
+  a2aPackedMemo.delete(packed);
+  a2aPackedMemo.set(packed, value);
+  while (a2aPackedMemo.size > A2A_PACKED_MEMO_LIMIT) a2aPackedMemo.delete(a2aPackedMemo.keys().next().value);
+}
+
+async function a2aInflate(packed) {
+  const binary = atob(packed);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(stream).text());
+}
+
+// decode resolves with the packed value, or with `empty` for an absent
+// (empty-string) field. A field that cannot be read rejects: the caller says so
+// on the page, and nothing is remembered for it.
+function a2aDecodePacked(packed, empty) {
+  const key = typeof packed === "string" ? packed : "";
+  if (!key) return Promise.resolve(empty);
+  if (a2aPackedMemo.has(key)) return Promise.resolve(a2aPackedMemo.get(key));
+  return a2aInflate(key).then(value => { a2aRemember(key, value); return value; });
+}
+
+// peek returns an already-decoded value synchronously, or undefined. A caller
+// that can render the same frame uses it to avoid a loading flash.
+function a2aPeekPacked(packed, empty) {
+  const key = typeof packed === "string" ? packed : "";
+  if (!key) return empty;
+  return a2aPackedMemo.has(key) ? a2aPackedMemo.get(key) : undefined;
+}
+
+globalThis.A2A_PACKED_BLOCK = Object.freeze({ decode: a2aDecodePacked, peek: a2aPeekPacked });
+// A page that imports this helper as a plain (asynchronous) dc-import cannot
+// know whether it has run when its own first lifecycle hook does. It listens for
+// this event instead of polling for the global.
+if (typeof globalThis.dispatchEvent === "function" && typeof Event === "function") globalThis.dispatchEvent(new Event("a2a-packed-block-ready"));
+
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

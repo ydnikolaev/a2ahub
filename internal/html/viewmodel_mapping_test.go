@@ -32,13 +32,13 @@ func TestViewModelMappingSingleProducerCalls(t *testing.T) {
 	}
 	source := string(raw)
 	for call, want := range map[string]int{
-		"store.ContractDependencies(ctx)":         1,
-		"store.DashboardSnapshot(ctx)":            1,
-		"cache.BuildDashboardAggregateSets(":      1,
-		"cache.OrderAttention(":                   1,
-		"store.ShowMany(ctx, admittedDetailRefs)": 1,
-		"item := toItem(source, now, self, open)": 1,
-		"ReasonSentence: attentionSentence(it)":   1,
+		"store.ContractDependencies(ctx)":    1,
+		"store.DashboardSnapshot(ctx)":       1,
+		"cache.BuildDashboardAggregateSets(": 1,
+		"cache.OrderAttention(":              1,
+		"store.ShowMany(ctx, append(append([]string{}, admittedDetailRefs...), exchangeRefs...))": 1,
+		"item := toItem(source, now, self, open)":                                                 1,
+		"ReasonSentence: attentionSentence(it)":                                                   1,
 	} {
 		if got := strings.Count(source, call); got != want {
 			t.Errorf("assemble.go production call %q count = %d, want %d", call, got, want)

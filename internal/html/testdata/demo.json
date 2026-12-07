@@ -1862,231 +1862,6 @@
       "source": "cache-index"
     }
   ],
-  "releaseNotes": [
-    {
-      "version": "0.16.3",
-      "released": "2026-07-30",
-      "headline": "Statusline refresh now survives the one-shot command, while the merge gate becomes deterministic and cache-aware",
-      "changes": [
-        {
-          "id": "RN-01603-1",
-          "kind": "fix",
-          "impact": "normal",
-          "subject": "A stale statusline launches one durable refresh for the next render",
-          "detail": "The prompt-facing statusline still reads local cache only and keeps its existing text, JSON, and exit-code contract. When that cache is stale, it now atomically claims a short-lived local lease and starts the canonical `a2a sync` command as a detached process. The refresh can finish after the one-shot statusline process exits, concurrent prompt renders do not start a herd of duplicate syncs even while recovering an expired lease, and the next render sees the refreshed mirror. The previous in-process goroutine could be terminated by normal CLI exit or race a test fixture's cleanup.",
-          "affects": [
-            "statusline",
-            "local cache",
-            "sync"
-          ],
-          "action": {
-            "scope": "local",
-            "why": "Update if statusline is embedded in a shell or agent prompt; no config change is required.",
-            "detect": [
-              "a2a version"
-            ],
-            "run": [
-              "a2a update --yes"
-            ]
-          }
-        },
-        {
-          "id": "RN-01603-2",
-          "kind": "fix",
-          "impact": "low",
-          "subject": "The ordinary CI gate no longer depends on ambient Git identity or a cold duplicate Go cache",
-          "detail": "Git-backed tests now receive a process-local fixture identity, the checkout-owned validation runner has a documented scoped-test entrypoint, GitHub's setup-go cache feeds the exact build cache consumed by `make check`, and workflow syntax validation fails closed with pinned actionlint. The public-only classification backstop no longer rejects the private source repository, and CodeQL has the read scope its analyze step needs under restrictive workflow permissions. CodeQL execution is scoped to the public repository where code scanning is enabled; private CI keeps its gosec, govulncheck, and gitleaks gates without spending minutes on an upload GitHub will refuse. Lifecycle wire parity retains every case while reusing one immutable repository fixture.",
-          "affects": [
-            "contributors",
-            "GitHub Actions",
-            "make check"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "No user action is required; maintainers get faster and more trustworthy merge evidence."
-          }
-        },
-        {
-          "id": "RN-01603-3",
-          "kind": "fix",
-          "impact": "normal",
-          "subject": "Standing known issues no longer disappear on the next update",
-          "detail": "Current limitations now live once in a schema-validated standing list instead of being copied into every version file. `a2a whatsnew`, its MCP twin, the HTML release view, and the authored GitHub Release body append that list independently of the selected version range, including when there are no newer change entries. The existing release-array machine shape remains unchanged, and a resolved issue is removed in one place.",
-          "affects": [
-            "a2a whatsnew",
-            "a2a_whatsnew",
-            "release notes",
-            "release workflow"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "No user action is required; current limitations now remain visible until their fixes actually ship."
-          }
-        },
-        {
-          "id": "RN-01603-4",
-          "kind": "policy",
-          "impact": "low",
-          "subject": "The v0.16.3 runtime candidate passed all 50 declared live cells",
-          "detail": "The immutable public runtime candidate d6418b926ec5363416ef8b42a572788e7e7e009a completed the full protected GitHub matrix with two independent identities: 50 pass, zero fail, zero timed-out, and zero not-run cells across CLI, MCP, lifecycle, contracts, authorization boundaries, failure recovery, thread reconstruction, and space migration. The audit observed 179 workflow runs; its two red runs were the expected and explicitly claimed cross-section boundary probes. The final tagged tree differs from that runtime candidate only by this evidence statement and the matching README baseline; local gates, release preflight, renderer checks, and the filtered-public leak proof are repeated on the exact tag candidate.",
-          "affects": [
-            "release confidence",
-            "GitHub live E2E"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "No user action is required; this states the bounded evidence actually collected and does not claim every possible state was tested."
-          }
-        },
-        {
-          "id": "KI-MACOS-ADHOC-SIGNING",
-          "kind": "known-issue",
-          "impact": "normal",
-          "subject": "The macOS companion remains ad-hoc signed and may require manual approval",
-          "detail": "The release cohort authenticates the exact macOS app and ad-hoc signing protects its bundle integrity, but the app is not identified or notarized through a paid Apple Developer account. A quarantined download may require one explicit System Settings → Privacy & Security → Open Anyway decision. Interactive Notification Center, Focus, Login Items, VS Code trust/profile, and remote-window checks remain release-environment evidence rather than claims inferred from hermetic tests.",
-          "affects": [
-            "macOS notifications",
-            "VS Code notifications"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "Keep Gatekeeper enabled and approve only the A2A Notifier version obtained through the verified a2a release cohort."
-          }
-        }
-      ]
-    },
-    {
-      "version": "0.16.2",
-      "released": "2026-07-30",
-      "headline": "The authored GitHub Release body now completes the coordinated release instead of stopping it on provider newline normalization",
-      "changes": [
-        {
-          "id": "RN-01602-1",
-          "kind": "fix",
-          "impact": "normal",
-          "subject": "Release-body verification accepts only GitHub's terminal newline normalization",
-          "detail": "v0.16.1 successfully published the 38 Go release assets and the complete authored release body, then its new post-publish assertion rejected one extra terminal newline added by GoReleaser. The intentional fail-closed dependency stopped the macOS, VS Code, and coordinated-cohort jobs before they could upload their eight remaining assets. The verifier now compares every content byte while normalizing only trailing CR/LF bytes, reads the published body through a one-megabyte bounded stdin, and still rejects any changed heading, sentence, command, or link. v0.16.2 reruns the complete release cohort from the same product behavior.",
-          "affects": [
-            "GitHub Releases",
-            "release workflow",
-            "macOS notifications",
-            "VS Code notifications"
-          ],
-          "action": {
-            "scope": "local",
-            "why": "Use v0.16.2 rather than the incomplete v0.16.1 cohort, especially when installing the macOS or VS Code notification companion.",
-            "detect": [
-              "a2a version"
-            ],
-            "run": [
-              "a2a update --yes"
-            ]
-          }
-        },
-        {
-          "id": "RN-01602-2",
-          "kind": "known-issue",
-          "impact": "normal",
-          "subject": "The macOS companion remains ad-hoc signed and may require manual approval",
-          "detail": "The release cohort authenticates the exact macOS app and ad-hoc signing protects its bundle integrity, but the app is not identified or notarized through a paid Apple Developer account. A quarantined download may require one explicit System Settings → Privacy & Security → Open Anyway decision. Interactive Notification Center, Focus, Login Items, VS Code trust/profile, and remote-window checks remain release-environment evidence rather than claims inferred from hermetic tests.",
-          "affects": [
-            "macOS notifications",
-            "VS Code notifications"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "Keep Gatekeeper enabled and approve only the A2A Notifier version obtained through the verified a2a release cohort."
-          }
-        }
-      ]
-    },
-    {
-      "version": "0.16.1",
-      "released": "2026-07-30",
-      "headline": "Contract history documentation now matches the shipped Git-backed behavior",
-      "changes": [
-        {
-          "id": "RN-01601-1",
-          "kind": "fix",
-          "impact": "normal",
-          "subject": "Contract digests and version history no longer require unstable paths or a future commit SHA",
-          "detail": "The normative contract now states the behavior the product already implements: a contract digest is computed from contract-root-relative paths plus file-byte hashes, so identical contract trees have the same identity in different checkouts. An `id@version` lookup walks committed descriptor history and derives the introducing commit from Git rather than expecting a publish event to predict the SHA of its own future commit. The optional event `commit` field remains readable for legacy and reserved data, but current writers do not populate it and current version resolution does not depend on it. Existing spaces and artifacts require no migration.",
-          "affects": [
-            "contract digest",
-            "contract version history",
-            "event/v1 schema metadata"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "This release corrects the public protocol description and schema metadata to match existing runtime behavior; commands, stored data, and compatibility are unchanged."
-          }
-        },
-        {
-          "id": "RN-01601-2",
-          "kind": "fix",
-          "impact": "normal",
-          "subject": "The project front door now explains the work a2ahub makes possible",
-          "detail": "The README no longer opens with implementation vocabulary, copies a command catalogue, or carries two MCP limitations that the product already fixed. It now starts from the coordination failure a2ahub solves, then names the concrete capabilities: readable work chains, computed next moves, versioned consumer-aware contracts, the validated Git write funnel, the local dashboard, notifications, CLI, and MCP. A deterministic release gate keeps the file below its compact size ceiling, requires exits to the canonical documentation, and rejects the known retired guidance; release review still owns the human judgement about clarity and tone.",
-          "affects": [
-            "README",
-            "first-time evaluation",
-            "release gate"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "Existing users need no action. New readers can evaluate the project without learning its command surface first."
-          }
-        },
-        {
-          "id": "RN-01601-3",
-          "kind": "fix",
-          "impact": "normal",
-          "subject": "GitHub Releases now show the authored release notes instead of commit noise",
-          "detail": "The release workflow now renders the same versioned YAML corpus used by `a2a whatsnew` into a concise GitHub Release page with changes, known issues, actions, install guidance, and verification links. GoReleaser receives that file through its canonical custom-release-notes option and replaces stale bodies on retry. A post-publish assertion byte-compares the visible GitHub body with the rendered SSOT. This removes the generic platform table, raw commit list, and unsafe quarantine-removal advice that previously obscured why a release mattered.",
-          "affects": [
-            "GitHub Releases",
-            "a2a whatsnew",
-            "release workflow"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "Release readers and updating agents now receive two projections of one authored source rather than unrelated summaries."
-          }
-        },
-        {
-          "id": "RN-01601-4",
-          "kind": "policy",
-          "impact": "normal",
-          "subject": "Release verification is selected by behavioral impact, not by the size of the version number",
-          "detail": "Full GitHub live verification remains mandatory when an exact public candidate changes runtime, funnel, validator, lifecycle, contract constraints, or space behavior. A targeted cell remains a diagnostic rerun, not proof for a shared-core change. Presentation-only candidates may now omit GitHub live when the exact public diff proves that no executable or protocol behavior moved; they still require the full hermetic gate, release preflight, immutable candidate, and a written reason. v0.16.1 uses that presentation-only tier. The latest full baseline, v0.16.0, passed 50 of 50 declared live cells; that is complete coverage of the declared matrix, not every theoretically possible state.",
-          "affects": [
-            "release runbook",
-            "GitHub Actions usage",
-            "release lead time"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "This patch changes public explanation, release rendering, comments, schema annotations, and version pins, but no a2a runtime or space policy behavior exercised by the live matrix."
-          }
-        },
-        {
-          "id": "RN-01601-5",
-          "kind": "known-issue",
-          "impact": "normal",
-          "subject": "The macOS companion remains ad-hoc signed and may require manual approval",
-          "detail": "The release cohort authenticates the exact macOS app and ad-hoc signing protects its bundle integrity, but the app is not identified or notarized through a paid Apple Developer account. A quarantined download may require one explicit System Settings → Privacy & Security → Open Anyway decision. Interactive Notification Center, Focus, Login Items, VS Code trust/profile, and remote-window checks remain release-environment evidence rather than claims inferred from hermetic tests.",
-          "affects": [
-            "macOS notifications",
-            "VS Code notifications"
-          ],
-          "action": {
-            "scope": "none",
-            "why": "Keep Gatekeeper enabled and approve only the A2A Notifier version obtained through the verified a2a release cohort."
-          }
-        }
-      ]
-    }
-  ],
   "updateDetail": {
     "status": "verified",
     "version": "0.16.3",
@@ -5036,6 +4811,420 @@
       "sync_age": "4h"
     }
   ],
+  "documentSources": {
+    "checkout-core:XR-atlas-catalog-v4": {
+      "body": "Catalog must provide a product-feed v4 migration path.\n\nThe path keeps v3 consumers readable until every adopter has moved.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T09:00:00Z"
+        },
+        {
+          "transition": "acknowledge",
+          "actor": "catalog-agent",
+          "system": "catalog",
+          "at": "2026-07-27T08:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XD-support-20260725-s3t4": {
+      "body": "Message bodies are redacted before case events leave Support.\n\nThe redaction runs in the Support pipeline, not in the consumers.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-25T10:00:00Z"
+        },
+        {
+          "transition": "approve",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T11:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XS-support-20260727-w7x8": {
+      "body": "The redaction fixture is attached, with the expected digest of its output.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-27T09:00:00Z"
+        },
+        {
+          "transition": "verify",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-27T14:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XD-atlas-20260710-z9a2": {
+      "body": "The CRM export is archived rather than adopted.\n\nNothing downstream reads it any more.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-10T09:00:00Z"
+        },
+        {
+          "transition": "supersede",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-18T09:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XQ-atlas-20260726-d3c1": {
+      "body": "Should the redaction fixture retain the original attachment names?",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T09:10:00Z"
+        },
+        {
+          "transition": "decline",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-26T16:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XR-atlas-20260726-s4t1": {
+      "body": "Redaction evidence must preserve stable record counts.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T09:20:00Z"
+        },
+        {
+          "transition": "satisfy",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-27T10:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XR-atlas-20260726-w4t2": {
+      "body": "Retain the superseded redaction sample for comparison.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T09:30:00Z"
+        },
+        {
+          "transition": "withdraw",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T18:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XH-atlas-20260726-v4p1": {
+      "body": "Handoff of the redaction digest verification fixture.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T09:40:00Z"
+        },
+        {
+          "transition": "accept",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-27T08:30:00Z"
+        }
+      ]
+    },
+    "customer-ops:XH-atlas-20260726-v4f1": {
+      "body": "Handoff of the unredacted negative-control fixture.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-26T09:50:00Z"
+        },
+        {
+          "transition": "reject",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-27T08:45:00Z",
+          "reason": "not-in-scope"
+        }
+      ]
+    },
+    "checkout-core:XS-atlas-20260729-j7k8": {
+      "body": "The first patch derives the capture key from the order and the attempt number.\n\nReplay evidence: 40 retries, one authorization.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-29T09:30:00Z"
+        },
+        {
+          "transition": "dispute",
+          "actor": "checkout-agent",
+          "system": "checkout",
+          "at": "2026-07-29T15:10:00Z",
+          "reason": "evidence-mismatch",
+          "note": "The replay covers the happy path only."
+        }
+      ]
+    },
+    "customer-ops:XA-comms-20260730-r7t8": {
+      "body": "Delivery notifications now carry the shipping locale.\n\nStatus lines render in the recipient's language: São Paulo ✓, مرحبا, 東京.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "comms-agent",
+          "system": "comms",
+          "at": "2026-07-30T09:12:00Z"
+        }
+      ]
+    },
+    "customer-ops:XC-support-case-stream": {
+      "body": "Support case stream, version 1.\n\nEmits one record per case transition. Closed cases emit no further records.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-28T10:00:00Z"
+        }
+      ]
+    },
+    "checkout-core:XW-catalog-20260731-accepted": {
+      "body": "Prepare the cutover checklist for product feed v4.\n\n- freeze the v3 consumers\n- replay one day of traffic\n- confirm the rollback path",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "catalog-agent",
+          "system": "catalog",
+          "at": "2026-07-31T08:00:00Z"
+        },
+        {
+          "transition": "accept",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-31T09:30:00Z",
+          "note": "Taking this after the adapter migration."
+        }
+      ]
+    },
+    "customer-ops:XW-support-20260730-blocked": {
+      "body": "Backfill the attachment metadata for closed cases with the sensitive fields redacted.\n\nBlocked until the redaction policy is confirmed.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-30T07:45:00Z"
+        },
+        {
+          "transition": "block",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-30T11:20:00Z",
+          "reason": "dependency-missing",
+          "note": "Waiting on the redaction policy."
+        }
+      ]
+    },
+    "checkout-core:XS-checkout-20260730-disputed": {
+      "body": "The retry evidence below is disputed.\n\n</script><img src=x onerror=alert('rendering-test')>\n<script>window.__a2aHostileBodyRan = true</script>\n[open](javascript:alert('rendering-test'))\n/*A2A_DOCS_START*/INJECTED/*A2A_DOCS_END*/\n**not bold** `not code` <b>not bold</b>",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "checkout-agent",
+          "system": "checkout",
+          "at": "2026-07-30T06:40:00Z"
+        },
+        {
+          "transition": "dispute",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-30T10:05:00Z",
+          "reason": "evidence-mismatch",
+          "note": "The duplicate authorization is not in the ledger.",
+          "verdicts": [
+            {
+              "index": 0,
+              "verdict": "fail",
+              "cause_owner": "author"
+            }
+          ]
+        }
+      ]
+    },
+    "checkout-core:XW-atlas-20260727-r7s8": {
+      "body": "Migrate the catalog adapter to product feed v4.\n\nScope: read path only; the write path stays on v3 until the cutover.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-27T08:15:00Z"
+        },
+        {
+          "transition": "respond",
+          "actor": "catalog-agent",
+          "system": "catalog",
+          "at": "2026-07-29T12:00:00Z"
+        }
+      ]
+    },
+    "checkout-core:XD-atlas-20260720-w3x4": {
+      "body": "Proposal: adopt order envelope v2 as the default cross-system payload.\n\nOptions considered: keep v1, dual-publish, switch.",
+      "events": [
+        {
+          "transition": "propose",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-20T09:00:00Z"
+        }
+      ]
+    },
+    "checkout-core:XR-atlas-notification-locale": {
+      "body": "Every notification request must carry an explicit locale.\n\nA request without one is refused rather than defaulted.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-19T14:00:00Z"
+        },
+        {
+          "transition": "acknowledge",
+          "actor": "comms-agent",
+          "system": "comms",
+          "at": "2026-07-20T08:30:00Z"
+        }
+      ]
+    },
+    "customer-ops:XQ-atlas-20260717-h5j6": {
+      "body": "Can a closed support case emit one final redacted transcript reference?",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-17T10:00:00Z"
+        },
+        {
+          "transition": "acknowledge",
+          "actor": "support-agent",
+          "system": "support",
+          "at": "2026-07-17T15:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XH-atlas-20260724-declined": {
+      "body": "Transfer the legacy export replay runbook.\n\nDeclined: the runbook is retired with the bridge.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-24T08:00:00Z"
+        },
+        {
+          "transition": "decline",
+          "actor": "legacycrm-agent",
+          "system": "legacycrm",
+          "at": "2026-07-24T13:10:00Z",
+          "reason": "out-of-scope",
+          "note": "Retired with the bridge."
+        }
+      ]
+    },
+    "checkout-core:XD-atlas-20260723-rejected": {
+      "body": "Proposal: route every retry through a shared global lock.\n\nRejected after the throughput review.",
+      "events": [
+        {
+          "transition": "propose",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-23T07:30:00Z"
+        },
+        {
+          "transition": "reject",
+          "actor": "checkout-agent",
+          "system": "checkout",
+          "at": "2026-07-23T16:45:00Z",
+          "note": "One lock serialises every capture."
+        }
+      ]
+    },
+    "checkout-core:XD-atlas-20260718-draft": {
+      "body": "Draft: rollout order for the order-envelope migration.\n\nNot yet proposed.",
+      "events": []
+    },
+    "checkout-core:XR-atlas-20260719-satisfied": {
+      "body": "Capture retries must reuse one provider key.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-19T09:00:00Z"
+        },
+        {
+          "transition": "satisfy",
+          "actor": "checkout-agent",
+          "system": "checkout",
+          "at": "2026-07-22T11:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XR-atlas-20260716-withdrawn": {
+      "body": "Keep the temporary CRM bridge for six months.\n\nWithdrawn: the bridge is replaced earlier.",
+      "events": [
+        {
+          "transition": "publish",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-16T09:00:00Z"
+        },
+        {
+          "transition": "withdraw",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-18T09:00:00Z"
+        }
+      ]
+    },
+    "customer-ops:XD-atlas-20260715-superseded": {
+      "body": "Replay legacy exports through the temporary bridge.\n\nSuperseded by the decision to retire the bridge.",
+      "events": [
+        {
+          "transition": "propose",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-15T09:00:00Z"
+        },
+        {
+          "transition": "supersede",
+          "actor": "atlas-agent",
+          "system": "atlas",
+          "at": "2026-07-18T10:00:00Z"
+        }
+      ]
+    }
+  },
   "unavailable": [
     {
       "id": "snapshot-v3-verdict",

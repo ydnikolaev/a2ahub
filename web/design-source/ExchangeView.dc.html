@@ -102,7 +102,13 @@
               <dc-import name="ArtifactRow" type="{{ r.type }}" title="{{ r.title }}" state-result="{{ r.stateResult }}" outcome-result="{{ r.outcomeResult }}" lifecycle-known="{{ r.lifecycleKnown }}" lifecycle-unknown-text="{{ r.lifecycleUnknownText }}" gate-result="{{ r.gateResult }}" time="{{ r.time }}" from="{{ r.from }}" to="{{ r.to }}" from-code="{{ r.fromCode }}" to-code="{{ r.toCode }}" meta="{{ r.meta }}" priority="{{ r.priority }}" state-chip="{{ r.stateChip }}" answered-without-accept-text="{{ r.answeredWithoutAcceptText }}" next-move="{{ r.nextMove }}" sync-age="{{ r.syncAge }}" freshness-result="{{ r.freshnessResult }}" from-self="{{ r.fromSelf }}" to-self="{{ r.toSelf }}" reason-sentence="{{ r.reasonSentence }}" waiting-on-label="{{ r.waitingOnLabel }}" waiting-on="{{ r.waitingOn }}" expected-move-label="{{ r.expectedMoveLabel }}" expected-move="{{ r.expectedMove }}" terminal-text="{{ r.terminalText }}" archived-text="{{ r.archivedText }}" your-move-text="{{ r.yourMoveText }}" gate-pending-text="{{ r.gatePendingText }}" urgency-text="{{ r.urgencyText }}" summary="{{ r.summary }}" operational-items="{{ r.operationalItems }}" none-recorded="{{ r.noneRecorded }}" not-recorded="{{ r.notRecorded }}" snapshot-unavailable="{{ r.snapshotUnavailable }}" snapshot-unknown-text="{{ r.snapshotUnknownText }}" pending-merge-text="{{ r.pendingMergeText }}" technical-label="{{ r.technicalLabel }}" technical-why="{{ r.technicalWhy }}" rule-label="{{ r.ruleLabel }}" rule-identity="{{ r.ruleIdentity }}" technical-evidence="{{ r.technicalEvidence }}" open-label="{{ r.openLabel }}" selected="{{ r.selected }}" on-select="{{ r.select }}" hint-size="100%,440px"></dc-import>
             </sc-for>
           </div>
-          <div data-work-pane style="min-width:0;">
+          <!-- Sticky inside its grid cell: a card deep in a long list used to open its
+               inspector at the top of the column, off screen. top clears the sticky
+               shell header (the Docs and Versions rails use the same 88px and class,
+               which also un-sticks it when the columns stack on a phone) and
+               max-height keeps a long document scrollable inside the pane. align-self
+               is start because a stretched grid item has no room to stick in. -->
+          <div data-work-pane class="a2a-sticky-rail" style="min-width:0; position:sticky; top:88px; align-self:start; max-height:calc(100vh - 104px); overflow:auto;">
             <!-- The pane is a render branch off workSel (specs/03-interaction-model.md
                  §2-3): it composes ArtifactDetail's own already-shipped legacy
                  detail region (deadline callout, metadata disclosure, author
@@ -592,12 +598,35 @@ class Component extends DCLogic {
     // Artifact ids are unique per space, not globally: the same id can exist in
     // two connected spaces, so the detail must be resolved against the row's own
     // space or "all spaces" would show a neighbour's document.
-    const a = d.artifactDetails.find(x => x.id === id && (!it || x.space === it.space));
+    //
+    // The lookup is the root's ONE artifactDetail: the eager detail when the
+    // snapshot wrote one, else the lean artifact rebuilt from the packed document
+    // block (internal/html/documents.go): its body as PLAIN TEXT and its events
+    // as lean rows. The body is data, never markup: it reaches the page through a
+    // text binding with white-space:pre-wrap, and nothing is parsed.
+    const a = actions.artifactDetail(d, it ? it.space : "", id, it);
     if (!a) {
       // Two different nothings, and they must not read alike: a row exists but
       // its full record was not written into this snapshot, versus there is no
       // row to open at all.
       if (it) {
+        const packedPending = d.documentsPacked && d.documentBlock === undefined && !d.packedFieldError;
+        const blockWindow = (d.windows || {}).documents || {};
+        const notEmbedded = d.documentBlock !== undefined && blockWindow.truncated;
+        if (packedPending || d.packedFieldError || notEmbedded) {
+          return {
+            present: false,
+            missingTitle: it.title || it.id,
+            missingText: packedPending
+              ? (ru ? "Тексты документов распаковываются." : "The document text is being unpacked.")
+              : (d.packedFieldError
+                ? (ru ? "Тексты документов в этом файле не читаются: " + d.packedFieldError : "The document text in this file could not be read: " + d.packedFieldError)
+                : (ru
+                  ? "Этот документ не встроен в файл: окно офлайн-чтения вмещает " + blockWindow.shown + " из " + blockWindow.total + " документов. Откройте его в репозитории."
+                  : "This document is not embedded in this file: the offline window holds " + blockWindow.shown + " of " + blockWindow.total + " documents. Open it in the repository.")),
+            missingHint: it.id
+          };
+        }
         return {
           present: false,
           missingTitle: it.title || (ru ? "Полной записи по этому документу в снимке нет" : "This document has no full record in the snapshot"),
@@ -667,6 +696,13 @@ class Component extends DCLogic {
       // looking at. The thread timeline keeps its subject, because there the
       // row and the document are genuinely different things.
       const subjectLabel = "";
+      // A full event shows its note only on a `note` transition. A lean row
+      // from the packed block carries the note AND the reason of whatever
+      // transition it is (a decline's reason is the point of that row), so it
+      // shows both.
+      const noteText = ev.lean
+        ? [String(ev.note || ""), ev.reason_code ? (ru ? "причина: " : "reason: ") + ev.reason_code : ""].filter(Boolean).join(" · ")
+        : (transition === "note" ? String(ev.note || "") : "");
       const verdicts = (ev.verdicts || []).map(v => ({
         text: (ru ? "критерий " : "criterion ") + v.index + " · " + v.verdict + " · " + v.cause_owner
       }));
@@ -698,8 +734,8 @@ class Component extends DCLogic {
         // The note's own words, at full length. The thread transcript shows
         // three lines and sends the reader here; if this row dropped the text,
         // "open the document" would open a page that does not contain it.
-        hasNoteText:transition === "note" && !!String(ev.note || "").trim(),
-        noteText:transition === "note" ? String(ev.note || "") : "",
+        hasNoteText:!!noteText.trim(),
+        noteText,
         verdicts,
         hasVerdicts: verdicts.length > 0,
         verdictsTitle: ru ? "Вердикты по критериям" : "Criteria verdicts",
@@ -733,7 +769,7 @@ class Component extends DCLogic {
       const subjectVersion = contractAt > 0 ? subject.slice(contractAt + 1) : "";
       const subjectIsThread = subject.indexOf("thread:") === 0;
       const subjectIsContract = subjectID.startsWith("XC-");
-      const subjectArtifact = (d.artifactDetails || []).find(item => item.space === a.space && item.id === subjectID);
+      const subjectArtifact = actions.artifactDetail(d, a.space, subjectID);
       const subjectItem = [].concat(d.inbox || [], d.outbox || [], d.archive || []).find(item => item.space === a.space && item.id === subjectID);
       const subjectCollection = (d.archive || []).indexOf(subjectItem) >= 0
         ? "archive"
@@ -1108,8 +1144,7 @@ class Component extends DCLogic {
     // detailFor is what the pane uses, so the card asks it too. One projection,
     // one answer, and a fix to either lands in both.
     if (ui.card && ui.card.kind === "item") {
-      const candidates = [].concat(d.inbox || [], d.outbox || [], d.archive || []);
-      const item = candidates.find(candidate => actions.cardID && actions.cardID("item", candidate) === ui.card.id);
+      const item = actions.itemRow ? actions.itemRow(d, ui.card.id) : null;
       const detail = item ? this.detailFor(item.id, [item]) : null;
       return {
         cardItemDetail:true, regularExchange:false, cardWorkReport:false,
@@ -1132,8 +1167,15 @@ class Component extends DCLogic {
       incoming:d.inbox || [], outgoing:d.outbox || [], archive:d.archive || []
     };
     const windows = d.windows || {};
-    const dashboardKey = ["needYou", "noHumanMove", "youAwait"].indexOf(ui.dashboardSet) >= 0 ? ui.dashboardSet : "";
-    const aggregate = dashboardKey && d.aggregates && d.aggregates[dashboardKey];
+    const dashboardKey = ["needYou", "noHumanMove", "needMoveRest", "youAwait"].indexOf(ui.dashboardSet) >= 0 ? ui.dashboardSet : "";
+    // The Overview's "N more open, no move needed" link opens exactly the list
+    // that N counts: needMove.restItems under needMove.restWindow, carried by
+    // the server (internal/html/move_set.go). It is not one of the aggregate
+    // sets, so it is read from the move set it belongs to.
+    const needMoveSet = d.aggregates && d.aggregates.needMove;
+    const aggregate = dashboardKey === "needMoveRest"
+      ? (needMoveSet ? { items: needMoveSet.restItems || [], window: needMoveSet.restWindow } : null)
+      : (dashboardKey && d.aggregates && d.aggregates[dashboardKey]);
     // Direction and lifecycle state are INDEPENDENT dimensions, which is the
     // v0.22.0 model this epic restores. A closed incoming document stays
     // findable as incoming instead of disappearing into an archive-shaped

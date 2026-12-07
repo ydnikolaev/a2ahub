@@ -1338,7 +1338,7 @@ func operationalAwaitConditionalSnapshot(ctx context.Context, url, priorRevision
 }
 
 func operationalDashboardSnapshot(page []byte) (operational.Snapshot, error) {
-	const prefix = "window.A2A_DEMO="
+	const prefix = "window.A2A_DATA="
 	start := bytes.Index(page, []byte(prefix))
 	if start < 0 {
 		return operational.Snapshot{}, errors.New("static dashboard has no DATA payload")

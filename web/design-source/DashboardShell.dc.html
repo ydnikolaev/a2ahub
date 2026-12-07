@@ -398,6 +398,20 @@ class Component extends DCLogic {
     const ovWindows = d.windows || {};
     const inboxTotal = ovWindows.inbox && ovWindows.inbox.total != null ? ovWindows.inbox.total : null;
     const outboxTotal = ovWindows.outbox && ovWindows.outbox.total != null ? ovWindows.outbox.total : null;
+    // The Work subtitle calls the history complete, and it is only while every
+    // window the history is read through is whole. Each truncated bound is named
+    // on its own, "N of M", exactly as the Exchange screen's own notice does:
+    // the windows bound different things (three collections and the document
+    // texts), so adding them would print a total nobody computed.
+    const truncatedBound = (w, word) => w && w.truncated && Number(w.shown) < Number(w.total)
+      ? (ru ? "показано " + w.shown + " из " + w.total + " " + word : w.shown + " of " + w.total + " " + word)
+      : "";
+    const workBounds = [
+      truncatedBound(ovWindows.inbox, ru ? "входящих" : "incoming"),
+      truncatedBound(ovWindows.outbox, ru ? "исходящих" : "outgoing"),
+      truncatedBound(ovWindows.archive, ru ? "в архиве" : "archived"),
+      truncatedBound(ovWindows.documents, ru ? "текстов документов встроено в файл" : "document texts embedded in this file")
+    ].filter(Boolean);
     const values = {
       hasError:!!s.error,
       errorText: s.error === "invalid"
@@ -491,9 +505,13 @@ class Component extends DCLogic {
             : inboxTotal + " incoming and " + outboxTotal + " outgoing are in flight.")
           : (ru ? "Снимок не сообщает, сколько сейчас в обороте." : "This snapshot does not report how much is currently in flight.")),
       ovRestText: c.openWork,
-      workSub: ru
-        ? "Полная история обмена: входящие и исходящие документы, открытые и завершённые, последние сверху. Фильтры ниже работают вместе и не прячут завершённые записи."
-        : "The complete exchange history: incoming and outgoing documents, open and closed, newest first. The filters work together without hiding completed records.",
+      workSub: workBounds.length
+        ? (ru
+          ? "История обмена в этом снимке неполная (" + workBounds.join("; ") + "): входящие и исходящие документы, открытые и завершённые, последние сверху. Фильтры ниже работают вместе и не прячут завершённые записи."
+          : "The exchange history in this snapshot is bounded (" + workBounds.join("; ") + "): incoming and outgoing documents, open and closed, newest first. The filters work together without hiding completed records.")
+        : (ru
+          ? "Полная история обмена: входящие и исходящие документы, открытые и завершённые, последние сверху. Фильтры ниже работают вместе и не прячут завершённые записи."
+          : "The complete exchange history: incoming and outgoing documents, open and closed, newest first. The filters work together without hiding completed records."),
       threadsSub: ru
         ? "Одна задача, один тред: запрос, ответы, доказательства и решение лежат вместе, и все стороны видят их в одном порядке. Слева список тредов и чей сейчас ход, справа вся история, новое сверху."
         : "One task, one thread: the request, the replies, the evidence and the decision stay together and read the same way for every side. The list on the left says whose move it is; the record on the right shows how it got there, newest first.",

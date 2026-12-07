@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -257,6 +258,19 @@ func TestProjectMoveSetSelectsYourMoveBlockedAndOverdueWithCounts(t *testing.T) 
 	// XW-quiet (inbox) and XW-sent (outbox) are open and need no move; XW-done is terminal and in no count.
 	if got.Rest != 2 {
 		t.Errorf("Rest = %d, want 2", got.Rest)
+	}
+	// The count is the length of the list the Overview's link opens: the
+	// Exchange drill-down shows RestItems, so Rest must be its window's total.
+	restIDs := make([]string, 0, len(got.RestItems))
+	for _, item := range got.RestItems {
+		restIDs = append(restIDs, item.ID)
+	}
+	sort.Strings(restIDs)
+	if want := []string{"XW-quiet", "XW-sent"}; !reflect.DeepEqual(restIDs, want) {
+		t.Errorf("RestItems = %v, want %v", restIDs, want)
+	}
+	if got.RestWindow.Total != got.Rest || got.RestWindow.Shown != 2 || got.RestWindow.Truncated {
+		t.Errorf("RestWindow = %+v, want total %d shown 2 untruncated: the printed count must equal the list behind the link", got.RestWindow, got.Rest)
 	}
 }
 

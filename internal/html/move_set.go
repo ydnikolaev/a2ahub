@@ -1,6 +1,7 @@
 package html
 
 import (
+	"sort"
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
@@ -26,11 +27,15 @@ type DashboardMoveSet struct {
 	YourMove int `json:"yourMove"`
 	Blocked  int `json:"blocked"`
 	Overdue  int `json:"overdue"`
-	// Rest counts the open inbox and outbox documents that need no move. It is
-	// a count and not a list: the Overview links the rest, and the screen it
-	// links to states its own shown/total window honestly (Data.Windows), so
-	// this number promises nothing the capped lists cannot show.
-	Rest int `json:"rest"`
+	// Rest counts the open inbox and outbox documents that need no move, and
+	// RestItems/RestWindow are the list that count stands for: the Overview
+	// links "the rest" to this list (Exchange drill-down "needMoveRest") and not
+	// to a screen that happens to show something larger, so the number printed
+	// beside the link is the number of documents behind it. Rest always equals
+	// RestWindow.Total; RestItems is the newest-first admitted prefix.
+	Rest       int                `json:"rest"`
+	RestItems  []Item             `json:"restItems"`
+	RestWindow operational.Window `json:"restWindow"`
 }
 
 // needsMove reports why-or-not an open document belongs on the Overview. It
@@ -44,7 +49,8 @@ func needsMove(item cache.Item) bool {
 // in cache's attention order, and counts them by kind. A document that is in
 // both collections (a system writing to itself) is judged once.
 func projectMoveSet(inbox, outbox []cache.Item, now time.Time, mapped map[dashboardItemKey]Item) DashboardMoveSet {
-	set := DashboardMoveSet{Items: []Item{}}
+	set := DashboardMoveSet{Items: []Item{}, RestItems: []Item{}}
+	var rest []cache.Item
 	seen := make(map[dashboardItemKey]bool, len(inbox)+len(outbox))
 	var need []cache.Item
 	for _, collection := range [][]cache.Item{inbox, outbox} {
@@ -55,7 +61,7 @@ func projectMoveSet(inbox, outbox []cache.Item, now time.Time, mapped map[dashbo
 			}
 			seen[key] = true
 			if !needsMove(item) {
-				set.Rest++
+				rest = append(rest, item)
 				continue
 			}
 			need = append(need, item)
@@ -72,5 +78,9 @@ func projectMoveSet(inbox, outbox []cache.Item, now time.Time, mapped map[dashbo
 	}
 	ordered := projectMappedItems(cache.OrderAttention(need, now), mapped)
 	set.Items, set.Window = admitPrefix(ordered, maximumDashboardAggregateItems)
+	restItems := projectMappedItems(rest, mapped)
+	sort.SliceStable(restItems, func(i, j int) bool { return exchangeItemComesBefore(restItems[i], restItems[j]) })
+	set.RestItems, set.RestWindow = admitPrefix(restItems, maximumDashboardAggregateItems)
+	set.Rest = set.RestWindow.Total
 	return set
 }

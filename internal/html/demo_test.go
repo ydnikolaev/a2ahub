@@ -33,10 +33,11 @@ func TestDemoFixtureParses(t *testing.T) {
 
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	var data Data
-	if err := dec.Decode(&data); err != nil {
-		t.Fatalf("decode testdata/demo.json into Data: %v", err)
+	var fixture demoFixture
+	if err := dec.Decode(&fixture); err != nil {
+		t.Fatalf("decode testdata/demo.json into the demo fixture: %v", err)
 	}
+	data := fixture.Data
 
 	if len(data.Nodes) < 5 {
 		t.Errorf("len(Nodes) = %d, want >= 5", len(data.Nodes))
@@ -310,7 +311,7 @@ func publishedDemoCopy() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.ReleaseNotes = nil
+	d.ReleaseNotes = ""
 	b, err := MarshalData(d)
 	if err != nil {
 		return nil, err
@@ -567,10 +568,14 @@ func TestDemoDataCarriesEmbeddedReleaseNotes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DemoData: %v", err)
 	}
-	if len(data.ReleaseNotes) == 0 {
+	notes, err := UnpackReleaseNotes(data.ReleaseNotes)
+	if err != nil {
+		t.Fatalf("UnpackReleaseNotes: %v", err)
+	}
+	if len(notes) == 0 {
 		t.Fatal("a2a html --demo must demonstrate the embedded release-note surface")
 	}
-	latest := data.ReleaseNotes[len(data.ReleaseNotes)-1]
+	latest := notes[len(notes)-1]
 	foundCurrentIssue := false
 	for _, change := range latest.Changes {
 		if change.ID == "KI-MACOS-ADHOC-SIGNING" {

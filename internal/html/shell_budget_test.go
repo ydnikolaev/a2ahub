@@ -27,12 +27,20 @@ func TestLargestAdmittedDashboardFixtureBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
+	// Guard the fixture itself: a block that is not full proves nothing about
+	// the ceilings, and an untruncated one is not the shape being budgeted.
+	if window := data.Windows.Documents; !window.Truncated || window.Shown <= 0 || window.Shown >= window.Total ||
+		len(data.Documents) < maximumDashboardDocumentBlockBytes*9/10 || len(data.Documents) > maximumDashboardDocumentBlockBytes {
+		t.Fatalf("the fixture's document block is not a full, truncated block: window=%+v bytes=%d budget=%d",
+			window, len(data.Documents), maximumDashboardDocumentBlockBytes)
+	}
 	if err := dashboardBudgetError("compact DATA", len(compact), localserver.DefaultMaxDashboardBytes, data); err != nil {
 		t.Fatal(err)
 	}
 	if err := dashboardBudgetError("rendered shell", len(shell), localserver.DefaultMaxShellBytes, data); err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("largest_admitted_dashboard document_block=%d document_window=%+v release_notes_packed=%d", len(data.Documents), data.Windows.Documents, len(data.ReleaseNotes))
 	t.Logf("largest_admitted_dashboard compact_data=%d data_limit=%d data_headroom=%d rendered_shell=%d shell_limit=%d shell_headroom=%d",
 		len(compact), localserver.DefaultMaxDashboardBytes, localserver.DefaultMaxDashboardBytes-len(compact),
 		len(shell), localserver.DefaultMaxShellBytes, localserver.DefaultMaxShellBytes-len(shell))
@@ -71,6 +79,16 @@ func largestAdmittedDashboardFixture(t *testing.T) Data {
 	data, err := DemoData()
 	if err != nil {
 		t.Fatalf("DemoData: %v", err)
+	}
+	// The document block at its budget. The bodies are random, so gzip cannot
+	// shrink them: a repeated filler would pack to almost nothing and the
+	// "full block" this fixture exists to carry would never be reached. The
+	// candidates outnumber what fits, so the block is also the TRUNCATED shape
+	// the page must report as N of M.
+	order, entries := syntheticDocuments(1000, 1024)
+	data.Documents, data.Windows.Documents, err = admitDocumentBlock(order, entries, maximumDashboardDocumentBlockBytes)
+	if err != nil {
+		t.Fatalf("admitDocumentBlock: %v", err)
 	}
 	admit := func(name string, source any, maximum int) any {
 		t.Helper()

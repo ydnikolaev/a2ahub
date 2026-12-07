@@ -1,3 +1,5 @@
+import { gzipSync } from 'node:zlib';
+
 export const demoProjectionFields = Object.freeze({
   homepage: Object.freeze([
     'meta', 'generatedAt', 'self', 'tooling', 'spaces', 'nodes',
@@ -34,11 +36,26 @@ function narrowVocabulary(vocabulary, families) {
   return { ...vocabulary, entries: vocabulary.entries.filter((entry) => keep.has(entry && entry.family)) };
 }
 
+// The release notes travel PACKED everywhere the dashboard reads them: the JSON
+// text of the array, gzip-compressed and base64-encoded, decoded once in the
+// browser by PackedBlock.dc.html. The Go side packs the same way for the real
+// render (internal/html/documents.go); this is the site's producer, because the
+// public corpus overwrites the fixture's notes with the three it expands. One
+// form, so a value that is already a string is the packed form and passes
+// through. The header is the library default, which carries no name or comment
+// and, since Node's zlib writes mtime 0, no timestamp either: same notes, same
+// bytes, so the generated page does not change between builds.
+function packReleaseNotes(notes: unknown): string {
+  if (typeof notes === 'string') return notes;
+  return gzipSync(Buffer.from(JSON.stringify(notes ?? []), 'utf8'), { level: 9 }).toString('base64');
+}
+
 export function projectDemo(demo, projection = 'full') {
-  if (projection === 'full') return demo;
+  if (projection === 'full') return { ...demo, releaseNotes: packReleaseNotes(demo.releaseNotes) };
   const fields = demoProjectionFields[projection];
   if (!fields) throw new Error(`unknown demo projection "${projection}"`);
   const projected = Object.fromEntries(fields.map((field) => [field, demo[field]]));
+  if ('releaseNotes' in projected) projected.releaseNotes = packReleaseNotes(projected.releaseNotes);
   const families = demoVocabularyFamilies[projection];
   if (families && projected.vocabulary) projected.vocabulary = narrowVocabulary(projected.vocabulary, families);
   return projected;

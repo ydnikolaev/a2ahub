@@ -591,7 +591,7 @@ func readBoundedResponse(t *testing.T, body io.Reader, maximum int) []byte {
 
 func decodeDashboardData(t *testing.T, page []byte) html.Data {
 	t.Helper()
-	const prefix = "window.A2A_DEMO="
+	const prefix = "window.A2A_DATA="
 	start := bytes.Index(page, []byte(prefix))
 	if start < 0 {
 		t.Fatal("rendered shell has no DATA payload")

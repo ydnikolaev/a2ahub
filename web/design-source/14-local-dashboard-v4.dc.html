@@ -8,6 +8,7 @@
 <body>
 <x-dc>
 <dc-import name="VocabularyResolver" hint-size="0,0"></dc-import>
+<dc-import name="PackedBlock" hint-size="0,0"></dc-import>
 <helmet>
 <title>a2a html — local dashboard (v4)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -688,10 +689,13 @@ const GUIDE_RU = {
 const GUIDE_GROUP_RU = { Start:"Начало", Concepts:"Концепции", Reference:"Справочник", Authoring:"Типы документов", Help:"Помощь" };
 
 const A2A_REQUIRED_DASHBOARD_COLLECTIONS = Object.freeze([
-  "spaces", "nodes", "contractEdges", "exchangeEdges", "threads", "inbox", "outbox", "archive", "contracts", "flags", "releaseNotes", "workReports"
+  "spaces", "nodes", "contractEdges", "exchangeEdges", "threads", "inbox", "outbox", "archive", "contracts", "flags", "workReports"
 ]);
+// Carried PACKED (gzip+base64, internal/html/documents.go) and decoded once by
+// PackedBlock; one form, so a plain array is a malformed snapshot, not a variant.
+const A2A_REQUIRED_PACKED_FIELDS = Object.freeze(["releaseNotes", "documents"]);
 const A2A_REQUIRED_DASHBOARD_WINDOWS = Object.freeze([
-  "inbox", "outbox", "archive", "threads", "contractEdges", "exchangeEdges", "flags", "workReports", "artifactDetails"
+  "inbox", "outbox", "archive", "threads", "contractEdges", "exchangeEdges", "flags", "workReports", "artifactDetails", "documents"
 ]);
 const A2A_REQUIRED_TOOLING_FIELDS = Object.freeze([
   "current", "latest", "updateAvailable", "required", "floor", "floorSpace", "checkedAt", "cacheAge", "source", "fresh", "releaseURL"
@@ -707,6 +711,7 @@ const a2aWindow = value => a2aRecord(value) && typeof value.truncated === "boole
 function acceptsCompleteDashboardData(data) {
   if (!a2aRecord(data) || typeof data.generatedAt !== "string" || typeof data.self !== "string") return false;
   if (!A2A_REQUIRED_DASHBOARD_COLLECTIONS.every(key => a2aCarriedCollection(data, key))) return false;
+  if (!A2A_REQUIRED_PACKED_FIELDS.every(key => typeof data[key] === "string")) return false;
   if (!a2aRecord(data.tooling) || !A2A_REQUIRED_TOOLING_FIELDS.every(key => A2A_HAS_OWN(data.tooling, key))) return false;
   if (!a2aRecord(data.updateDetail) || !A2A_HAS_OWN(data.updateDetail, "status") || !A2A_HAS_OWN(data.updateDetail, "version") || !a2aCarriedCollection(data.updateDetail, "changes")) return false;
   if (!a2aRecord(data.vocabulary) || !Array.isArray(data.vocabulary.entries) || !a2aRecord(data.vocabulary.unknown) || !A2A_REQUIRED_VOCABULARY_FALLBACK_FIELDS.every(key => A2A_HAS_OWN(data.vocabulary.unknown, key))) return false;
@@ -736,9 +741,16 @@ globalThis.A2A_COMPLETE_DASHBOARD = Object.freeze({ accepts:acceptsCompleteDashb
 
 function normalizeDashboardData(input) {
   const data = Object.assign({}, input || {});
-  ["spaces", "nodes", "contractEdges", "exchangeEdges", "threads", "inbox", "outbox", "archive", "contracts", "flags", "releaseNotes", "threadViews", "workReports", "artifactDetails", "unavailable"].forEach(key => {
+  ["spaces", "nodes", "contractEdges", "exchangeEdges", "threads", "inbox", "outbox", "archive", "contracts", "flags", "threadViews", "workReports", "artifactDetails", "unavailable"].forEach(key => {
     if (!Array.isArray(data[key])) data[key] = [];
   });
+  // The two packed fields stay strings on the wire. The views read decoded
+  // values, so they are moved aside and the decoded ones are put back by the
+  // root once PackedBlock has inflated them (inflatePackedFields).
+  data.releaseNotesPacked = typeof data.releaseNotes === "string" ? data.releaseNotes : "";
+  data.documentsPacked = typeof data.documents === "string" ? data.documents : "";
+  data.releaseNotes = [];
+  delete data.documents;
   if (!data.operational || typeof data.operational !== "object") data.operational = {};
   ["sources", "timeline", "unavailable"].forEach(key => {
     if (!Array.isArray(data.operational[key])) data.operational[key] = [];
@@ -814,6 +826,12 @@ const DASHBOARD_UI_FIELDS = {
 const A2A_CARD_MANIFEST = /*A2A_CARD_MANIFEST*/null;
 const A2A_CARD_ROWS = A2A_CARD_MANIFEST && Array.isArray(A2A_CARD_MANIFEST.cards) ? A2A_CARD_MANIFEST.cards : [];
 const A2A_CARD_BY_KIND = new Map(A2A_CARD_ROWS.map(row => [row.kind, row]));
+// Rows a kind can be selected from BEYOND its manifest selectionPaths. The
+// manifest mirrors internal/schema, which validates every path's objects
+// against the kind's definition; the item definition is the exchange row, and a
+// thread member is a (leaner) threadViewArtifact, so it cannot be declared
+// there. The resolver stays generic: it asks this table, it names no kind.
+const A2A_CARD_SUPPLEMENTS = new Map([["item", (root, data) => root.itemCandidates(data)]]);
 const A2A_RESERVED_IDENTITY_FIELDS = Object.freeze({
   cfile: Object.freeze(["space", "id", "version", "path"])
 });
@@ -940,8 +958,13 @@ class Component extends DCLogic {
     try { if (window.localStorage.getItem("a2a-locale") === "ru") savedLocale = "ru"; } catch (e) {}
     this.applyLocale(savedLocale);
     setTimeout(() => this.hydrateDoc(), 0);
-    if (window.A2A_DEMO) {
-      if (!this.hydrate(window.A2A_DEMO)) this.setState({ error: "invalid" });
+    // The real render writes window.A2A_DATA (internal/html's template); the
+    // public site's guided dashboard has no such global and boots from its own
+    // build-time payload, window.A2A_DEMO. The two names keep a LIVE snapshot
+    // from ever being mistaken for the demo.
+    const embedded = window.A2A_DATA || window.A2A_DEMO;
+    if (embedded) {
+      if (!this.hydrate(embedded)) this.setState({ error: "invalid" });
       return;
     }
     this.setState({ error: "load:embedded dashboard data missing" });
@@ -951,7 +974,7 @@ class Component extends DCLogic {
     const d = data;
     if (!d || !d.meta || d.meta.schema !== "a2a-design-demo/v4" || d.meta.synthetic !== true) return false;
     if (!globalThis.A2A_COMPLETE_DASHBOARD || !globalThis.A2A_COMPLETE_DASHBOARD.accepts(d)) return false;
-    const candidate = normalizeDashboardData(d);
+    const candidate = this.withDecodedPackedFields(normalizeDashboardData(d));
     const selection = this.state.card;
     const previousCardData = this.state.retainedCardData || this.state.data;
     const previouslyResolved = selection ? this.resolveCard(previousCardData, selection) : null;
@@ -962,6 +985,7 @@ class Component extends DCLogic {
     const scrollY = Number(window.scrollY || 0);
     if (this.hydrateScrollFrame != null && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(this.hydrateScrollFrame);
     this.setState({ data:candidate, retainedCardData, goneCard });
+    this.inflatePackedFields(candidate);
     if (typeof window.requestAnimationFrame === "function") {
       this.hydrateScrollFrame = window.requestAnimationFrame(() => {
         this.hydrateScrollFrame = null;
@@ -969,6 +993,102 @@ class Component extends DCLogic {
       });
     }
     return true;
+  }
+
+  // The packed fields are decoded ONCE per distinct byte string (PackedBlock
+  // memoises by it). A snapshot whose fields are already decoded is shown in
+  // the same frame; otherwise the views render their loading state until the
+  // inflate below lands, and a snapshot that replaced this one in the meantime
+  // is never overwritten by it.
+  //
+  // PackedBlock is an asynchronous dc-import, so on the very first hydrate it may
+  // not have run: the packer is then waited for (its ready event), never assumed.
+  withDecodedPackedFields(data) {
+    const packer = globalThis.A2A_PACKED_BLOCK;
+    if (!packer) return data;
+    const notes = packer.peek(data.releaseNotesPacked, []);
+    const block = packer.peek(data.documentsPacked, {});
+    if (notes !== undefined && block !== undefined) { data.releaseNotes = notes; data.documentBlock = block; }
+    return data;
+  }
+
+  inflatePackedFields(candidate) {
+    if (candidate.documentBlock !== undefined) return;
+    const stillCurrent = () => {
+      const current = this.state.data;
+      return current && current.releaseNotesPacked === candidate.releaseNotesPacked && current.documentsPacked === candidate.documentsPacked ? current : null;
+    };
+    const ready = globalThis.A2A_PACKED_BLOCK
+      ? Promise.resolve(globalThis.A2A_PACKED_BLOCK)
+      : new Promise(resolve => window.addEventListener("a2a-packed-block-ready", () => resolve(globalThis.A2A_PACKED_BLOCK), { once: true }));
+    ready.then(packer => Promise.all([packer.decode(candidate.releaseNotesPacked, []), packer.decode(candidate.documentsPacked, {})])).then(([notes, block]) => {
+      const current = stillCurrent();
+      if (current) this.setState({ data: Object.assign({}, current, { releaseNotes: notes, documentBlock: block }) });
+    }, error => {
+      const current = stillCurrent();
+      if (current) this.setState({ data: Object.assign({}, current, { packedFieldError: String(error && error.message || error) }) });
+    });
+  }
+
+  // artifactDetail is the ONE lookup of a document's detail, shared by every
+  // view that opens a document (Exchange, Threads, the item card).
+  //
+  // It answers with the eager detail the snapshot wrote, or, when there is none,
+  // with a LEAN artifact rebuilt from the packed document block
+  // (internal/html/documents.go): the body as plain text and the events as lean
+  // rows, nothing else. Only what the block carries is set, so no view shows an
+  // envelope, reference or attachment it was never given. `data` is the caller's
+  // own snapshot (a card can still be showing the retained previous one).
+  // `space` may be empty, which matches any space, as an eager lookup always has.
+  // `row` is the list row when the caller has one; otherwise it is found in the
+  // exchange lists or in a thread view that names the document.
+  artifactDetail(data, space, id, row) {
+    const eager = ((data && data.artifactDetails) || []).find(detail => detail.id === id && (!space || detail.space === space));
+    if (eager) return eager;
+    const entry = data && data.documentBlock && space ? data.documentBlock[space + ":" + id] : null;
+    if (!entry) return null;
+    const item = row
+      || this.itemCandidates(data).find(candidate => candidate.space === space && candidate.id === id)
+      || { space, id };
+    return {
+      sourceClass: "canonical", space, path: "", id, type: item.type, title: item.title,
+      from: item.from, to: item.to || [], state: item.state, thread: item.thread || "",
+      envelope: {}, body: String(entry.body || ""), bodyHTML: "",
+      events: (entry.events || []).map(ev => ({
+        lean: true, transition: ev.transition, actor: ev.actor, actor_system: ev.system, at: ev.at,
+        note: ev.note, reason_code: ev.reason, verdicts: ev.verdicts
+      })),
+      flags: [], refs: [], attachments: [], sync_stale: false, sync_age: "",
+      outcome: item.outcome, terminal: !!item.terminal
+    };
+  }
+
+  // The documents the page lists, as rows an item card can name: the exchange
+  // lists, then every thread member the lists do not already carry. A thread
+  // row has no space of its own (the thread view has it) and no feed fields, so
+  // the row is the member as the thread lists it plus the space and the thread.
+  // This is the ONE definition of "a document the page lists": the card
+  // resolver below and ArtifactDetail's card both ask it, so a document the page
+  // offers to open is a document the card can find. The manifest's selectionPaths
+  // for "item" stay the exchange lists, which internal/schema validates against
+  // the item definition; a thread member is a threadViewArtifact, so it cannot
+  // be declared there.
+  itemCandidates(data) {
+    const rows = [].concat(data.inbox || [], data.outbox || [], data.archive || []);
+    const known = new Set(rows.map(row => row.space + "\u0000" + row.id));
+    for (const view of data.threadViews || []) {
+      for (const artifact of view.artifacts || []) {
+        const key = view.space + "\u0000" + artifact.id;
+        if (known.has(key)) continue;
+        known.add(key);
+        rows.push(Object.assign({}, artifact, { space: view.space, thread: view.thread }));
+      }
+    }
+    return rows;
+  }
+
+  itemRow(data, cardId) {
+    return this.itemCandidates(data || {}).find(candidate => this.cardID("item", candidate) === cardId) || null;
   }
 
   go(view, extra) { this.setState(Object.assign({ view }, extra || {})); window.scrollTo(0, 0); }
@@ -986,6 +1106,8 @@ class Component extends DCLogic {
     if (!data || typeof data !== "object" || !selection || typeof selection !== "object" || typeof selection.kind !== "string" || typeof selection.id !== "string" || !selection.kind || !selection.id) return null;
     const row = A2A_CARD_BY_KIND.get(selection.kind);
     if (!row || !Array.isArray(row.identityFields) || !Array.isArray(row.selectionPaths)) return null;
+    const supplement = A2A_CARD_SUPPLEMENTS.get(selection.kind);
+    if (supplement && supplement(this, data).some(candidate => this.cardID(selection.kind, candidate) === selection.id)) return selection;
     for (const path of row.selectionPaths) {
       if (!Array.isArray(path) || !path.length) continue;
       let lineages = [[data]];
@@ -1073,7 +1195,7 @@ class Component extends DCLogic {
   }
 
   openAggregate(key) {
-    const view = { needYou:"work", noHumanMove:"work", youAwait:"work", linesOffCurrent:"contracts" }[key];
+    const view = { needYou:"work", noHumanMove:"work", needMoveRest:"work", youAwait:"work", linesOffCurrent:"contracts" }[key];
     if (!view) return false;
     this.setState({ view, dashboardSet:key, workSel:"", conSel:"" });
     window.scrollTo(0, 0);
@@ -1265,14 +1387,16 @@ class Component extends DCLogic {
       ,openCard: (kind, id, accent) => this.openCard(kind, id, accent)
       ,openAggregate: key => this.openAggregate(key)
       ,sourceURL: (space, path, revision) => this.sourceURL(space, path, revision)
+      ,artifactDetail: (data, space, id, row) => this.artifactDetail(data, space, id, row)
+      ,itemRow: (data, cardId) => this.itemRow(data, cardId)
     };
     const allowed = {
       // closeCard rides with navigate: a door that LEAVES for another screen
       // has to dismiss the card it was opened from, or the reader lands behind
       // a dialog and thinks the button is dead.
       Overview: ["patch", "navigate", "cardID", "cardAccent", "openCard", "closeCard", "openAggregate"],
-      ExchangeView: ["patch", "navigate", "cardID", "cardAccent", "openCard", "closeCard"],
-      ThreadsView: ["patch", "navigate", "cardID", "cardAccent", "openCard", "closeCard"],
+      ExchangeView: ["patch", "navigate", "cardID", "cardAccent", "openCard", "closeCard", "artifactDetail", "itemRow"],
+      ThreadsView: ["patch", "navigate", "cardID", "cardAccent", "openCard", "closeCard", "artifactDetail"],
       ContractsView: ["patch", "navigate", "copy", "sourceURL", "cardID", "cardAccent", "openCard"],
       MapView: ["patch", "navigate", "cardID", "cardAccent", "openCard"],
       SpacesView: ["cardID", "cardAccent", "openCard"], VersionsView: ["patch", "copy"], DocsView: ["patch"], GuideView: []
@@ -1299,7 +1423,9 @@ class Component extends DCLogic {
       closeCard: () => this.closeCard(),
       cardID: (kind, source) => this.cardID(kind, source), cardAccent: (family, identity) => this.cardAccent(family, identity),
       openCard: (kind, id, accent) => this.openCard(kind, id, accent), openAggregate: key => this.openAggregate(key),
-      copy: text => this.copy(text), sourceURL: (space, path, revision) => this.sourceURL(space, path, revision)
+      copy: text => this.copy(text), sourceURL: (space, path, revision) => this.sourceURL(space, path, revision),
+      artifactDetail: (data, space, id, row) => this.artifactDetail(data, space, id, row),
+      itemRow: (data, cardId) => this.itemRow(data, cardId)
     };
     return {
       hasPageHeader: !!data && !this.state.error,

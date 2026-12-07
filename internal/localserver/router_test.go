@@ -12,7 +12,7 @@ import (
 func TestDashboardRouteBytesEqualShellData(t *testing.T) {
 	t.Parallel()
 
-	const prefix = "window.A2A_DEMO="
+	const prefix = "window.A2A_DATA="
 	const suffix = ";window.A2A_DOCS="
 	viewModel := []byte(`{"self":"atlas","inbox":[{"title":"\u003c/script\u003e\u003cimg src=x onerror=alert(1)\u003e"}]}`)
 	shell := append([]byte("<script>"+prefix), viewModel...)

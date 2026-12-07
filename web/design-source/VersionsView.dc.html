@@ -372,7 +372,10 @@ class Component extends DCLogic {
         pressed: s.verAction === a ? "true" : "false",
         go: () => this.setState({ verAction: a })
       })),
-      noReleases: releasesShown.length === 0,
+      // Not "no releases" while the packed notes are still being inflated: the
+      // root sets releaseNotes and documentBlock in one update, so a block still
+      // undefined next to a packed field means the notes are on their way.
+      noReleases: releasesShown.length === 0 && !(d.releaseNotesPacked && d.documentBlock === undefined && !d.packedFieldError),
       emptyReleasesTitle: filtered
         ? (ru ? "Под этот фильтр ничего не подошло" : "Nothing matches this filter")
         : (ru ? "Примечаний к выпускам нет" : "No release notes"),

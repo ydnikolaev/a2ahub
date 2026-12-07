@@ -46,7 +46,19 @@ function component(name) {
   return repoFile(`web/design-source/${name}.dc.html`);
 }
 
+// The views resolve a document through the root's one artifactDetail action. A
+// view test that supplies its own `actions` gets the real root lookup for that
+// key, so these harnesses exercise the same code the page runs rather than a
+// stub that would pass with the lookup broken.
+function withRootArtifactDetail(props) {
+  const actions = props && props.ctx && props.ctx.actions;
+  if (!actions || actions.artifactDetail) return props;
+  const root = dashboardController();
+  return { ...props, ctx: { ...props.ctx, actions: { ...actions, artifactDetail: (data, space, id, row) => root.artifactDetail(data, space, id, row), itemRow: (data, cardId) => root.itemCandidates(data).find(row => actions.cardID && actions.cardID('item', row) === cardId) || null } } };
+}
+
 function componentHarness(name, props) {
+  props = withRootArtifactDetail(props);
   class DCLogic {
     setState(update) {
       const patch = typeof update === 'function' ? update(this.state) : update;
@@ -178,8 +190,8 @@ function dashboardController({ hash = '' } = {}) {
   const leaveActions = [...cardActions, 'closeCard'];
   const expectedActions = {
     Overview: [...leaveActions, 'navigate', 'openAggregate', 'patch'].sort(),
-    ExchangeView: [...leaveActions, 'navigate', 'patch'].sort(),
-    ThreadsView: [...leaveActions, 'navigate', 'patch'].sort(),
+    ExchangeView: [...leaveActions, 'artifactDetail', 'itemRow', 'navigate', 'patch'].sort(),
+    ThreadsView: [...leaveActions, 'artifactDetail', 'navigate', 'patch'].sort(),
     ContractsView: [...cardActions, 'copy', 'navigate', 'patch', 'sourceURL'].sort(),
     MapView: [...cardActions, 'navigate', 'patch'].sort(),
     SpacesView: cardActions,
@@ -1318,7 +1330,7 @@ test('Exchange surfaces and routes every canonical work-report subject kind', ()
 
 test('all-spaces thread selection uses the exact space and thread identity', () => {
   const controller = dashboardController();
-  const data = JSON.parse(repoFile('internal/html/testdata/demo.json'));
+  const data = { ...JSON.parse(repoFile('internal/html/testdata/demo.json')), releaseNotes: [] }; // decoded shape: state is set directly
   const first = structuredClone(data.threads[0]);
   const firstView = structuredClone(data.threadViews.find(view => view.thread === first.id && view.space === first.space));
   const secondSpace = data.spaces.find(space => space.id !== first.space).id;

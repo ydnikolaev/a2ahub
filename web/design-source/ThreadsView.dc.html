@@ -1131,7 +1131,7 @@ class Component extends DCLogic {
           });
         };
         const artifactCard = (a, meta, dim) => {
-          const full = (d.artifactDetails || []).find(x => x.id === a.id && (!tv.space || x.space === tv.space)) || {};
+          const full = actions.artifactDetail(d, tv.space || "", a.id) || {};
           const envelope = full.envelope || {};
           const st = meta.state || "";
           return {

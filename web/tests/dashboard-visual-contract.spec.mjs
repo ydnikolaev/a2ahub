@@ -268,7 +268,7 @@ async function mutateDashboardDemo(page, mutate) {
 
 function emittedDashboardDemo() {
   ensureCLIEmittedDashboard();
-  const match = emittedSource.match(/(window\.A2A_DEMO=)([\s\S]*?)(;window\.A2A_DOCS=)/);
+  const match = emittedSource.match(/(window\.A2A_DATA=)([\s\S]*?)(;window\.A2A_DOCS=)/);
   expect(match, 'actual CLI dashboard data').not.toBeNull();
   return JSON.parse(match[2]);
 }
@@ -295,7 +295,7 @@ function spliceMarkedPayload(source, marker, payload, label) {
   return source.replace(marker, (_full, before, _old, after) => before + encoded + after);
 }
 
-const DEMO_MARKER = /(window\.A2A_DEMO=)([\s\S]*?)(;window\.A2A_DOCS=)/;
+const DEMO_MARKER = /(window\.A2A_DATA=)([\s\S]*?)(;window\.A2A_DOCS=)/;
 
 function replaceDemoPayload(source, payload) {
   return spliceMarkedPayload(source, DEMO_MARKER, payload, 'actual CLI dashboard data marker');
@@ -311,11 +311,11 @@ function emittedDashboardWithDemo(data) {
 // sequence goes through the payload; if any is honoured, the round-trip stops
 // being the identity and the result grows by roughly the document's size.
 test('dashboard content carrying $-replacement sequences is data, never a directive', () => {
-  const source = 'head window.A2A_DEMO={"old":1};window.A2A_DOCS={} tail';
+  const source = 'head window.A2A_DATA={"old":1};window.A2A_DOCS={} tail';
   for (const hostile of ["$`", "$'", '$&', '$1', '$$']) {
     const payload = { note: `a pattern ${hostile} inside content` };
     expect(replaceDemoPayload(source, payload), `payload carrying ${hostile}`).toBe(
-      `head window.A2A_DEMO=${JSON.stringify(payload)};window.A2A_DOCS={} tail`,
+      `head window.A2A_DATA=${JSON.stringify(payload)};window.A2A_DOCS={} tail`,
     );
   }
 });
@@ -1507,7 +1507,9 @@ test.describe('actual CLI-emitted dashboard', () => {
   });
 
   test('file and non-loopback HTTP render the actual a2a html output without live resources', async ({ page }) => {
-    expect(emittedSource).toContain('window.A2A_DEMO=');
+    // The real render names its payload A2A_DATA; A2A_DEMO is the public site's demo global.
+    expect(emittedSource).toContain('window.A2A_DATA=');
+    expect(emittedSource).not.toContain('window.A2A_DEMO=');
     await installNoNetworkProbe(page);
     await assertInertEmittedDashboard(page, pathToFileURL(emittedHTML).href);
 
@@ -1524,4 +1526,160 @@ test('representative Russian dark mobile dashboard is axe-clean', async ({ page 
   await openDashboard(page, { theme: 'dark', locale: 'ru', viewport: MOBILE });
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+});
+
+// Offline documents (federation P4, 4b-2). The document block is gzip+base64 in
+// the page and is opened lazily by the Exchange pane. These run against the
+// actual `a2a html --demo` output, whose block carries the §10.8 hostile body.
+test.describe('offline documents in the CLI-emitted dashboard', () => {
+  const HOSTILE_TITLE = 'Retry evidence disputed after a duplicate authorization';
+
+  test.beforeAll(() => {
+    ensureCLIEmittedDashboard();
+  });
+
+  async function openEmittedExchange(page, viewport = DESKTOP) {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => { localStorage.setItem('a2a-locale', 'en'); });
+    await page.goto(pathToFileURL(emittedHTML).href, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-screen-label="Overview"]')).toBeVisible();
+    await openDashboardView(page, 'en', { en: 'Exchange', ru: 'Обмен' });
+    await expect(page.locator('[data-screen-label="Work"]')).toBeVisible();
+  }
+
+  test('a hostile document body opened from the lazy block is text, never an element or a script', async ({ page }) => {
+    const dialogs = [];
+    page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss(); });
+    await openEmittedExchange(page);
+    // The document has no eager detail: the emitted payload proves the pane is
+    // reading the PACKED block rather than a plain `artifactDetails` entry.
+    const eager = await page.evaluate(() => window.A2A_DATA.artifactDetails.some(detail => detail.id === 'XS-checkout-20260730-disputed'));
+    expect(eager, 'the hostile document must reach the pane through the lazy block').toBe(false);
+    expect(await page.evaluate(() => typeof window.A2A_DATA.documents)).toBe('string');
+
+    await page.locator('[data-screen-label="Work"] .a2a-pick', { hasText: HOSTILE_TITLE }).first().click({ position: { x: 24, y: 70 } });
+    const pane = page.locator('[data-work-pane]');
+    await expect(pane).toContainText(HOSTILE_TITLE);
+    // The body is a text node: the hostile markup appears as characters.
+    await expect(pane).toContainText("</script><img src=x onerror=alert('rendering-test')>");
+    await expect(pane).toContainText('<script>window.__a2aHostileBodyRan = true</script>');
+    expect(await pane.locator('img, script, a[href^="javascript:"]').count(), 'no element was created from the body').toBe(0);
+    expect(await page.evaluate(() => window.__a2aHostileBodyRan), 'no script from the body ran').toBeUndefined();
+    expect(dialogs, 'no dialog was opened by the body').toEqual([]);
+    // It is laid out as plain text, not collapsed markup.
+    const whiteSpace = await pane.getByText("</script><img src=x onerror=alert('rendering-test')>").first().evaluate(node => getComputedStyle(node.closest('.artifact-markdown') || node).whiteSpace);
+    expect(whiteSpace).toBe('pre-wrap');
+  });
+
+  test('a document outside the embedded window says it is not embedded in this file', async ({ page }) => {
+    await openEmittedExchange(page);
+    await page.close();
+    // Same page, with the block's window truncated and the document's entry
+    // absent: a second load carries a repacked block.
+    const data = emittedDashboardDemo();
+    const zlib = await import('node:zlib');
+    const entries = JSON.parse(zlib.gunzipSync(Buffer.from(data.documents, 'base64')).toString('utf8'));
+    delete entries['checkout-core:XS-checkout-20260730-disputed'];
+    data.documents = zlib.gzipSync(Buffer.from(JSON.stringify(entries)), { level: 9 }).toString('base64');
+    data.windows.documents = { truncated: true, total: 15, shown: 14 };
+    const context = page.context();
+    const next = await context.newPage();
+    await next.setViewportSize(DESKTOP);
+    await next.addInitScript(() => { localStorage.setItem('a2a-locale', 'en'); });
+    await next.route('http://dashboard.example.test/truncated.html', route => route.fulfill({
+      status: 200, contentType: 'text/html', body: emittedDashboardWithDemo(data),
+    }));
+    await next.goto('http://dashboard.example.test/truncated.html', { waitUntil: 'domcontentloaded' });
+    await openDashboardView(next, 'en', { en: 'Exchange', ru: 'Обмен' });
+    await next.locator('[data-screen-label="Work"] .a2a-pick', { hasText: HOSTILE_TITLE }).first().click({ position: { x: 24, y: 70 } });
+    await expect(next.locator('[data-work-pane]')).toContainText('not embedded in this file');
+    await expect(next.locator('[data-work-pane]')).toContainText('14 of 15');
+  });
+
+  test('the Work subtitle claims a complete history only while every window is whole', async ({ page }) => {
+    await openEmittedExchange(page);
+    expect(await page.locator('body').innerText()).toContain('The complete exchange history');
+    await page.close();
+
+    const data = emittedDashboardDemo();
+    data.windows.archive = { truncated: true, total: 900, shown: 6 };
+    data.windows.documents = { truncated: true, total: 1016, shown: 474 };
+    const next = await page.context().newPage();
+    await next.setViewportSize(DESKTOP);
+    await next.addInitScript(() => { localStorage.setItem('a2a-locale', 'en'); });
+    await next.route('http://dashboard.example.test/bounded.html', route => route.fulfill({
+      status: 200, contentType: 'text/html', body: emittedDashboardWithDemo(data),
+    }));
+    await next.goto('http://dashboard.example.test/bounded.html', { waitUntil: 'domcontentloaded' });
+    await openDashboardView(next, 'en', { en: 'Exchange', ru: 'Обмен' });
+    const text = await next.locator('body').innerText();
+    expect(text).not.toContain('The complete exchange history');
+    expect(text).toContain('6 of 900 archived');
+    expect(text).toContain('474 of 1016 document texts embedded in this file');
+  });
+
+  test('a thread member with no eager detail opens from the block with its body and history', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.addInitScript(() => { localStorage.setItem('a2a-locale', 'en'); });
+    await page.goto(pathToFileURL(emittedHTML).href, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-screen-label="Overview"]')).toBeVisible();
+    const eager = await page.evaluate(() => window.A2A_DATA.artifactDetails.some(detail => detail.id === 'XW-atlas-20260727-r7s8'));
+    expect(eager, 'the member must reach the card through the lazy block').toBe(false);
+    await openDashboardView(page, 'en', { en: 'Threads', ru: 'Треды' });
+    await page.locator('button', { hasText: 'Catalog must provide a product-feed v4 migration' }).first().click();
+    // The thread card opens the document through the root's one artifactDetail,
+    // exactly as the Exchange pane does.
+    await page.getByRole('button', { name: /^Open document: Migrate the catalog adapter/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Scope: read path only; the write path stays on v3 until the cutover.');
+    await expect(dialog).toContainText('catalog-agent answered');
+    await expect(dialog).not.toContainText('no full record');
+  });
+
+  test('a thread-only member, listed in no exchange list, opens with its body and history', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.addInitScript(() => { localStorage.setItem('a2a-locale', 'en'); });
+    await page.goto(pathToFileURL(emittedHTML).href, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-screen-label="Overview"]')).toBeVisible();
+    const shape = await page.evaluate(() => {
+      const id = 'XS-atlas-20260729-j7k8';
+      const d = window.A2A_DATA;
+      return {
+        inExchange: [].concat(d.inbox, d.outbox, d.archive).some(item => item.id === id),
+        onAThread: d.threadViews.some(view => view.artifacts.some(artifact => artifact.id === id))
+      };
+    });
+    expect(shape, 'the member must be on a thread and in no exchange list').toEqual({ inExchange: false, onAThread: true });
+    await openDashboardView(page, 'en', { en: 'Threads', ru: 'Треды' });
+    await page.locator('button', { hasText: 'Prevent duplicate payment capture after a worker retry' }).first().click();
+    await page.getByRole('button', { name: /^Open document: First idempotency patch and replay evidence/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('The first patch derives the capture key from the order and the attempt number.');
+    await expect(dialog).toContainText('atlas-agent published');
+    await expect(dialog).not.toContainText('Item not found');
+    await expect(dialog).not.toContainText('Document not found');
+  });
+
+  test('the inspector stays in view when a card deep in the list is chosen', async ({ page }) => {
+    await openEmittedExchange(page, { width: 1280, height: 600 });
+    const rows = page.locator('[data-screen-label="Work"] .a2a-pick');
+    const count = await rows.count();
+    expect(count, 'the list must be longer than the viewport for this to prove anything').toBeGreaterThan(8);
+    const last = rows.nth(count - 1);
+    await last.scrollIntoViewIfNeeded();
+    await last.click({ position: { x: 24, y: 70 } });
+    const pane = page.locator('[data-work-pane]');
+    await expect(pane).toBeVisible();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled, 'the page must be scrolled deep for the click to be a deep one').toBeGreaterThan(300);
+    const box = await pane.boundingBox();
+    const viewport = page.viewportSize();
+    // Not "the top edge is at 0": a sticky pane stops at the bottom of its own
+    // column, and the last card is exactly where that happens, so its top may sit
+    // a few pixels above the fold. What the reader needs is the pane ON SCREEN.
+    // Unstuck, it sits at the top of the column, ~3000px above this point, and
+    // none of it is visible.
+    const visible = Math.min(box.y + box.height, viewport.height) - Math.max(box.y, 0);
+    expect(visible, `the inspector (y=${box.y}, h=${box.height}) is on screen in a ${viewport.height}px viewport`).toBeGreaterThanOrEqual(Math.min(box.height, viewport.height) * 0.8);
+  });
 });
