@@ -1,0 +1,28 @@
+
+feedback: v1
+id: fb-20261204-a24f26
+kind: bug
+severity: minor
+title: contract adopt registers in the first connected space, not the contract's
+summary: "In a repo connected to two spaces, the CLI `a2a contract adopt <XC-id>` writes the consumer's consumes.yaml into the first space listed in .a2a/config.yaml, even when the contract is published only in the second. The registration then sits in a space where the contract and its provider are absent, and the space that holds the contract still lists no consumer, so its retire gate and deprecation notice cannot see the dependency. The CLI verb has no --space flag. The skill's resolutions.md says there is deliberately no default space for MCP writes and that the MCP `adopt` takes an explicit space, because picking the first connected space lands a write in the wrong repo; the CLI verb does exactly that. Workaround used: put the contract's space first in .a2a/config.yaml for one call, then restore the file. The stray entry is left in the first space, because no verb removes an adoption."
+context:
+    a2a_version: 0.27.5
+    os_arch: darwin/arm64
+    surface: cli
+    command: "a2a contract adopt XC-<provider>-<slug> --major 1"
+evidence:
+    steps:
+        - "Connect a repo to two spaces, A first and B second, in .a2a/config.yaml."
+        - "Have another system publish a contract XC-p-x in space B only (`a2a contracts --provider p` lists it under B)."
+        - "Run `a2a contract adopt XC-p-x --major 1`."
+        - "Read <system>/consumes.yaml at HEAD of both spaces."
+    expected: "The adoption lands in space B, the contract's own space, or the verb refuses and asks for --space when the contract's space cannot be derived."
+    actual: "The landing is opened and merged in space A (`contract adopt: opened PR file:///.../A.git#land-665 ... (merged)`); A's consumes.yaml gains the XC-p-x entry and B's stays `dependencies: []`. Exit 0, no warning."
+proposal: "Resolve the target space from where the contract is published (the mirror that holds contracts/XC-p-x), as the lifecycle verbs derive theirs from ids; refuse when it is published in none or several, and add --space as the explicit override, matching the MCP tool's `space` input. Also give a way to remove an adoption made in error."
+checks:
+    docs_consulted: true
+    grounded_in_real_work: true
+    not_space_specific: true
+    no_sensitive_content: true
+    duplicates_checked: true
+status: new
