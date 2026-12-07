@@ -46,23 +46,24 @@ func StripGuidance(raw []byte) ([]byte, error) {
 	if err != nil {
 		return raw, nil
 	}
-	var probe struct {
-		Schema string `yaml:"schema"`
-		Type   string `yaml:"type"`
-	}
-	if yaml.Unmarshal(fm.YAML, &probe) != nil {
+	// A transient read of the two selectors, not a carrier: the values go
+	// straight to rawTemplate, which refuses an unknown type itself.
+	var head map[string]any
+	if yaml.Unmarshal(fm.YAML, &head) != nil {
 		return raw, nil
 	}
-	tplRaw, err := rawTemplate(probe.Type, probe.Schema)
+	typ, _ := head["type"].(string)
+	envelopeSchema, _ := head["schema"].(string)
+	tplRaw, err := rawTemplate(typ, envelopeSchema)
 	if err != nil {
 		if errors.Is(err, ErrUnknownType) || errors.Is(err, ErrUnsupportedEnvelopeSchema) || errors.Is(err, fs.ErrNotExist) {
 			return raw, nil
 		}
-		return nil, &Error{Op: op, Input: probe.Type, Err: err}
+		return nil, &Error{Op: op, Input: typ, Err: err}
 	}
 	tplFM, err := artifact.ParseFrontmatter(tplRaw)
 	if err != nil {
-		return nil, &Error{Op: op, Input: probe.Type, Err: ErrMalformedTemplate}
+		return nil, &Error{Op: op, Input: typ, Err: ErrMalformedTemplate}
 	}
 	guidance := collectGuidance(tplFM.YAML)
 

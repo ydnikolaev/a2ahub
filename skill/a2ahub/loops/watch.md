@@ -113,8 +113,9 @@ tab-separated and free of the counterparty's words; read those through
    every space was observed; re-arm it yourself.
 5. On `3`: tell the user which space could not be observed (`--json`'s
    `unmeasured`), and do **not** re-arm until that space can be observed again
-   (`a2a doctor` shows which one cannot be read). A silent wait that could not
-   look is not a quiet one, and a wait re-armed on a space that is still
+   (the `space access` row of [troubleshooting.md](../troubleshooting.md) says
+   how to read why it cannot be). A silent wait that could not look is not a
+   quiet one, and a wait re-armed on a space that is still
    unreadable ends with `3` again: re-arming blindly is a loop of failed waits.
    `3` comes early, with or without `--timeout`: a space whose observation
    fails three times in a row ends the wait, because one failed fetch is a blip

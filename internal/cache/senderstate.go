@@ -85,7 +85,7 @@ func senderStateOf(fa foldedArtifact, canon func(string) string) SenderState {
 // SenderFacts is what HolderPhrase needs; Item, OpenItem and ShowResult each
 // project into it, so the wording lives here once and no surface re-derives it.
 type SenderFacts struct {
-	Type    string
+	Type    fold.Kind
 	State   string
 	StateBy string
 	SenderState
@@ -105,7 +105,7 @@ type SenderFacts struct {
 func HolderPhrase(f SenderFacts) string {
 	// Only the two exchange kinds a sender opens and a target takes; a decision
 	// or a response has no holder to name.
-	if f.Type != string(fold.KindWorkRequest) && f.Type != string(fold.KindQuestion) {
+	if f.Type != fold.KindWorkRequest && f.Type != fold.KindQuestion {
 		return ""
 	}
 	switch fold.State(f.State) {
@@ -164,18 +164,18 @@ func NextMovePhrase(waitingOn []string, expected, own string) string {
 
 // Facts projects the item into SenderFacts.
 func (it Item) Facts() SenderFacts {
-	return SenderFacts{Type: it.Type, State: it.State, StateBy: it.StateBy,
+	return SenderFacts{Type: fold.Kind(it.Type), State: it.State, StateBy: it.StateBy,
 		SenderState: SenderState{Holder: it.Holder, HolderSince: it.HolderSince, AnsweredWithoutAccept: it.AnsweredWithoutAccept}}
 }
 
 // Facts projects the open item into SenderFacts.
 func (o OpenItem) Facts() SenderFacts {
-	return SenderFacts{Type: o.Type, State: o.State, StateBy: o.StateBy,
+	return SenderFacts{Type: fold.Kind(o.Type), State: o.State, StateBy: o.StateBy,
 		SenderState: SenderState{Holder: o.Holder, HolderSince: o.HolderSince, AnsweredWithoutAccept: o.AnsweredWithoutAccept}}
 }
 
 // Facts projects the show result into SenderFacts.
 func (r ShowResult) Facts() SenderFacts {
-	return SenderFacts{Type: r.Type, State: r.State, StateBy: r.StateBy,
+	return SenderFacts{Type: fold.Kind(r.Type), State: r.State, StateBy: r.StateBy,
 		SenderState: SenderState{Holder: r.Holder, HolderSince: r.HolderSince, AnsweredWithoutAccept: r.AnsweredWithoutAccept}}
 }
