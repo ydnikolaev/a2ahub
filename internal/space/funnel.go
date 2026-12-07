@@ -152,6 +152,11 @@ type SubmitRequest struct {
 	// RepoDir is the local mirror clone's working directory (already
 	// cloned/fetched via CloneOrFetch) that the commit is made in.
 	RepoDir string
+	// Phases is told when each stage of the write finishes (prepare, validate,
+	// stamp, pr-lookup, possession, lock, commit, push, open-pr, refresh). It
+	// prints nothing and is optional: a nil recorder is replaced by a no-op, so
+	// a write costs the same with or without one.
+	Phases PhaseRecorder
 	// System is the authoring system (branch name + section guard).
 	System string
 	// Verb names the WRITE this request is — "submit", "ack", "accept",
@@ -496,9 +501,12 @@ func (f *WriteFunnel) submitPreparedRequest(ctx context.Context, req SubmitReque
 	// A MERGED one is a write that already completed, and the next write on
 	// the same branch is a NEW transition, not a repeat — treating it as a
 	// repeat is how `ack` then `accept` used to lose the accept.
+	phases := phasesOf(req.Phases)
+	phases.Mark("submit-setup")
 	existing, err := f.host.FindPRByHeadBranch(ctx, host.FindPRRequest{
 		Repo: req.Repo, Branch: branch, Credential: req.Credential,
 	})
+	phases.Mark("pr-lookup")
 	if err != nil {
 		// B29: this call cannot say whether the branch already has a PR, so
 		// it cannot say fresh-vs-replay either — and running possession
@@ -707,6 +715,7 @@ func (f *WriteFunnel) submitPreparedRequest(ctx context.Context, req SubmitReque
 		return failWriteResult(op, branch, result, err)
 	}
 
+	phases.Mark("possession")
 	var openRequest host.OpenPRRequest
 	if prepared != nil && len(prepared.data.recoveryJSON) > 0 {
 		reader, ok := f.host.(remoteRecoveryReader)
@@ -753,7 +762,9 @@ func (f *WriteFunnel) submitPreparedRequest(ctx context.Context, req SubmitReque
 	// UNLOCKED: commitAndPush already released the mirror lock once the
 	// push completed, so this network round trip does not hold up any
 	// other writer on the mirror.
+	phases.Mark("recovery-probe")
 	pr, err := f.host.OpenPR(ctx, openRequest)
+	phases.Mark("open-pr")
 	if err != nil {
 		if pr.Number > 0 && pr.URL != "" {
 			result.PRNumber, result.PRURL = pr.Number, pr.URL
@@ -777,6 +788,7 @@ func (f *WriteFunnel) submitPreparedRequest(ctx context.Context, req SubmitReque
 	if pr.State == "merged" {
 		f.refreshMirrorAfterLand(ctx, req)
 	}
+	phases.Mark("refresh")
 
 	// Step 4b (WAVE M4): OpenPR's own auto-merge arming can be refused
 	// because the PR is ALREADY mergeable — nothing to wait for. That is
@@ -1362,7 +1374,9 @@ type commitAndPushOutcome struct {
 func (f *WriteFunnel) commitAndPush(ctx context.Context, req SubmitRequest, branch string) (commitAndPushOutcome, error) {
 	const op = "Submit"
 
+	phases := phasesOf(req.Phases)
 	lock, err := AcquireMirrorLock(ctx, req.RepoDir)
+	phases.Mark("lock")
 	if err != nil {
 		return commitAndPushOutcome{}, &Error{Op: op, Input: branch, Err: err}
 	}
@@ -1431,6 +1445,9 @@ func (f *WriteFunnel) commitAndPush(ctx context.Context, req SubmitRequest, bran
 	}
 
 	sha, fresh, err := f.commitOne(ctx, lock, req, branch)
+	// The label is "local-commit" rather than the git verb: the mutation guard
+	// reads a bare "commit" literal as a lock-free `git commit`.
+	phases.Mark("local-commit")
 	if err != nil {
 		return commitAndPushOutcome{}, &Error{Op: op, Err: err}
 	}
@@ -1462,7 +1479,9 @@ func (f *WriteFunnel) commitAndPush(ctx context.Context, req SubmitRequest, bran
 	// caller allowed it and the push was refused for ACCESS) into the
 	// submitter's own fork.
 	head := branch
-	if err := f.push(ctx, req, branch, req.RemoteURL); err != nil {
+	pushErr := f.push(ctx, req, branch, req.RemoteURL)
+	phases.Mark("push")
+	if err := pushErr; err != nil {
 		if !req.AllowForkFallback || !errors.Is(err, host.ErrPushForbidden) {
 			return committed, &Error{Op: op, Input: branch, Err: err}
 		}

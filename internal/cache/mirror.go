@@ -397,11 +397,14 @@ func buildIndex(ctx context.Context, spaceID, dir, ownSystem string, manifest sp
 // body, so a projected index can only differ from a fresh one in the order
 // map it was handed.
 func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, manifest space.Manifest, order func(context.Context, string) (map[string]int64, error)) ([]foldedArtifact, []SkippedFile, error) {
+	phases := phasesFrom(ctx)
 	artifacts, artifactSkips, err := walkArtifacts(dir)
+	phases.Mark("walk-artifacts")
 	if err != nil {
 		return nil, nil, fmt.Errorf("cache: buildIndex(%s): walk artifacts: %w", spaceID, err)
 	}
 	events, eventSkips, err := walkEvents(dir)
+	phases.Mark("walk-events")
 	if err != nil {
 		return nil, nil, fmt.Errorf("cache: buildIndex(%s): walk events: %w", spaceID, err)
 	}
@@ -414,6 +417,7 @@ func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, mani
 	skips := append(append([]SkippedFile{}, artifactSkips...), eventSkips...)
 	sort.Slice(skips, func(i, j int) bool { return skips[i].Path < skips[j].Path })
 	seq, err := order(ctx, dir)
+	phases.Mark("commit-order")
 	if err != nil {
 		return nil, nil, fmt.Errorf("cache: buildIndex(%s): commit order: %w", spaceID, err)
 	}
@@ -615,6 +619,7 @@ func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, mani
 		}
 	}
 
+	phases.Mark("index-prep")
 	out := make([]foldedArtifact, 0, len(artifacts))
 	receiptMismatches := map[string]ReceiptMismatch{}
 	for _, a := range artifacts {
@@ -778,6 +783,7 @@ func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, mani
 		}
 		out = append(out, fa)
 	}
+	phases.Mark("fold")
 
 	// Response closure-state overlay: fold's own model (see
 	// applyResponseScoped's doc comment in internal/fold/fold.go) is that
@@ -813,6 +819,7 @@ func buildIndexOrdered(ctx context.Context, spaceID, dir, ownSystem string, mani
 		}
 	}
 
+	phases.Mark("overlay")
 	return out, skips, nil
 }
 

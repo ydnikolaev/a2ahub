@@ -70,6 +70,9 @@ type SubmissionRuntime struct {
 	TargetIdentity    string
 	CurrentSpaceFloor string
 	PriorResult       WriteResult
+	// Phases is the recorder the resulting write reports its stages to; see
+	// SubmitRequest.Phases. Nil means none.
+	Phases PhaseRecorder
 }
 
 // PreparedHostRequest is the frozen non-secret host request projection.
@@ -173,6 +176,7 @@ func (f *WriteFunnel) Submit(ctx context.Context, request SubmitRequest) (WriteR
 	return f.SubmitPrepared(ctx, prepared, SubmissionRuntime{
 		RepoDir: request.RepoDir, RemoteURL: request.RemoteURL, Credential: request.Credential,
 		TargetIdentity: target, CurrentSpaceFloor: request.MinBinaryVersion,
+		Phases: request.Phases,
 	})
 }
 
@@ -209,6 +213,8 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 		return PreparedSubmission{}, &Error{Op: op, Err: ErrPreparedInvalid}
 	}
 
+	phases := phasesOf(candidate.Phases)
+	phases.Mark("prepare-checks")
 	writeFiles := mutationWrites(mutations)
 	if f.validator == nil && f.finalValidationRequired() {
 		return PreparedSubmission{}, &Error{Op: op, Err: ErrSubmitValidatorRequired}
@@ -223,17 +229,20 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 			return PreparedSubmission{}, &Error{Op: op, Input: file.Path, Err: ErrPreparedProducerConflict}
 		}
 	}
+	phases.Mark("validate-candidate")
 	stamped, err := StampProducer(writeFiles, f.binaryVersion, preparation.ObservedSpaceFloor)
 	if err != nil {
 		return PreparedSubmission{}, &Error{Op: op, Err: err}
 	}
 	applyStampedWrites(mutations, stamped)
+	phases.Mark("stamp")
 	finalFiles := mutationWrites(mutations)
 	if f.validator != nil {
 		if err := f.validator.ValidateSubmit(ctx, cloneFiles(finalFiles)); err != nil {
 			return PreparedSubmission{}, &Error{Op: op, Err: err}
 		}
 	}
+	phases.Mark("validate-final")
 
 	branch := BranchName(candidate.System, candidate.Verb, branchID)
 	baseBranch := resolvedBaseBranch(candidate)
@@ -301,6 +310,7 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 	if err := prepared.verify(); err != nil {
 		return PreparedSubmission{}, &Error{Op: op, Err: err}
 	}
+	phases.Mark("freeze")
 	return prepared, nil
 }
 
@@ -431,7 +441,7 @@ func (p PreparedSubmission) submitRequest(runtime SubmissionRuntime) SubmitReque
 		CommitAuthorEmail: data.commitAuthorEmail, RemoteURL: runtime.RemoteURL,
 		Repo: data.repository, BaseBranch: data.baseBranch, ExpectedBaseSHA: data.baseCommitSHA,
 		PRTitle: data.prTitle, PRBody: data.prBody,
-		Credential: runtime.Credential, AllowForkFallback: data.allowForkFallback,
+		Credential: runtime.Credential, Phases: runtime.Phases, AllowForkFallback: data.allowForkFallback,
 		ReplaceOrphanBranch:      data.replaceOrphanBranch,
 		AllowSpaceInfrastructure: data.allowSpaceInfrastructure,
 		WriterPreviousIDs:        data.writerPreviousIDs,

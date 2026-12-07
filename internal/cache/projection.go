@@ -230,6 +230,8 @@ func projectedIndex(ctx context.Context, p *projector, spaceID, dir, head, ownSy
 	if !ok {
 		return buildIndex(ctx, spaceID, dir, ownSystem, manifest)
 	}
+	phases := phasesFrom(ctx)
+	phases.Mark("projection-key")
 	key := projectionKey{Head: head, OwnSystem: ownSystem, Manifest: mdig, Identity: p.identity, Tree: tree}
 	path := p.projectionPath(spaceID)
 
@@ -247,7 +249,9 @@ func projectedIndex(ctx context.Context, p *projector, spaceID, dir, head, ownSy
 		}
 	}
 
+	phases.Mark("projection-read")
 	order, degraded := p.commitOrderFor(ctx, dir, head, prev)
+	phases.Mark("git-log")
 	fa, sk, err := buildIndexOrdered(ctx, spaceID, dir, ownSystem, manifest, func(context.Context, string) (map[string]int64, error) {
 		return order.seq, nil
 	})
@@ -259,6 +263,7 @@ func projectedIndex(ctx context.Context, p *projector, spaceID, dir, head, ownSy
 		// is the answer, the next read simply rebuilds.
 		_ = writeProjection(path, key, order, fa, sk)
 	}
+	phases.Mark("projection-write")
 	return fa, sk, nil
 }
 

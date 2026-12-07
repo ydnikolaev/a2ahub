@@ -639,7 +639,15 @@ type submitItem struct {
 // validation failure, or a funnel/IO error; 0 = success (including the
 // idempotent already-submitted no-op, whether whole or per-artifact).
 func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
-	targets, err := ResolveSubmitTargets(c.stagingDir, args)
+	// The clock starts before the arguments are read: a write that is slow
+	// before it reaches the funnel is as slow as one that is slow inside it.
+	// Whether to print is known only once the arguments are parsed, so the
+	// report reads it when the run ends.
+	clock := newPhaseClock("a2a submit", "write")
+	var timing bool
+	defer func() { clock.report(stdio.Stderr, timing) }()
+	targets, timing, err := resolveSubmitArgs(c.stagingDir, args)
+	clock.Mark("args")
 	if err != nil {
 		var ue *SubmitUsageError
 		if errors.As(err, &ue) {
@@ -655,6 +663,7 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	}
 
 	items, err := c.loadItems(targets)
+	clock.Mark("load")
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "submit: %v\n", err)
 		return 1
@@ -696,6 +705,7 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// AC-301.1: per-artifact idempotency — an already-submitted subject is
 	// excluded from the new commit, never re-validated or re-committed.
 	fresh, alreadyDone, err := c.partitionByHistory(items)
+	clock.Mark("history")
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "submit: %v\n", err)
 		return 1
@@ -708,6 +718,7 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	}
 
 	req, ids, carried, err := c.buildRequest(fresh)
+	clock.Mark("build-request")
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "submit: %v\n", err)
 		return 1
@@ -736,6 +747,8 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 1
 	}
 
+	clock.Mark("carried-check")
+	req.Phases = clock
 	result, err := c.funnel.Submit(ctx, req)
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "submit: %v\n", err)
@@ -808,10 +821,20 @@ func (e *SubmitUsageError) Error() string { return e.msg }
 // to <stagingDir>/<id>.md), per OP-205's own Input column. A malformed
 // invocation returns a *SubmitUsageError.
 func ResolveSubmitTargets(stagingDir string, args []string) ([]string, error) {
+	targets, _, err := resolveSubmitArgs(stagingDir, args)
+	return targets, err
+}
+
+// resolveSubmitArgs is ResolveSubmitTargets' one body, plus the one flag only
+// the CLI verb reads: --timing, which asks `a2a submit` for its per-phase
+// breakdown. The MCP caller of ResolveSubmitTargets accepts the flag and
+// ignores it, as it ignores every other presentation flag.
+func resolveSubmitArgs(stagingDir string, args []string) (targets []string, timing bool, err error) {
 	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	batch := fs.Bool("batch", false, "")
 	drafts := fs.Bool("drafts", false, "")
+	timingFlag := fs.Bool("timing", false, "")
 	// Wave K fix (live run 6, "thirteen verbs refuse a flag written after
 	// their positional argument"): parseArgsAnyOrder (cli.go), not a bare
 	// fs.Parse(args) — `submit --batch <a...>` is the documented order,
@@ -820,38 +843,38 @@ func ResolveSubmitTargets(stagingDir string, args []string) ([]string, error) {
 	// fall through to the single-artifact branch's fs.NArg() != 1 refusal.
 	positional, err := parseArgsAnyOrder(fs, args)
 	if err != nil {
-		return nil, &SubmitUsageError{msg: "usage: a2a submit <artifact> | a2a submit --batch <artifact...> | a2a submit --drafts\n" + workflowLine("loop-send")}
+		return nil, false, &SubmitUsageError{msg: "usage: a2a submit <artifact> | a2a submit --batch <artifact...> | a2a submit --drafts\n" + workflowLine("loop-send")}
 	}
+	timing = *timingFlag
 	switch {
 	case *drafts:
 		entries, err := os.ReadDir(stagingDir)
 		if err != nil {
 			if os.IsNotExist(err) {
-				return nil, nil
+				return nil, timing, nil
 			}
-			return nil, fmt.Errorf("cannot list %s: %w", stagingDir, err)
+			return nil, timing, fmt.Errorf("cannot list %s: %w", stagingDir, err)
 		}
-		var targets []string
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
 				targets = append(targets, filepath.Join(stagingDir, e.Name()))
 			}
 		}
-		return targets, nil
+		return targets, timing, nil
 	case *batch:
 		if len(positional) == 0 {
-			return nil, &SubmitUsageError{msg: "usage: a2a submit --batch <artifact...>\n" + workflowLine("loop-send")}
+			return nil, timing, &SubmitUsageError{msg: "usage: a2a submit --batch <artifact...>\n" + workflowLine("loop-send")}
 		}
-		targets := make([]string, 0, len(positional))
+		targets = make([]string, 0, len(positional))
 		for _, a := range positional {
 			targets = append(targets, resolveSubmitTarget(stagingDir, a))
 		}
-		return targets, nil
+		return targets, timing, nil
 	default:
 		if len(positional) != 1 {
-			return nil, &SubmitUsageError{msg: "usage: a2a submit <artifact> | a2a submit --batch <artifact...> | a2a submit --drafts\n" + workflowLine("loop-send")}
+			return nil, timing, &SubmitUsageError{msg: "usage: a2a submit <artifact> | a2a submit --batch <artifact...> | a2a submit --drafts\n" + workflowLine("loop-send")}
 		}
-		return []string{resolveSubmitTarget(stagingDir, positional[0])}, nil
+		return []string{resolveSubmitTarget(stagingDir, positional[0])}, timing, nil
 	}
 }
 

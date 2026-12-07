@@ -736,7 +736,9 @@ func (s *Store) ExchangeArchiveSnapshot(ctx context.Context) ([]Item, error) {
 }
 
 func (s *Store) inbox(ctx context.Context, actionableOnly, advance, annotate, exchangeActiveOnly bool) ([]Item, error) {
+	phases := phasesFrom(ctx)
 	idx, _, err := s.index(ctx)
+	phases.Mark("index")
 	if err != nil {
 		return nil, err
 	}
@@ -807,12 +809,14 @@ func (s *Store) inbox(ctx context.Context, actionableOnly, advance, annotate, ex
 		}
 	}
 	sortItems(out)
+	phases.Mark("items")
 
 	if advance {
 		if err := s.advanceCursor(idx); err != nil {
 			return nil, err
 		}
 	}
+	phases.Mark("cursor")
 	return out, nil
 }
 

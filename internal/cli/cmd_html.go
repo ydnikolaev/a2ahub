@@ -125,7 +125,7 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// looked. The breakdown is printed on request AND, unasked, whenever the
 	// render is slow enough for a person to notice — a diagnostic nobody knows
 	// about is a diagnostic nobody runs.
-	phases := newHTMLPhases()
+	phases := newPhaseClock("a2a html", "render")
 
 	var data html.Data
 	var err error
@@ -144,13 +144,13 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 			// no breakdown, not an answer.
 			var snapshot operational.Snapshot
 			snapshot, err = c.operational.Snapshot(ctx)
-			phases.mark("snapshot")
+			phases.Mark("snapshot")
 			if err == nil {
 				data, err = html.AssembleWithOperationalAndContractHistory(ctx, c.store, *system, now, snapshot, c.historyValidator)
 			}
 		}
 	}
-	phases.mark("assemble")
+	phases.Mark("assemble")
 	if err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "a2a %s: %v\n", c.name, err)
 		return 1
@@ -181,7 +181,7 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		}
 		_, _ = stdio.Stdout.Write(b)
 		_, _ = fmt.Fprintln(stdio.Stdout)
-		phases.mark("marshal")
+		phases.Mark("marshal")
 		phases.report(stdio.Stderr, *timing)
 		return 0
 	}
@@ -191,9 +191,9 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		_, _ = fmt.Fprintf(stdio.Stderr, "a2a %s: %v\n", c.name, dErr)
 		return 1
 	}
-	phases.mark("docs")
+	phases.Mark("docs")
 	page, rErr := html.Render(html.DefaultTemplate(), data, docs)
-	phases.mark("render")
+	phases.Mark("render")
 	if rErr != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr, "a2a %s: %v\n", c.name, rErr)
 		return 1
@@ -206,7 +206,7 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		_, _ = fmt.Fprintf(stdio.Stderr, "a2a %s: cannot write %s: %v\n", c.name, *out, wErr)
 		return 1
 	}
-	phases.mark("write")
+	phases.Mark("write")
 	_, _ = fmt.Fprintf(stdio.Stdout, "a2a %s: wrote %s\n", c.name, *out)
 	phases.report(stdio.Stderr, *timing)
 

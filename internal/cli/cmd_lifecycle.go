@@ -1410,6 +1410,9 @@ func gateJudgeWrite(stdio IO, verb string, mode contract.GatesMode, required []s
 	return canonical, 0, false
 }
 
+// writeTimingUsage is the one help text of --timing on every write verb.
+const writeTimingUsage = "print a per-phase timing breakdown to stderr (also printed automatically for a slow write)"
+
 // lifecycleActorFlags registers the §7.4 explicit-actor-override flags
 // every verb accepts (same three flags NewCommand already registers) onto
 // fs, returning pointers Run reads after fs.Parse.
@@ -1728,6 +1731,7 @@ func (c *LifecycleCommand) Run(ctx context.Context, args []string, stdio IO) int
 	if humanGate != "" {
 		approveFlag = fs.Bool("approve", false, "approve this "+humanGate+"-gated write (needed in a confirm space on a host that does not review writes)")
 	}
+	timing := fs.Bool("timing", false, writeTimingUsage)
 	actorKind, actorName, actorModel := lifecycleActorFlags(fs)
 	// Wave K fix (live run 6, "thirteen verbs refuse a flag written after
 	// their positional argument"): parseArgsAnyOrder, not a bare
@@ -1740,6 +1744,8 @@ func (c *LifecycleCommand) Run(ctx context.Context, args []string, stdio IO) int
 	if err != nil {
 		return 2
 	}
+	clock := newPhaseClock(c.spec.Verb, "write")
+	defer func() { clock.report(stdio.Stderr, *timing) }()
 	approve := approveFlag != nil && *approveFlag
 	// printLifecycleUsage prints msg, then — for a verb lifecycleWorkflowLines
 	// carries (spec 08's mechanism 2, above) — the workflow pointer right
@@ -1990,7 +1996,9 @@ func (c *LifecycleCommand) Run(ctx context.Context, args []string, stdio IO) int
 		}
 	}
 
+	clock.Mark("build-documents")
 	req := c.deps.buildRequest(ids, files, c.spec.Verb, c.spec.GateMarker)
+	req.Phases = clock
 	req.OperationKey = operationKey
 	req.ApprovedGates = approved
 	return c.deps.submit(ctx, req, c.spec.Verb, ids, stdio)
@@ -2197,6 +2205,7 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// kept"). Mutually exclusive with the ordinary NEW-response flow this
 	// command otherwise runs — see the early branch below.
 	responseFlag := fs.String("response", "", "the id of an already-filed orphan response to adopt — repairs a thread stranded by a write with no parent transition; takes no parent-id arguments and no other content flag")
+	timing := fs.Bool("timing", false, writeTimingUsage)
 	actorKind, actorName, actorModel := lifecycleActorFlags(fs)
 	// Wave K fix (see LifecycleCommand.Run's own comment above): any-order
 	// parsing, not a bare fs.Parse(args).
@@ -2204,6 +2213,8 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if err != nil {
 		return 2
 	}
+	clock := newPhaseClock("respond", "write")
+	defer func() { clock.report(stdio.Stderr, *timing) }()
 	if *responseFlag != "" {
 		if len(parents) != 0 {
 			_, _ = fmt.Fprintln(stdio.Stderr, "respond: --response repairs an already-filed orphan and takes no parent-id arguments")
@@ -2332,6 +2343,7 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 1
 	}
 	actor := fold.Actor{Kind: resolved.Kind, Name: resolved.Name, System: c.deps.ownSystem}
+	clock.Mark("args")
 	// refs are part of what this operation IS, so they go to operation.Respond
 	// as their own argument. A retry with an IDENTICAL --ref set must land on
 	// the SAME key (dedup), and two calls differing ONLY in --ref must NOT
@@ -2385,6 +2397,7 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	var ids []string
 	for idx, parentID := range parents {
 		parentEnv, parentProbe, err := lifecycleLoadEnvelope(c.deps.mirrorDir, parentID)
+		clock.Mark("load-parent")
 		if err != nil {
 			_, _ = fmt.Fprintf(stdio.Stderr, "respond: %s: %v\n", parentID, err)
 			return 1
@@ -2436,6 +2449,7 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		evaluation, _, _, err := lifecycleEvaluateCandidate(c.deps.mirrorDir, c.deps.manifest, parentID, fold.Event{
 			Transition: fold.TRespond, ResponseID: responseID, Actor: actor,
 		}, nil)
+		clock.Mark("evaluate")
 		if err != nil {
 			_, _ = fmt.Fprintf(stdio.Stderr, "respond: %s: %v\n", parentID, err)
 			return 1
@@ -2683,7 +2697,9 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		ids = append(ids, parentID, responseID)
 	}
 
+	clock.Mark("build-documents")
 	req := c.deps.buildRequest(ids, files, "respond", false)
+	req.Phases = clock
 	req.OperationKey = operationKey
 	return c.deps.submit(ctx, req, "respond", ids, stdio)
 }
@@ -2884,6 +2900,7 @@ func (c *VerifyCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// judged criterion per occurrence.
 	var verdictFlags newStringList
 	fs.Var(&verdictFlags, "verdict", "<index-or-criterion-id>:verdict:cause_owner verdict entry — index is 0-based into the parent's acceptance_criteria[], or its declared criterion id (e.g. ac1) when that array carries ids (repeatable; verdict is met|unmet|not_warranted|not_exercised)")
+	timing := fs.Bool("timing", false, writeTimingUsage)
 	actorKind, actorName, actorModel := lifecycleActorFlags(fs)
 	// Wave K fix (see LifecycleCommand.Run's own comment above): any-order
 	// parsing, not a bare fs.Parse(args).
@@ -2891,6 +2908,8 @@ func (c *VerifyCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if err != nil {
 		return 2
 	}
+	clock := newPhaseClock("verify", "write")
+	defer func() { clock.report(stdio.Stderr, *timing) }()
 	if len(targets) == 0 {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a verify <response-id|parent-id...> [--refs <response-id>] [--verdict <index>:<verdict>:<cause_owner>]...")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-send"))
@@ -3126,7 +3145,9 @@ func (c *VerifyCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		}
 	}
 
+	clock.Mark("build-documents")
 	req := c.deps.buildRequest(ids, files, "verify", false)
+	req.Phases = clock
 	req.OperationKey = operationKey
 	return c.deps.submit(ctx, req, "verify", ids, stdio)
 }
@@ -3205,6 +3226,7 @@ func (c *DisputeCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	fs.SetOutput(stdio.Stderr)
 	reason := fs.String("reason", "", "reason text (required)")
 	reasonCode := fs.String("reason-code", "", "machine-readable reason code")
+	timing := fs.Bool("timing", false, writeTimingUsage)
 	actorKind, actorName, actorModel := lifecycleActorFlags(fs)
 	// Wave K fix (see LifecycleCommand.Run's own comment above): any-order
 	// parsing, not a bare fs.Parse(args).
@@ -3212,6 +3234,8 @@ func (c *DisputeCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if err != nil {
 		return 2
 	}
+	clock := newPhaseClock("dispute", "write")
+	defer func() { clock.report(stdio.Stderr, *timing) }()
 	if len(ids) == 0 {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a dispute --reason <text> <response-id>")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-receive"))
@@ -3276,7 +3300,9 @@ func (c *DisputeCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		files = append(files, space.FileWrite{Path: layout.EventFile(now.UTC().Format("2006"), eventID.String()), Content: raw})
 	}
 
+	clock.Mark("build-documents")
 	req := c.deps.buildRequest(ids, files, "dispute", false)
+	req.Phases = clock
 	return c.deps.submit(ctx, req, "dispute", ids, stdio)
 }
 
@@ -3315,6 +3341,7 @@ func (c *NoteCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("note", flag.ContinueOnError)
 	fs.SetOutput(stdio.Stderr)
 	noteText := fs.String("note", "", "annotation text (required)")
+	timing := fs.Bool("timing", false, writeTimingUsage)
 	actorKind, actorName, actorModel := lifecycleActorFlags(fs)
 	// Wave K fix (see LifecycleCommand.Run's own comment above): any-order
 	// parsing, not a bare fs.Parse(args).
@@ -3322,6 +3349,8 @@ func (c *NoteCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if err != nil {
 		return 2
 	}
+	clock := newPhaseClock("note", "write")
+	defer func() { clock.report(stdio.Stderr, *timing) }()
 	if len(ids) == 0 || *noteText == "" {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a note --note <text> <id...>")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-escalation"))
@@ -3384,7 +3413,9 @@ func (c *NoteCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// Asked BEFORE the write and printed only after it succeeds: a note is
 	// transition-free, so who owes what is the same on either side of it.
 	owed := lifecycleOwedMoves(ctx, c.deps, ids, actor.System)
+	clock.Mark("build-documents")
 	req := c.deps.buildRequest(ids, files, "note", false)
+	req.Phases = clock
 	code := c.deps.submit(ctx, req, "note", ids, stdio)
 	if code != 0 {
 		return code
