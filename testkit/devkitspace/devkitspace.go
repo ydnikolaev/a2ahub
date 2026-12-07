@@ -63,7 +63,7 @@ type Options struct {
 	// pull request. It must be at least Documents+2.
 	Commits int
 	// Seed makes the shape reproducible.
-	Seed int64
+	Seed uint64
 }
 
 // DevkitScale is the size of the live devkit space when the one-minute
@@ -182,7 +182,7 @@ func newGenerator(opts Options) (*generator, error) {
 	}
 	return &generator{
 		opts:    opts,
-		rng:     newPRNG(uint64(opts.Seed)),
+		rng:     newPRNG(opts.Seed),
 		clock:   time.Date(2026, 9, 1, 8, 0, 0, 0, time.UTC),
 		systems: append([]string(nil), participants[:opts.Participants]...),
 		usedIDs: map[string]bool{},
@@ -280,9 +280,7 @@ func (g *generator) generate() ([]byte, Space, error) {
 
 	// Interleave the chains: pick a random unfinished root, take its next move.
 	live := make([]*root, 0, len(rest))
-	for _, r := range rest {
-		live = append(live, r)
-	}
+	live = append(live, rest...)
 	mergeEvery := 0.0
 	if total := countMoves(all); total > 0 {
 		mergeEvery = float64(merges) / float64(total)
@@ -600,7 +598,12 @@ func (p *prng) next() uint64 {
 }
 
 // Intn returns a value in [0, n).
-func (p *prng) Intn(n int) int { return int(p.next() % uint64(n)) }
+func (p *prng) Intn(n int) int {
+	if n <= 0 {
+		panic("devkitspace: Intn needs n > 0")
+	}
+	return int(p.next() % uint64(n)) //nolint:gosec // reason: the remainder is below n, which is a positive int.
+}
 
 // Float64 returns a value in [0, 1).
 func (p *prng) Float64() float64 { return float64(p.next()>>11) / (1 << 53) }
@@ -615,7 +618,7 @@ func (p *prng) Shuffle(n int, swap func(i, j int)) {
 // Read fills b; it never fails.
 func (p *prng) Read(b []byte) (int, error) {
 	for i := range b {
-		b[i] = byte(p.next() >> 24)
+		b[i] = byte((p.next() >> 24) & 0xff)
 	}
 	return len(b), nil
 }
