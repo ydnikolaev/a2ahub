@@ -42,18 +42,14 @@ import (
 // never edits data.
 func StripGuidance(raw []byte) ([]byte, error) {
 	const op = "StripGuidance"
-	fm, err := artifact.ParseFrontmatter(raw)
-	if err != nil {
+	fm, ok := parsedFrontmatter(raw)
+	if !ok {
 		return raw, nil
 	}
-	// A transient read of the two selectors, not a carrier: the values go
-	// straight to rawTemplate, which refuses an unknown type itself.
-	var head map[string]any
-	if yaml.Unmarshal(fm.YAML, &head) != nil {
+	typ, envelopeSchema, ok := templateSelectors(fm.YAML)
+	if !ok {
 		return raw, nil
 	}
-	typ, _ := head["type"].(string)
-	envelopeSchema, _ := head["schema"].(string)
 	tplRaw, err := rawTemplate(typ, envelopeSchema)
 	if err != nil {
 		if errors.Is(err, ErrUnknownType) || errors.Is(err, ErrUnsupportedEnvelopeSchema) || errors.Is(err, fs.ErrNotExist) {
@@ -87,6 +83,32 @@ func StripGuidance(raw []byte) ([]byte, error) {
 	out = append(out, stripped...)
 	out = append(out, raw[start+len(fm.YAML):]...)
 	return out, nil
+}
+
+// parsedFrontmatter reports whether raw has a frontmatter block the strip can
+// read. One it cannot read is submit's validation's to judge, so for the strip
+// it is "nothing to strip", not an error.
+func parsedFrontmatter(raw []byte) (artifact.Frontmatter, bool) {
+	fm, err := artifact.ParseFrontmatter(raw)
+	return fm, err == nil
+}
+
+// templateSelectors reads the two keys that pick a template, `type` and
+// `schema`. It is a transient read, not a carrier: the values go straight to
+// rawTemplate, which refuses an unknown type itself. ok is false when the
+// block does not decode.
+func templateSelectors(block []byte) (typ, envelopeSchema string, ok bool) {
+	var head map[string]any
+	if yaml.Unmarshal(block, &head) != nil {
+		return "", "", false
+	}
+	if s, isString := head["type"].(string); isString {
+		typ = s
+	}
+	if s, isString := head["schema"].(string); isString {
+		envelopeSchema = s
+	}
+	return typ, envelopeSchema, true
 }
 
 // guidance is what a template says in comments: the comment-only lines
@@ -249,9 +271,10 @@ func splitTrailingComment(s string) (code, comment string) {
 		c := s[i]
 		switch {
 		case inDouble:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == '"' {
+			case '"':
 				inDouble = false
 			}
 		case inSingle:
