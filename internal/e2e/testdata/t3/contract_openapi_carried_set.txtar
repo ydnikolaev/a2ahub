@@ -1,0 +1,182 @@
+# federation-2026-12 P7 (fb-20260802-e6d436, the open half): an `openapi-3.x`
+# contract CAN publish as an envelope/v2 carried set — a descriptor that
+# declares `schema: envelope/v2` and an `artifacts:` inventory holding the
+# OpenAPI document in role `schema`, one `valid-fixture` and one
+# `invalid-fixture` (internal/contract/set.go requires the three roles
+# unconditionally). The planner's unit tests covered the shape; no real
+# publish had run it, and the POL-013 refusal claimed these formats had "no
+# publishable shape", which is false.
+#
+# This is the real path, offline: a local space (its floor is stamped at the
+# binary's own version, which the harness pins to contract.ContractPublicationFloor,
+# so this is the contract-set-v2 profile and not the legacy tree), the producer
+# submits the descriptor as a 0.0.0 candidate and runs `a2a contract publish`,
+# and the consumer adopts and materializes the carried set.
+#
+# Two claims, in order:
+#   1. the openapi-3.x carried set PUBLISHES and the consumer receives all
+#      three roles byte-for-byte as carried.
+#   2. the refusal for the shape an author reaches for first — the same
+#      format authored at envelope/v1, with no inventory — names the
+#      envelope/v2 + artifacts remedy and not a false "no publishable shape".
+
+env A2A_GITHUB_API=http://127.0.0.1:1
+env FIXTURE_TOKEN=
+env A2A_TOKEN_MASTER_SPACE=
+cd $WORK
+mkdir prod
+mkdir cons
+exec a2a space init openapi-loop --local --dir spaces/openapi-loop.git
+stdout 'created local space openapi-loop at '
+
+cd $WORK/prod
+exec a2a init --system axon --space $WORK/spaces/openapi-loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/openapi-loop.git
+exec a2a space join --approve
+stdout 'axon joined openapi-loop'
+cd $WORK/cons
+exec a2a init --system beta --space $WORK/spaces/openapi-loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/openapi-loop.git
+exec a2a space join --approve
+stdout 'beta joined openapi-loop'
+
+# 1. author the carried set by hand (no authoring surface scaffolds it) and publish.
+cd $WORK/prod
+mkdir .a2a/staging/axon/provides/orders-api/schema
+mkdir .a2a/staging/axon/provides/orders-api/fixtures/valid
+mkdir .a2a/staging/axon/provides/orders-api/fixtures/invalid
+cp $WORK/orders-contract.md .a2a/staging/XC-axon-orders-api.md
+cp $WORK/orders-contract.md .a2a/staging/axon/provides/orders-api/contract.md
+cp $WORK/openapi.yaml .a2a/staging/axon/provides/orders-api/schema/openapi.yaml
+cp $WORK/valid-order.json .a2a/staging/axon/provides/orders-api/fixtures/valid/order.json
+cp $WORK/invalid-order.json .a2a/staging/axon/provides/orders-api/fixtures/invalid/order.json
+exec a2a submit .a2a/staging/XC-axon-orders-api.md
+stdout 'merged it'
+exec a2a sync
+exec a2a contract publish --approve --version 1.0.0 --staging .a2a/staging/axon/provides/orders-api XC-axon-orders-api
+stdout 'submitted XC-axon-orders-api@1.0.0'
+! stderr 'POL-013'
+
+cd $WORK/cons
+exec a2a sync
+exec a2a contract adopt XC-axon-orders-api
+stdout 'merged'
+exec a2a sync
+exec a2a contracts
+stdout 'XC-axon-orders-api\taxon\t1.0.0\tpublished'
+mkdir vendor
+exec a2a contract materialize --to vendor/orders --json XC-axon-orders-api@1.0.0
+stdout '"outcome":"materialized"'
+exists vendor/orders/contract.md
+cmp vendor/orders/schema/openapi.yaml $WORK/openapi.yaml
+cmp vendor/orders/fixtures/valid/order.json $WORK/valid-order.json
+cmp vendor/orders/fixtures/invalid/order.json $WORK/invalid-order.json
+
+# 2. the same format authored at envelope/v1 with no inventory — what the
+#    authoring surface hands out for a non-JSON-Schema format — is refused at
+#    this floor, already at submit's land gate, and the refusal names the
+#    remedy step 1 just proved rather than claiming the format has no
+#    publishable shape.
+cd $WORK/prod
+mkdir .a2a/staging/axon/provides/legacy-api/schema
+mkdir .a2a/staging/axon/provides/legacy-api/fixtures/valid
+mkdir .a2a/staging/axon/provides/legacy-api/fixtures/invalid
+cp $WORK/legacy-contract.md .a2a/staging/XC-axon-legacy-api.md
+cp $WORK/legacy-contract.md .a2a/staging/axon/provides/legacy-api/contract.md
+cp $WORK/openapi.yaml .a2a/staging/axon/provides/legacy-api/schema/openapi.yaml
+cp $WORK/valid-order.json .a2a/staging/axon/provides/legacy-api/fixtures/valid/order.json
+cp $WORK/invalid-order.json .a2a/staging/axon/provides/legacy-api/fixtures/invalid/order.json
+! exec a2a submit .a2a/staging/XC-axon-legacy-api.md
+stderr 'POL-013'
+stderr 'schema: envelope/v2'
+stderr 'valid-fixture'
+! stderr 'no publishable shape'
+
+-- orders-contract.md --
+---
+schema: envelope/v2
+id: XC-axon-orders-api
+type: contract
+title: Orders HTTP API
+space: openapi-loop
+from: axon
+to: [beta]
+actor: {kind: agent, name: e2e}
+created: 2026-12-07T10:00:00Z
+category: api
+priority: p3
+blocking: false
+classification: internal
+version: 0.0.0
+schema_format: openapi-3.x
+compat_policy: default
+thread: thread:axon-20261207-pq31
+artifacts:
+  - path: schema/openapi.yaml
+    role: schema
+    normative: true
+    media_type: application/yaml
+  - path: fixtures/valid/order.json
+    role: valid-fixture
+    normative: true
+    media_type: application/json
+    conforms_to: schema/openapi.yaml
+  - path: fixtures/invalid/order.json
+    role: invalid-fixture
+    normative: true
+    media_type: application/json
+    conforms_to: schema/openapi.yaml
+---
+# Orders HTTP API
+
+An OpenAPI 3.1 contract carried as a declared set: the document is the
+`schema` role, with one valid and one invalid request body beside it.
+
+-- openapi.yaml --
+openapi: 3.1.0
+info:
+  title: Orders
+  version: 1.0.0
+paths:
+  /orders:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: string}
+      responses:
+        "201": {description: created}
+-- valid-order.json --
+{"id": "ord-1"}
+-- invalid-order.json --
+{"sku": "no-id"}
+-- legacy-contract.md --
+---
+schema: envelope/v1
+id: XC-axon-legacy-api
+type: contract
+title: Orders HTTP API at envelope/v1
+space: openapi-loop
+from: axon
+to: [beta]
+actor: {kind: agent, name: e2e}
+created: 2026-12-07T10:05:00Z
+category: api
+priority: p3
+blocking: false
+classification: internal
+version: 0.0.0
+schema_format: openapi-3.x
+compat_policy: default
+thread: thread:axon-20261207-pq32
+---
+# Orders HTTP API at envelope/v1
+
+The same interface authored the way a non-JSON-Schema contract is authored
+today: envelope/v1, no `artifacts:` inventory.
+

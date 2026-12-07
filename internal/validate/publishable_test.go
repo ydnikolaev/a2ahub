@@ -245,13 +245,16 @@ func TestCheckContractDescriptorShape(t *testing.T) {
 	}
 }
 
-// TestCheckContractDescriptorShapeNonJSONSchemaNamesTheLimit: the whole point
+// TestCheckContractDescriptorShapeNonJSONSchemaNamesTheRemedy: the whole point
 // of this check is that a refusal must name a reachable remedy. A contract
-// that carries no JSON Schema cannot supply the three roles contract-set-v2
-// requires, so telling its author to "declare every carried file" would
-// reproduce the reported defect one layer in. The refusal has to say the
-// format has no publishable shape at this floor.
-func TestCheckContractDescriptorShapeNonJSONSchemaNamesTheLimit(t *testing.T) {
+// that carries no JSON Schema CAN supply the three roles contract-set-v2
+// requires — an envelope/v2 descriptor whose `artifacts:` inventory carries
+// the interface document in role `schema` beside a valid and an invalid
+// fixture (published end to end by t3/contract_openapi_carried_set.txtar).
+// The refusal has to say so; it must not claim the format has no publishable
+// shape, and it must not point at `a2a template show contract`, which prints
+// the envelope/v1 shape that cannot publish at this floor.
+func TestCheckContractDescriptorShapeNonJSONSchemaNamesTheRemedy(t *testing.T) {
 	t.Parallel()
 
 	for _, format := range []string{"openapi-3.1", "proto3", "other"} {
@@ -270,10 +273,13 @@ func TestCheckContractDescriptorShapeNonJSONSchemaNamesTheLimit(t *testing.T) {
 			if strings.Contains(got.Message, "a2a template show contract") {
 				t.Fatalf("the refusal points at a remedy this format cannot reach: %s", got.Message)
 			}
-			for _, want := range []string{format, "no publishable shape"} {
+			for _, want := range []string{format, "envelope/v2", "`artifacts:`", "valid-fixture", "invalid-fixture"} {
 				if !strings.Contains(got.Message, want) {
 					t.Fatalf("refusal does not say %q: %s", want, got.Message)
 				}
+			}
+			if strings.Contains(got.Message, "no publishable shape") {
+				t.Fatalf("the refusal still claims %q has no publishable shape, which is false: %s", format, got.Message)
 			}
 		})
 	}

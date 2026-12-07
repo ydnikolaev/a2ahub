@@ -144,10 +144,11 @@ type DescriptorShapeInput struct {
 	DeclaresArtifacts bool
 	// SchemaFormat is the descriptor's declared schema_format. It does not
 	// change the RULE — the floor alone selects the profile — but it changes
-	// what the refusal may honestly tell the author to do, because the
-	// contract-set-v2 profile requires the schema/valid-fixture/invalid-fixture
-	// roles unconditionally (contract.ValidateCarriedSet) and a contract that
-	// carries no JSON Schema cannot supply them.
+	// what the refusal tells the author to do: the contract-set-v2 profile
+	// requires the schema/valid-fixture/invalid-fixture roles unconditionally
+	// (contract.ValidateCarriedSet), a contract that carries no JSON Schema
+	// supplies them as non-JSON-Schema files in an envelope/v2 `artifacts:`
+	// inventory, and no authoring surface scaffolds that shape.
 	SchemaFormat string
 }
 
@@ -207,22 +208,24 @@ func CheckContractDescriptorShape(in DescriptorShapeInput) *Violation {
 		return nil
 	}
 
-	// A non-JSON-Schema contract gets a DIFFERENT refusal, because the one
-	// above would name a remedy it cannot reach: contract-set-v2 requires the
-	// schema, valid-fixture and invalid-fixture roles unconditionally, and
-	// `a2a new contract` still authors these formats at envelope/v1 for
-	// exactly that reason. Telling such an author to "declare every carried
-	// file under artifacts:" would be the same defect this whole check exists
-	// to remove — a precondition with no means of satisfaction — one layer
-	// further in. Naming the limitation is the honest answer until
-	// fb-20260802-e6d436 lands a carried-set shape these formats can satisfy.
+	// A non-JSON-Schema contract gets a DIFFERENT refusal, because the generic
+	// one below points at `a2a template show contract`, which prints the
+	// envelope/v1 shape for these formats — a shape that cannot publish at this
+	// floor. The three roles contract-set-v2 requires (schema, valid-fixture,
+	// invalid-fixture) CAN be carried as non-JSON-Schema files: an envelope/v2
+	// descriptor's `artifacts:` inventory may hold an OpenAPI or proto3
+	// document in role `schema` beside a valid and an invalid fixture, and
+	// that publishes through the real path
+	// (internal/e2e/testdata/t3/contract_openapi_carried_set.txtar). What does
+	// not exist is an authoring surface for it — `a2a new contract` scaffolds
+	// only JSON Schema — so the refusal states the shape in words.
 	if !IsJSONSchemaFormat(in.SchemaFormat) {
 		return &Violation{
 			Code:  "POL-013",
 			Class: ClassPolicy,
 			Path:  "schema_format",
 			Message: fmt.Sprintf(
-				"contract %s declares schema_format %q, and this space's floor %s is at or above %s, where publication uses the %s profile — which requires the schema, valid-fixture and invalid-fixture roles that a non-JSON-Schema contract has no way to supply. There is no publishable shape for this format at this floor yet. Publish it from a space still below %s, or carry the interface as a json-schema-2020-12 contract, until the declared carried set admits other formats.",
+				"contract %s declares schema_format %q, and this space's floor %s is at or above %s, where publication uses the %s profile over a declared carried set. A contract in this format can carry one: declare `schema: envelope/v2` and a top-level `artifacts:` inventory naming the interface document in role `schema`, plus at least one `valid-fixture` and one `invalid-fixture` (each fixture's `conforms_to` names the schema entry). Alternatively publish it from a space still below %s.",
 				in.ContractID, in.SchemaFormat, in.SpaceMinBinaryVersion, contract.ContractPublicationFloor,
 				contract.ProfileContractSetV2, contract.ContractPublicationFloor),
 			Severity: SeverityReject,
