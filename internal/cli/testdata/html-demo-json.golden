@@ -10361,7 +10361,7 @@
           "kind": "fix",
           "impact": "normal",
           "subject": "submit removes the template's guidance comments from an envelope before it validates",
-          "detail": "Every submitted envelope carried the template's comment lines into the space. `a2a submit`, on the CLI and in MCP, now removes the frontmatter comments that equal its type's template comments before it validates, so what lands is what was validated. Comments the author wrote and the body stay byte for byte. The CLI writes the stripped file back to staging; the guidance is still printed by `a2a template show \u003ctype\u003e`. When the strip cannot prove the frontmatter data unchanged, it leaves the file as it was.\n",
+          "detail": "Every submitted envelope carried the template's comment lines into the space. `a2a submit`, on the CLI and in MCP, now removes the frontmatter comments that equal its type's template comments before it validates, so what lands is what was validated. Comments the author wrote and the body stay byte for byte. The CLI writes the stripped file back to staging; the guidance is still printed by `a2a template show \u003ctype\u003e`. When the strip cannot prove the frontmatter data unchanged, it leaves the file as it was; so it does with a frontmatter it cannot read or a type with no template, which submit's own validation then judges.\n",
           "affects": [
             "cli",
             "mcp"

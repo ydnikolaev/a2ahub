@@ -178,7 +178,9 @@ changes:
     what lands is what was validated. Comments the author wrote and the body
     stay byte for byte. The CLI writes the stripped file back to staging; the
     guidance is still printed by `a2a template show <type>`. When the strip
-    cannot prove the frontmatter data unchanged, it leaves the file as it was.
+    cannot prove the frontmatter data unchanged, it leaves the file as it was;
+    so it does with a frontmatter it cannot read or a type with no template,
+    which submit's own validation then judges.
   affects: [cli, mcp]
   action:
     scope: none
