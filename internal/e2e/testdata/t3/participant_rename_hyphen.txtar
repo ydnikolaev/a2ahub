@@ -1,0 +1,150 @@
+# federation-2026-12 P1: a request addressed to a participant's PREVIOUS id
+# reaches the renamed system when that id has a hyphen. `my-project` is the id
+# `a2a space rename-system` is the way OUT of (the new id must be hyphen-free,
+# because artifact ids cannot be minted from any other), so the old id has to
+# keep addressing the system after the rename. The previous-id grammar used to
+# be the hyphen-free system grammar, which dropped `my-project` from the
+# participant's owned previous ids: the request stayed open, in no inbox, and
+# nothing said so. `a2a doctor`'s `addressees reachable` row now names exactly
+# that state.
+#
+# The CLI will not mint a hyphenated system, so the old participant is SEEDED:
+# beta joins as usual, then the space's space.yaml and beta's own config are
+# rewritten to `my-project`, and the commit is fetched into the bare repository
+# (its pre-receive hook guards a push, not a fetch). That commit is, by design,
+# one the land did not make, so doctor's `local history shape` row names it and
+# doctor exits 1 for it: the assertions below read the row, never the exit code.
+#
+# No GitHub: the token variables are emptied and the API root is a closed port.
+env A2A_GITHUB_API=http://127.0.0.1:1
+env FIXTURE_TOKEN=
+env A2A_TOKEN_MASTER_SPACE=
+cd $WORK
+mkdir loop-a
+mkdir loop-b
+exec a2a space init loop --local --dir spaces/loop.git
+cd $WORK/loop-a
+exec a2a init --system axon --space $WORK/spaces/loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/loop.git
+exec a2a space join --approve
+stdout 'axon joined loop'
+cd $WORK/loop-b
+exec a2a init --system beta --space $WORK/spaces/loop.git --no-skill --no-skill-link --no-agents-pointer
+exec a2a connect $WORK/spaces/loop.git
+exec a2a space join --approve
+stdout 'beta joined loop'
+
+# Seed: beta becomes `my-project` in the space (id, section directory, owner, the
+# registry join wrote) and in its own config.
+cd $WORK
+exec git clone -q spaces/loop.git seed
+exec git -C seed mv beta my-project
+exec sh -c 'sed -E "s/(^|[^a-z0-9-])beta($|[^a-z0-9-])/\1my-project\2/g" seed/space.yaml > seed/space.yaml.new && mv seed/space.yaml.new seed/space.yaml'
+exec sh -c 'sed -E "s/^system: beta$/system: my-project/" seed/my-project/consumes.yaml > seed/my-project/consumes.yaml.new && mv seed/my-project/consumes.yaml.new seed/my-project/consumes.yaml'
+exec git -C seed add -A
+exec git -C seed -c user.name=t -c user.email=t@example.invalid commit -q -m 'seed: a hyphenated participant'
+exec git --git-dir=$WORK/spaces/loop.git fetch -q $WORK/seed +HEAD:refs/heads/main
+exec git --git-dir=$WORK/spaces/loop.git show main:space.yaml
+stdout 'system: my-project'
+stdout 'section: my-project'
+! stdout 'beta'
+cd $WORK/loop-b
+exec sh -c 'sed -E "s/^system: beta$/system: my-project/" .a2a/config.yaml > .a2a/config.yaml.new && mv .a2a/config.yaml.new .a2a/config.yaml'
+grep '^system: my-project$' .a2a/config.yaml
+exec a2a sync
+
+# axon addresses the hyphenated participant: a new submit `--to my-project`
+# resolves (REF-006) while it is still the participant's current id.
+cd $WORK/loop-a
+exec a2a sync
+mkdir .a2a/staging
+cp $WORK/w-before.md .a2a/staging/XW-axon-20261201-a1b1.md
+exec a2a submit .a2a/staging/XW-axon-20261201-a1b1.md
+stdout 'merged it'
+
+# Before the rename the request is in my-project's inbox and the row passes.
+cd $WORK/loop-b
+exec a2a sync
+exec a2a inbox
+stdout 'XW-axon-20261201-a1b1'
+exec sh -c 'a2a doctor || true'
+stdout 'addressees reachable: PASS'
+
+# The rename: my-project -> myproject. The new id is hyphen-free.
+exec a2a space rename-system my-project myproject --approve
+stdout 'renamed my-project to myproject'
+exec git --git-dir=$WORK/spaces/loop.git show main:space.yaml
+stdout 'system: myproject'
+stdout '- my-project'
+grep '^system: myproject$' .a2a/config.yaml
+
+# ac2: the request written to the OLD id is in the renamed system's inbox.
+exec a2a sync
+exec a2a inbox
+stdout 'XW-axon-20261201-a1b1'
+
+# A NEW submit `--to my-project`, after the rename, still resolves and still
+# reaches myproject.
+cd $WORK/loop-a
+exec a2a sync
+cp $WORK/w-after.md .a2a/staging/XW-axon-20261201-a1b2.md
+exec a2a submit .a2a/staging/XW-axon-20261201-a1b2.md
+stdout 'merged it'
+cd $WORK/loop-b
+exec a2a sync
+exec a2a inbox
+stdout 'XW-axon-20261201-a1b1'
+stdout 'XW-axon-20261201-a1b2'
+
+# ac4: nothing is lost, so the row passes.
+exec sh -c 'a2a doctor || true'
+stdout 'addressees reachable: PASS'
+! stdout 'addressees reachable: WARN'
+
+-- w-before.md --
+---
+schema: envelope/v1
+id: XW-axon-20261201-a1b1
+type: work_request
+title: A request to my-project before it is renamed
+space: loop
+from: axon
+to: [my-project]
+actor: {kind: agent, name: bot}
+created: 2026-12-01T09:00:00Z
+category: investigation
+priority: p3
+blocking: false
+interim_behavior: "Reviewer waits; no interim workaround exists."
+needed_by: 2027-01-30
+acceptance_criteria:
+  - "The request is answered."
+expected_response: {shape: "XS naming what was found."}
+thread: thread:axon-20261201-a1b1
+classification: internal
+---
+body
+
+-- w-after.md --
+---
+schema: envelope/v1
+id: XW-axon-20261201-a1b2
+type: work_request
+title: A request to the old id after the rename
+space: loop
+from: axon
+to: [my-project]
+actor: {kind: agent, name: bot}
+created: 2026-12-01T10:00:00Z
+category: investigation
+priority: p3
+blocking: false
+interim_behavior: "Reviewer waits; no interim workaround exists."
+needed_by: 2027-01-30
+acceptance_criteria:
+  - "The request is answered."
+expected_response: {shape: "XS naming what was found."}
+thread: thread:axon-20261201-a1b2
+classification: internal
+---
+body

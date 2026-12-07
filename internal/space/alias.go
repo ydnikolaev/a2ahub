@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 )
 
@@ -114,7 +115,8 @@ func (p Participant) PreviousSystemIDs() []string {
 
 // OwnedPreviousIDs is the previous ids system owns: its participant's
 // `previous_ids` as read by PreviousSystemIDs, narrowed to the ids that may still
-// name it. An entry is dropped when it is not a system id, is a reserved
+// name it. An entry is dropped when it is not a valid previous id (artifact.IsValidPreviousID —
+// wider than a system id: a hyphen is allowed), is a reserved
 // top-level name, repeats an earlier entry, is the participant's own current
 // system, or is the CURRENT system of another participant (a later system that
 // took the name over owns the section from then on, so the earlier holder's
@@ -144,7 +146,7 @@ func (m Manifest) ownedPreviousIDsOf(p Participant) []string {
 	owned := make([]string, 0, len(listed))
 	for _, id := range listed {
 		switch {
-		case !validSystemID(id), id == p.System, ReservedTopLevelName(id), slices.Contains(owned, id):
+		case !artifact.IsValidPreviousID(id), id == p.System, ReservedTopLevelName(id), slices.Contains(owned, id):
 			continue
 		case m.holdsSystem(id):
 			continue
@@ -358,7 +360,8 @@ func ReservedTopLevelName(id string) bool {
 }
 
 // ValidateWriterPreviousIDs refuses a previous-id set the section guard must not
-// widen the writer's reach with: an entry that is not a system id, the writer's
+// widen the writer's reach with: an entry that is not a valid previous id (hyphen
+// allowed, see artifact.IsValidPreviousID), the writer's
 // own id, a duplicate, or a reserved top-level name. It is the one check behind
 // the prepared write, its journal and a recovered record.
 // ValidateWriterPreviousIDs is part of the public package API.
@@ -366,8 +369,8 @@ func ValidateWriterPreviousIDs(system string, ids []string) error {
 	seen := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
 		switch {
-		case !validSystemID(id):
-			return fmt.Errorf("writer previous id %q is not a system id", id)
+		case !artifact.IsValidPreviousID(id):
+			return fmt.Errorf("writer previous id %q is not a valid previous id", id)
 		case id == system:
 			return fmt.Errorf("writer previous id %q is the writer's own id", id)
 		case ReservedTopLevelName(id):

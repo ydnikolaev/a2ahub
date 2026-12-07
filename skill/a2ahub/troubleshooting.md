@@ -40,6 +40,7 @@ default branch healthy: PASS
 codeowners resolvable: PASS
 threads intact: PASS
 skipped mirror files: PASS
+addressees reachable: PASS
 notification components: PASS · notifications not enabled for this project
 statusline wiring: PASS
 skill discoverable: PASS · no a2ahub skill installed
@@ -55,9 +56,9 @@ space policy: PASS · getvisa: gates review, flow full
 repository visibility [getvisa]: PASS: no observed mismatch
 ```
 
-All twenty-six fixed checks, in the order the binary prints them, followed by
+All twenty-seven fixed checks, in the order the binary prints them, followed by
 one `repository visibility` row per connected space (this project has one,
-`getvisa`) — that row is not one of the fixed twenty-six and always prints
+`getvisa`) — that row is not one of the fixed twenty-seven and always prints
 LAST, after every one of them. **A `PASS` carrying a note is a pass** — do
 not report it as a problem.
 
@@ -139,9 +140,9 @@ current` prints it for a space behind this binary's template.
 | `1` | One or more checks failed, OR the local project/machine config could not be loaded (in which case doctor prints a `doctor: cannot load … config` line to stderr before exiting). |
 | `2` | Usage error — including **`doctor --space`**, which is the v2 admin host-drift diff and is explicitly rejected in v1-min (doctor prints `doctor: --space: v1-min: not available`). Doctor's flag only — `a2a validate --ci --space <id>` is a real flag on another verb. |
 
-## The twenty-six checks
+## The twenty-seven checks
 
-`doctor` prints a fixed set of exactly twenty-six checks — that fixed count is
+`doctor` prints a fixed set of exactly twenty-seven checks — that fixed count is
 what this heading names, and it is why the count and the heading are kept in
 lockstep by the test guarding this file. That lockstep was NOT holding: this
 heading still said "seventeen" on 2026-08-18 while the sentence forty lines up
@@ -151,15 +152,15 @@ written. An expectation spelled as a literal cannot notice that the thing it
 describes has moved; it can only notice somebody editing the doc without
 editing the test, which is the opposite of its job. The number is now DERIVED
 from the binary's own roster, and the summary sentence — which had no assertion
-at all — is checked too. **Each of the twenty-six
+at all — is checked too. **Each of the twenty-seven
 runs once per PROJECT, not once per connected space**: when a check must reason about
 several connected spaces, it folds any per-space detail into a single line
 (`space access` and `credentials`, for example, join per-space failures with
 `; `). They print in the order below, top to bottom, matching `doctor`'s own
 output.
 
-The table carries a twenty-seventh row, `repository visibility`, because it is
-real output you will see — but it is NOT one of the fixed twenty-six and shares
+The table carries a twenty-eighth row, `repository visibility`, because it is
+real output you will see — but it is NOT one of the fixed twenty-seven and shares
 neither their order nor their cardinality. It prints ONE row PER CONNECTED
 SPACE, after every fixed check, so it is always LAST in the output and absent
 entirely from a project with no connected spaces. Its printed name carries
@@ -191,6 +192,7 @@ tripwire now asserts the ORDER, not only the membership and the count.
 | **codeowners resolvable** | Every owner named in the space's `CODEOWNERS` actually resolves — read from GitHub's own `repos/{owner}/{repo}/codeowners/errors`, with the line number. | GitHub **ignores** an owner it cannot resolve rather than rejecting it, so a `CODEOWNERS` naming a team nobody created looks like it gates `/space.yaml` and gates nothing — and code-owner review is the only thing standing behind the file that decides who may write where. A FAIL quotes GitHub's own suggestion, which names all three conditions an owner must meet: the team exists, is publicly visible, and has write access to the repo. Individual logins avoid all three. **A PASS carrying `· CODEOWNERS unverified` is not a failure** — your credential cannot read that endpoint (a fine-grained token needs `Repository metadata: read`), so the answer is unknown rather than bad. |
 | **threads intact** | Every artifact in the space carries a `thread:`, so `a2a thread` can place it in a conversation. | Advisory only — this row never FAILs. A note counts the artifacts written before threads existed and names their spaces. Those predate thread propagation: `a2a respond` refuses to reply to one, and they cannot appear in any thread view. Nothing repairs them in place; a new exchange that references them starts a fresh thread. |
 | **skipped mirror files** | Every `.md` artifact and every event file in each mirror actually decodes, so the read model holds the whole space. | Advisory only — this row never FAILs. A note names each undecodable file and why (`unreadable`, `not-frontmatter-shaped`, `undecodable-yaml`, `no-id`, `unrelativizable-path`). **This is the row to read when a document you know exists does not show up.** A skipped file is missing from `search`, `inbox`, `outbox`, `thread` and `statusline` — `show` still prints it, because that path parses the file itself. Fixable only by whoever owns that file's section, which under diff-authz may not be you. |
+| **addressees reachable** | Every open request — a work request, question, requirement or handoff not yet in a terminal state — names in `to:` only ids the space's manifest resolves: a current participant id, or a previous id a participant owns. | Advisory only — this row never FAILs. A **WARN** names each request that waits on nobody, as `<space>: <artifact id> to <address>: <reason>`, where the reason is `unknown id` (no participant has, or once had, that id) or `participant left`. Such a request sits in no inbox, so nobody will answer it: re-address it, or ask the space admin to add the old id to the renamed participant's `previous_ids`. A contract's, announcement's, decision's or response's `to:` is a courtesy snapshot and is not judged. **UNVERIFIED** means a space's `space.yaml` could not be read or parsed from the mirror, or the mirror could not be read, so the answer is unknown rather than clean. |
 | **notification components** | Every channel enabled for this project has an installed component with a compatible CLI handshake; macOS permission/login-item state is healthy when available. | The companion is absent, version-skewed, permission-denied, awaiting the user's Gatekeeper decision, or its login item is missing. Run `a2a notifications status --probe --json`, then repeat `a2a notifications install --channel <channel>` to repair it. For macOS `approval-required`, the human opens A2A Notifier once and explicitly chooses **System Settings → Privacy & Security → Open Anyway**; never clear quarantine or disable Gatekeeper for them. |
 | **statusline wiring** | The `git` binary is on `PATH` (the prerequisite for §7.5's hub-less statusline-refresh fallback). | `git` is not on `PATH`, so the statusline's git-fetch fallback refresh cannot run. |
 | **skill discoverable** | The `a2ahub` skill tree is installed and reachable by your agent harness. | Advisory only — this row never FAILs. It reports whether a skill is installed at all. |

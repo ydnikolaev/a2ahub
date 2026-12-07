@@ -63,6 +63,13 @@ var (
 	// constraint on system names.
 	systemShape = regexp.MustCompile(`^[a-z0-9]+$`)
 
+	// previousIDShape: the grammar of an id an entity (a participant's system,
+	// or the space itself) carried BEFORE a rename — lowercase alphanumeric
+	// groups joined by single hyphens. It is deliberately wider than
+	// systemShape: a manifest row accepts `my-project`, and the rename that
+	// moves a system off a hyphenated id must still be able to name it.
+	previousIDShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
 	// exchangeRestShape: the strict <YYYYMMDD>-<rand4> shape.
 	exchangeRestShape = regexp.MustCompile(`^([0-9]{8})-([` + base32Alphabet + `]{4})$`)
 
@@ -102,6 +109,22 @@ const SystemGrammar = "lowercase letters and digits only, no hyphen"
 // (fb-20261110-732823).
 func IsValidSystem(system string) bool {
 	return systemShape.MatchString(system)
+}
+
+// IsValidPreviousID reports whether id has the shape an id may have had when it
+// is recorded as a PREVIOUS id: the grammar of a participant's `previous_ids`
+// entry (`a2a space rename-system`) and of the space's own (`a2a space rename`).
+//
+// It is wider than IsValidSystem on purpose. IsValidSystem judges an id about to
+// be MINTED, which must be hyphen-free so Parse can split it from a hyphenated
+// slug; a previous id is only ever ADDRESSED, never minted from, and a system
+// whose manifest row carries `my-project` can be renamed away from it. Refusing
+// the hyphen here made a request addressed to that old id reach nobody, while
+// the manifest policy accepted the same entry. The predicate states shape only:
+// reserved top-level names, the entity's own id and repeats are the caller's to
+// refuse, because they depend on the manifest it is reading.
+func IsValidPreviousID(id string) bool {
+	return previousIDShape.MatchString(id)
 }
 
 // MintStandingID mints a standing §3.3 ID: <PREFIX>-<system>-<slug>.

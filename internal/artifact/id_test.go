@@ -494,3 +494,45 @@ func TestIsValidSystem(t *testing.T) {
 		})
 	}
 }
+
+// TestIsValidPreviousID pins the grammar of an id recorded as a previous id: the
+// hyphenated shape IsValidSystem refuses, because a rename is the way a system
+// leaves such an id behind.
+func TestIsValidPreviousID(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		id   string
+		want bool
+	}{
+		{"axon", true},
+		{"ideas-research", true},
+		{"a-b-c", true},
+		{"7up", true},
+		{"my-project2", true},
+		{"", false},
+		{"-", false},
+		{"-lead", false},
+		{"trail-", false},
+		{"double--hyphen", false},
+		{"Axon", false},
+		{"under_score", false},
+		{"two words", false},
+		{"dot.ted", false},
+		{"a/b", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			t.Parallel()
+			if got := IsValidPreviousID(tc.id); got != tc.want {
+				t.Errorf("IsValidPreviousID(%q) = %v, want %v", tc.id, got, tc.want)
+			}
+		})
+	}
+	// Wider than IsValidSystem, never narrower: every id a system may be minted
+	// with is a valid previous id.
+	for _, id := range []string{"axon", "myproject", "billing2", "7up"} {
+		if IsValidSystem(id) && !IsValidPreviousID(id) {
+			t.Errorf("%q is a valid system but not a valid previous id", id)
+		}
+	}
+}

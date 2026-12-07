@@ -906,6 +906,9 @@ func TestValidateManifestPreviousIDs(t *testing.T) {
 		{name: "an entry that is not an id", extra: "previous_ids: [Old_Demo]", wantPath: "previous_ids.0"},
 		{name: "a number entry", extra: "previous_ids: [old, 7]", wantPath: "previous_ids.1"},
 		{name: "a duplicate", extra: "previous_ids: [old, old]", wantPath: "previous_ids.1"},
+		{name: "a hyphenated previous id", extra: "previous_ids: [my-old-demo]"},
+		{name: "a leading hyphen", extra: "previous_ids: [-old]", wantPath: "previous_ids.0"},
+		{name: "a doubled hyphen", extra: "previous_ids: [old--demo]", wantPath: "previous_ids.0"},
 		{name: "the current id", extra: "previous_ids: [demo]", wantPath: "previous_ids.0"},
 	}
 
@@ -969,6 +972,9 @@ func TestValidateManifestParticipantPreviousIDs(t *testing.T) {
 		{name: "no previous ids", body: axon + gamma("")},
 		{name: "one previous id", body: axon + gamma("    previous_ids: [beta]\n")},
 		{name: "a chain", body: axon + gamma("    previous_ids:\n      - beta\n      - gamma-0\n")},
+		{name: "a hyphenated previous id", body: axon + gamma("    previous_ids: [ideas-research]\n")},
+		{name: "a trailing hyphen", body: axon + gamma("    previous_ids: [ideas-]\n"), wantPath: "participants.1.previous_ids.0"},
+		{name: "a doubled hyphen", body: axon + gamma("    previous_ids: [ideas--research]\n"), wantPath: "participants.1.previous_ids.0"},
 		{name: "a null is none", body: axon + gamma("    previous_ids:\n")},
 		{name: "not a list", body: axon + gamma("    previous_ids: beta\n"), wantPath: "participants.1.previous_ids"},
 		{name: "a mapping", body: axon + gamma("    previous_ids: {a: b}\n"), wantPath: "participants.1.previous_ids"},
@@ -981,6 +987,11 @@ func TestValidateManifestParticipantPreviousIDs(t *testing.T) {
 		{
 			name:     "reuse across participants is reported once, on the later one",
 			body:     "  - system: axon\n    org: yura\n    section: axon\n    owners: [alice]\n    status: active\n    joined: 2026-07-28\n    previous_ids: [beta]\n" + gamma("    previous_ids: [beta]\n"),
+			wantPath: "participants.1.previous_ids.0",
+		},
+		{
+			name:     "a hyphenated id claimed by two participants is reported once, on the later one",
+			body:     "  - system: axon\n    org: yura\n    section: axon\n    owners: [alice]\n    status: active\n    joined: 2026-07-28\n    previous_ids: [ideas-research]\n" + gamma("    previous_ids: [ideas-research]\n"),
 			wantPath: "participants.1.previous_ids.0",
 		},
 		{

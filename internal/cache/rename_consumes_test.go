@@ -145,3 +145,49 @@ func renamedManifestForTest(t *testing.T) space.Manifest {
 	}
 	return manifest
 }
+
+// TestCanonicalizeAddressesMapsAHyphenatedOldID is the same read-side mapping
+// for a system renamed away from a hyphenated id: a request addressed to
+// `ideas-research` names `ideasresearch` after the projection read, so it is in
+// that system's inbox. Before the previous-id grammar was widened the old id was
+// dropped as "not a system id" and the address stayed what it was written as.
+func TestCanonicalizeAddressesMapsAHyphenatedOldID(t *testing.T) {
+	t.Parallel()
+	manifest, err := space.ParseManifest([]byte(`schema: space/v1
+space: getvisa
+min_binary_version: 0.1.0
+participants:
+  - system: axon
+    org: yura
+    section: axon/
+    owners: [ydnikolaev]
+    status: active
+    joined: 2026-07-28
+  - system: ideasresearch
+    org: ideas
+    section: ideasresearch/
+    owners: [misha-gh]
+    status: active
+    joined: 2026-07-28
+    previous_ids: [ideas-research]
+vendored: []
+`))
+	if err != nil {
+		t.Fatalf("ParseManifest: %v", err)
+	}
+	to := []string{"ideas-research", "axon"}
+	artifacts := []foldedArtifact{{Env: envelopeProbe{ID: "XW-axon-20261207-aaaa", From: "ideas-research", To: to}}}
+
+	canonicalizeAddresses(artifacts, manifest)
+	got := artifacts[0].Env
+	gotTo := normalizeTo(got.To)
+	if got.From != "ideasresearch" || len(gotTo) != 2 || gotTo[0] != "ideasresearch" || gotTo[1] != "axon" {
+		t.Fatalf("canonicalised env = %+v, want from ideasresearch and to [ideasresearch axon]", got)
+	}
+	if to[0] != "ideas-research" {
+		t.Fatalf("the shared slice was edited in place: %v", to)
+	}
+	if !addressedToMe(artifacts[0], "ideasresearch") {
+		t.Fatal("the request addressed to the old hyphenated id is not in the renamed system's inbox")
+	}
+}

@@ -167,3 +167,75 @@ func TestTheFunnelDerivesTheWritersPreviousIDsFromTheTipManifest(t *testing.T) {
 		t.Fatalf("an own-section write froze previous ids %v", own.data.writerPreviousIDs)
 	}
 }
+
+// TestAHyphenatedPreviousIDStillAddressesTheRenamedParticipant: a system that
+// was renamed AWAY from a hyphenated id (`ideas-research` -> `ideasresearch`) is
+// still reached by the old id. The previous-id grammar is wider than the id a
+// system may carry now, because the rename is the way out of a hyphen.
+func TestAHyphenatedPreviousIDStillAddressesTheRenamedParticipant(t *testing.T) {
+	t.Parallel()
+	manifest := participantsWith(
+		renamedParticipant("ideasresearch", fold.MembershipMember, "ideas-research"),
+		renamedParticipant("axon", fold.MembershipMember),
+	)
+	p, ok := manifest.ParticipantFor("ideas-research")
+	if !ok || p.System != "ideasresearch" {
+		t.Errorf("ParticipantFor(ideas-research) = (%q, %v), want (ideasresearch, true)", p.System, ok)
+	}
+	if got := manifest.CanonicalSystem("ideas-research"); got != "ideasresearch" {
+		t.Errorf("CanonicalSystem(ideas-research) = %q, want ideasresearch", got)
+	}
+	if got := manifest.OwnedPreviousIDs("ideasresearch"); !slices.Equal(got, []string{"ideas-research"}) {
+		t.Errorf("OwnedPreviousIDs(ideasresearch) = %v, want [ideas-research]", got)
+	}
+	if err := ValidateWriterPreviousIDs("ideasresearch", []string{"ideas-research"}); err != nil {
+		t.Errorf("ValidateWriterPreviousIDs refused a hyphenated previous id: %v", err)
+	}
+}
+
+// TestAHyphenatedPreviousIDKeepsEveryOtherDrop: widening the grammar admits the
+// hyphen and nothing else. A reserved top-level name, the participant's own id,
+// a repeat, the current system of another participant and a malformed entry are
+// still not owned, hyphenated neighbour or not.
+func TestAHyphenatedPreviousIDKeepsEveryOtherDrop(t *testing.T) {
+	t.Parallel()
+	manifest := participantsWith(
+		renamedParticipant("gamma", fold.MembershipMember,
+			"ideas-research", "ideas-research", "decisions", "vendored", "gamma", "axon", "-bad", "bad-", "a--b", "Not-Ok", "ok-id"),
+		renamedParticipant("axon", fold.MembershipMember),
+	)
+	if got, want := manifest.OwnedPreviousIDs("gamma"), []string{"ideas-research", "ok-id"}; !slices.Equal(got, want) {
+		t.Fatalf("OwnedPreviousIDs(gamma) = %v, want %v", got, want)
+	}
+	// The write-side check has no manifest, so it judges shape, the writer's own
+	// id, repeats and reserved names; the other participant's id is the read
+	// side's to drop (above).
+	for _, refused := range []string{"decisions", "vendored", "gamma", "-bad", "a--b"} {
+		if err := ValidateWriterPreviousIDs("gamma", []string{refused}); err == nil {
+			t.Errorf("ValidateWriterPreviousIDs accepted %q", refused)
+		}
+	}
+}
+
+// TestAPreviousIDClaimedByTwoParticipantsKeepsTodaysBehaviour pins what a
+// manifest that breaks the one-owner rule does, hyphenated id included. The
+// manifest policy refuses it (internal/validate); this is the reader's answer
+// on a document that got past it: no section owner, and ParticipantFor is
+// first-listed-wins. The grammar change must not move either.
+func TestAPreviousIDClaimedByTwoParticipantsKeepsTodaysBehaviour(t *testing.T) {
+	t.Parallel()
+	manifest := participantsWith(
+		renamedParticipant("gamma", fold.MembershipMember, "ideas-research"),
+		renamedParticipant("axon", fold.MembershipMember, "ideas-research"),
+	)
+	if got, ok := manifest.PathSectionOwner("ideas-research/x"); ok {
+		t.Errorf("a section two participants claim mapped to %+v, want no owner", got)
+	}
+	p, ok := manifest.ParticipantFor("ideas-research")
+	if !ok || p.System != "gamma" {
+		t.Errorf("ParticipantFor(ideas-research) = (%q, %v), want the first listed participant, gamma", p.System, ok)
+	}
+	if got := manifest.CanonicalSystem("ideas-research"); got != "gamma" {
+		t.Errorf("CanonicalSystem(ideas-research) = %q, want gamma", got)
+	}
+}

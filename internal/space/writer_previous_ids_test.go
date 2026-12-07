@@ -204,6 +204,8 @@ func TestWriterPreviousIDsAreValidatedAtEveryEntry(t *testing.T) {
 		{"the writer's own id", []string{"gamma"}},
 		{"a duplicate", []string{"beta", "beta"}},
 		{"decisions", []string{"decisions"}},
+		{"a hyphen at the edge", []string{"-beta"}},
+		{"a doubled hyphen", []string{"my--project"}},
 		{"vendored", []string{"vendored"}},
 		{"the workflow root", []string{".github"}},
 		{"the manifest", []string{"space.yaml"}},
@@ -220,6 +222,11 @@ func TestWriterPreviousIDsAreValidatedAtEveryEntry(t *testing.T) {
 	}
 	if _, err := prepareWriterPrevious(writerPreviousRequest(t, "gamma", "gamma/x.md", []string{"beta", "alpha"})); err != nil {
 		t.Fatalf("a clean chained set: %v", err)
+	}
+	// A hyphenated previous id is a valid entry: the system was renamed away
+	// from `ideas-research`, and the section it wrote under is still its own.
+	if _, err := prepareWriterPrevious(writerPreviousRequest(t, "gamma", "ideas-research/x.md", []string{"beta", "ideas-research"})); err != nil {
+		t.Fatalf("a chained set with a hyphenated previous id: %v", err)
 	}
 
 	// The resume path judges the same set: a prepared write whose frozen set was

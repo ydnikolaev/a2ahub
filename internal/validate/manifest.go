@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/contract"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/schema"
@@ -127,11 +128,6 @@ func policyKeyViolations(raw []byte) []Violation {
 	return checkGatesFlowVocabulary(map[string]any{"gates": keys.Gates, "flow": keys.Flow, "validation": keys.Validation})
 }
 
-// previousSpaceIDShape is the space id grammar of space.schema.json's `space`
-// pattern, without its scaffolding-sentinel carve-out: a previous id is a real
-// id the space once carried.
-var previousSpaceIDShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-
 // previousIDViolations is POL-027 for the `previous_ids` key (`a2a space
 // rename`): it must be a list, each entry a valid space id, no entry repeated,
 // and the space's current id absent from it — an id that is both the name and a
@@ -154,7 +150,7 @@ func previousIDViolations(probe manifestProbe) []Violation {
 	for i, entry := range entries {
 		path := "previous_ids." + strconv.Itoa(i)
 		id, ok := entry.(string)
-		if !ok || !previousSpaceIDShape.MatchString(id) {
+		if !ok || !artifact.IsValidPreviousID(id) {
 			violations = append(violations, previousIDViolation(path, "a previous id must be a space id: lowercase letters and digits, hyphen-separated"))
 			continue
 		}
@@ -222,7 +218,7 @@ func participantPreviousIDViolations(probe manifestProbe) []Violation {
 		for j, entry := range entries {
 			path := base + "." + strconv.Itoa(j)
 			id, ok := entry.(string)
-			if !ok || !previousSpaceIDShape.MatchString(id) {
+			if !ok || !artifact.IsValidPreviousID(id) {
 				violations = append(violations, previousIDViolation(path, "a previous id must be a system id: lowercase letters and digits, hyphen-separated"))
 				continue
 			}

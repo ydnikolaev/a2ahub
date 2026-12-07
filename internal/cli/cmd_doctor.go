@@ -386,6 +386,7 @@ func (c *DoctorCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		{"codeowners resolvable", passFail(func() (bool, string) { return c.doctorCheckCodeownersResolvable(ctx, cfg, machine) })},
 		{"threads intact", passFail(func() (bool, string) { return c.doctorCheckThreadsIntact(cfg, machine) })},
 		{"skipped mirror files", passFail(func() (bool, string) { return c.doctorCheckSkippedFiles(ctx, cfg, machine) })},
+		{"addressees reachable", func() (doctorCheckStatus, string) { return c.doctorCheckAddresseesReachable(ctx, cfg, machine) }},
 		{"notification components", passFail(func() (bool, string) { return c.doctorCheckNotificationComponents(ctx) })},
 		{"statusline wiring", passFail(func() (bool, string) { return c.doctorCheckStatuslineWiring() })},
 		{"skill discoverable", passFail(func() (bool, string) { return c.doctorCheckSkillDiscoverable() })},
@@ -2627,6 +2628,73 @@ func (c *DoctorCommand) doctorCheckSkippedFiles(ctx context.Context, cfg space.P
 	return true, " · mirror files could not be decoded and are missing from every read verb's output — " +
 		strings.Join(notes, "; ") +
 		" — fixable only by whoever owns that file's section; a counterparty's document may be outside this project's diff-authz"
+}
+
+// doctorCheckAddresseesReachable names every open request whose addressee
+// reaches no inbox: a `to` entry the space's manifest does not resolve (an id
+// nobody carries, including a previous id nobody owns) or that names a
+// participant who has left. Such a request stays open and appears in nobody's
+// `a2a inbox`, and until this row nothing said so — a participant renamed away
+// from a hyphenated id once lost every request addressed to its old id that way.
+//
+// Three outcomes, per anti-pattern 23 (a check that did not run is not a check
+// that found nothing): PASS when every open request reaches somebody, WARN
+// naming `<artifact id> to <address>: <reason>` per request, and UNVERIFIED
+// when a mirror could not be read or judged. None changes the exit code: like
+// "skipped mirror files", the person running doctor may not own the request or
+// the manifest line that would fix it, and a row permanently red over
+// someone else's document is a row nobody reads.
+//
+// The judgement is cache.Store.UnreachableAddressees, which asks
+// space.Manifest.ResolveSystem — the predicate REF-006 applies at submit — so
+// this row and the refusal a sender meets cannot disagree. Like
+// doctorCheckSkippedFiles it builds a throwaway read-only Store over the
+// resolved mirrors; unlike it, a mirror it cannot read is reported rather than
+// skipped, because here a silent skip would read as "all reachable".
+func (c *DoctorCommand) doctorCheckAddresseesReachable(ctx context.Context, cfg space.ProjectConfig, machine space.MachineConfig) (doctorCheckStatus, string) {
+	if len(cfg.Spaces) == 0 {
+		return doctorCheckPass, ""
+	}
+	var unverified []string
+	mirrors := make([]cache.SpaceMirror, 0, len(cfg.Spaces))
+	for _, ref := range cfg.Spaces {
+		dir := c.resolveMirror(c.projectRoot, ref, machine)
+		raw, err := c.readFile(filepath.Join(dir, "space.yaml"))
+		if err != nil {
+			unverified = append(unverified, ref.ID+": space.yaml could not be read from the mirror")
+			continue
+		}
+		manifest, err := space.ParseManifest(raw)
+		if err != nil {
+			unverified = append(unverified, ref.ID+": space.yaml could not be parsed")
+			continue
+		}
+		mirrors = append(mirrors, cache.SpaceMirror{SpaceID: ref.ID, Dir: dir, Manifest: manifest})
+	}
+
+	var lost []string
+	if len(mirrors) > 0 {
+		store := cache.NewStore("", "", mirrors, time.Now, 0)
+		rows, err := store.UnreachableAddressees(ctx)
+		if err != nil {
+			unverified = append(unverified, "the mirrors could not be read: "+err.Error())
+		}
+		for _, row := range rows {
+			lost = append(lost, fmt.Sprintf("%s: %s to %s: %s", row.SpaceID, row.ArtifactID, row.Address, row.Reason))
+		}
+	}
+
+	switch {
+	case len(lost) > 0:
+		detail := strings.Join(lost, "; ")
+		if len(unverified) > 0 {
+			detail += "; not checked — " + strings.Join(unverified, "; ")
+		}
+		return doctorCheckWarn, detail
+	case len(unverified) > 0:
+		return doctorCheckUnverified, strings.Join(unverified, "; ")
+	}
+	return doctorCheckPass, ""
 }
 
 // doctorUnadoptedConsumptionRow names one contract this project's own
