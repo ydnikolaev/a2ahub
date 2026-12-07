@@ -126,6 +126,9 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// render is slow enough for a person to notice — a diagnostic nobody knows
 	// about is a diagnostic nobody runs.
 	phases := newPhaseClock("a2a html", "render")
+	// The same clock rides the context, so the assemble's own stages and the
+	// cold rebuild under it appear as rows of their own rather than as one.
+	ctx = cache.WithPhases(ctx, phases)
 
 	var data html.Data
 	var err error
@@ -134,6 +137,7 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	} else {
 		now := time.Now()
 		if c.operational == nil {
+			phases.Enter("assemble")
 			data, err = html.AssembleWithContractHistory(ctx, c.store, *system, now, c.historyValidator)
 		} else {
 			// SNAPSHOT AND ASSEMBLE ARE MEASURED APART because the first
@@ -146,6 +150,7 @@ func (c *HtmlCommand) Run(ctx context.Context, args []string, stdio IO) int {
 			snapshot, err = c.operational.Snapshot(ctx)
 			phases.Mark("snapshot")
 			if err == nil {
+				phases.Enter("assemble")
 				data, err = html.AssembleWithOperationalAndContractHistory(ctx, c.store, *system, now, snapshot, c.historyValidator)
 			}
 		}

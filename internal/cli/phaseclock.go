@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -16,6 +17,9 @@ const slowPhaseThreshold = 3 * time.Second
 // phaseLabelWidth is the narrowest label column. A longer label widens the
 // column for that report, so the rows stay aligned without clipping a name.
 const phaseLabelWidth = 10
+
+// kidIndent is how far a stage of a group (Enter) is indented beneath it.
+const kidIndent = 2
 
 // phaseClock records how long each stage of a run took.
 //
@@ -38,6 +42,11 @@ type phaseClock struct {
 	last  time.Time
 	order []string
 	spent map[string]time.Duration
+	// group is the open group, if any (Enter); kids holds the stages marked
+	// while a group was open, per group, and kidOrder their first-seen order.
+	group    string
+	kids     map[string]map[string]time.Duration
+	kidOrder map[string][]string
 }
 
 // newPhaseClock starts a clock. verb prefixes the unasked line and noun names
@@ -56,11 +65,51 @@ func (p *phaseClock) Mark(label string) {
 		return
 	}
 	now := time.Now()
+	gap := now.Sub(p.last)
+	p.last = now
+	if p.group != "" && label != p.group {
+		if p.kids == nil {
+			p.kids, p.kidOrder = map[string]map[string]time.Duration{}, map[string][]string{}
+		}
+		if p.kids[p.group] == nil {
+			p.kids[p.group] = map[string]time.Duration{}
+		}
+		if _, seen := p.kids[p.group][label]; !seen {
+			p.kidOrder[p.group] = append(p.kidOrder[p.group], label)
+		}
+		p.kids[p.group][label] += gap
+		return
+	}
 	if _, seen := p.spent[label]; !seen {
 		p.order = append(p.order, label)
 	}
-	p.spent[label] += now.Sub(p.last)
-	p.last = now
+	p.spent[label] += gap
+	if label == p.group {
+		p.group = ""
+	}
+}
+
+// Enter opens a group named group: until Mark(group) closes it, every other
+// mark is a stage OF the group and prints indented beneath it, while the
+// group's own row is its wall time (its stages plus whatever follows the last
+// stage). It exists because one verb stage (`a2a html`'s assemble) wraps work
+// that names its own stages through a recorder in the context, and the stage
+// must keep its place in the table while saying where its time went. A nil
+// clock records nothing.
+func (p *phaseClock) Enter(group string) {
+	if p == nil {
+		return
+	}
+	p.group = group
+}
+
+// total is a row's time: its own gap plus every stage marked inside it.
+func (p *phaseClock) total(label string) time.Duration {
+	d := p.spent[label]
+	for _, spent := range p.kids[label] {
+		d += spent
+	}
+	return d
 }
 
 // Record adds a phase that already happened, took d, and ended before this
@@ -93,13 +142,21 @@ func (p *phaseClock) report(w io.Writer, requested bool) {
 		_, _ = fmt.Fprintf(w, "%s: this %s took %s — the breakdown below is printed unasked because it was slow.\n", p.verb, p.noun, total.Round(time.Millisecond))
 	}
 	labels := append([]string(nil), p.order...)
-	sort.SliceStable(labels, func(i, j int) bool { return p.spent[labels[i]] > p.spent[labels[j]] })
+	sort.SliceStable(labels, func(i, j int) bool { return p.total(labels[i]) > p.total(labels[j]) })
 	width := phaseLabelWidth
 	for _, label := range labels {
 		width = max(width, len(label))
+		for _, kid := range p.kidOrder[label] {
+			width = max(width, len(kid)+kidIndent)
+		}
 	}
 	for _, label := range labels {
-		_, _ = fmt.Fprintf(w, "  %-*s %8s\n", width, label, p.spent[label].Round(time.Millisecond))
+		_, _ = fmt.Fprintf(w, "  %-*s %8s\n", width, label, p.total(label).Round(time.Millisecond))
+		kids := append([]string(nil), p.kidOrder[label]...)
+		sort.SliceStable(kids, func(i, j int) bool { return p.kids[label][kids[i]] > p.kids[label][kids[j]] })
+		for _, kid := range kids {
+			_, _ = fmt.Fprintf(w, "  %s%-*s %8s\n", strings.Repeat(" ", kidIndent), width-kidIndent, kid, p.kids[label][kid].Round(time.Millisecond))
+		}
 	}
 	_, _ = fmt.Fprintf(w, "  %-*s %8s\n", width, "TOTAL", total.Round(time.Millisecond))
 }

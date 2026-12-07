@@ -187,3 +187,57 @@ func TestPhaseClock_RecordAddsAPhaseThatEndedBeforeTheClockStarted(t *testing.T)
 		t.Fatalf("TOTAL must include the recorded 2s, got %q", lines[1])
 	}
 }
+
+// A group keeps its place in the table with its wall time, and the stages
+// marked while it was open print beneath it. `a2a html --timing` was one 8-14 s
+// "assemble" row nobody could take apart; the stages must explain it without
+// making the parent row read as zero, because the before/after comparison is of
+// that row.
+func TestPhaseClock_GroupRowIsWallTimeAndStagesPrintBeneathIt(t *testing.T) {
+	t.Parallel()
+	p := newPhaseClock("a2a html", "render")
+	p.Mark("snapshot")
+	p.Enter("assemble")
+	p.last = p.last.Add(-300 * time.Millisecond)
+	p.Mark("nodes")
+	p.last = p.last.Add(-700 * time.Millisecond)
+	p.Mark("threads")
+	p.last = p.last.Add(-100 * time.Millisecond)
+	p.Mark("assemble")
+	p.last = p.last.Add(-50 * time.Millisecond)
+	p.Mark("render")
+
+	var buf bytes.Buffer
+	p.report(&buf, true)
+	lines := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")
+	if len(lines) != 6 {
+		t.Fatalf("want assemble, its two stages, render, snapshot, TOTAL (6 lines), got %d:\n%s", len(lines), buf.String())
+	}
+	if !strings.HasPrefix(lines[0], "  assemble ") || !strings.HasSuffix(lines[0], "1.1s") {
+		t.Errorf("row 0 = %q, want the assemble row at its 1.1s wall time", lines[0])
+	}
+	if !strings.HasPrefix(lines[1], "    threads ") || !strings.HasSuffix(lines[1], "700ms") {
+		t.Errorf("row 1 = %q, want the slowest stage, indented, 700ms", lines[1])
+	}
+	if !strings.HasPrefix(lines[2], "    nodes ") || !strings.HasSuffix(lines[2], "300ms") {
+		t.Errorf("row 2 = %q, want the next stage, indented, 300ms", lines[2])
+	}
+}
+
+// A mark made after the group closed is an ordinary row again.
+func TestPhaseClock_MarkAfterTheGroupClosesIsNotItsStage(t *testing.T) {
+	t.Parallel()
+	p := newPhaseClock("a2a html", "render")
+	p.Enter("assemble")
+	p.Mark("assemble")
+	p.Mark("render")
+	if len(p.kids["assemble"]) != 0 {
+		t.Fatalf("render was marked after the group closed but is its stage: %v", p.kids["assemble"])
+	}
+}
+
+func TestPhaseClock_NilClockIgnoresEnter(t *testing.T) {
+	t.Parallel()
+	var p *phaseClock
+	p.Enter("assemble")
+}

@@ -107,3 +107,16 @@ func TestLastSyncDurationCountsTheFetchOfAStaleMirror(t *testing.T) {
 }
 
 const fetchDelay = 30 * time.Millisecond
+
+// PhasesFrom hands a composer of reads over this store (the dashboard assemble)
+// the recorder the context carries, so its stages land beside the rebuild's own
+// on one clock; with none it hands back a recorder that is safe to call.
+func TestPhasesFromReturnsTheContextRecorderOrANoOp(t *testing.T) {
+	t.Parallel()
+	rec := &recordingPhases{}
+	PhasesFrom(WithPhases(context.Background(), rec)).Mark("stage")
+	if len(rec.labels) != 1 || rec.labels[0] != "stage" {
+		t.Fatalf("a mark through PhasesFrom did not reach the context's recorder: %v", rec.labels)
+	}
+	PhasesFrom(context.Background()).Mark("ignored") // must not panic
+}

@@ -39,3 +39,9 @@ func phasesFrom(ctx context.Context) PhaseRecorder {
 	}
 	return noPhases{}
 }
+
+// PhasesFrom returns the recorder carried by ctx, or a no-op one, so a package
+// that composes a read over this store (the dashboard assemble) can name its
+// own stages on the same recorder the cold rebuild reports to.
+// PhasesFrom is part of the public package API.
+func PhasesFrom(ctx context.Context) PhaseRecorder { return phasesFrom(ctx) }

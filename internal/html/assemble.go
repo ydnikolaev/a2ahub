@@ -69,6 +69,10 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	// history walk no longer pass through the memo (one `git log --raw`, one
 	// `cat-file --batch`); it absorbs the remaining per-version reads.
 	ctx = space.WithContractGitCache(ctx)
+	// The caller's phase recorder (`a2a html --timing`) splits the one
+	// "assemble" row into the stages below; with none in the context the marks
+	// are no-ops.
+	phases := cache.PhasesFrom(ctx)
 	if self == "" {
 		self = store.OwnSystem()
 	}
@@ -153,6 +157,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		d.Nodes = append(d.Nodes, *n)
 	}
 	sort.Slice(d.Nodes, func(i, j int) bool { return d.Nodes[i].System < d.Nodes[j].System })
+	phases.Mark("nodes")
 
 	// Cache owns dependency registry parsing, drift classification and explicit
 	// scan degradation. HTML maps that one full ordered answer and derives only
@@ -163,6 +168,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	}
 	fullContractEdges := mapContractDependencyEdges(dependencyProjection.Edges)
 	dependencyDegradations := mapContractDependencyDegradations(dependencyProjection.Degradations)
+	phases.Mark("contract-deps")
 
 	// Contracts catalog and historical details use the full dependency set,
 	// never the admitted root prefix.
@@ -170,6 +176,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	if err != nil {
 		return Data{}, fmt.Errorf("html: contracts: %w", err)
 	}
+	phases.Mark("contracts-list")
 	type contractKey struct{ space, id string }
 	contractMirrors := make(map[string]cache.SpaceMirror, len(mirrors))
 	ambiguousMirror := make(map[string]bool)
@@ -195,10 +202,12 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	for _, c := range cinfos {
 		cons := consumersOf[contractKey{space: c.Space, id: c.ID}]
 		sort.Strings(cons)
+		phases.Mark("contract-rows")
 		details, detailErr := resolveContractVersionDetails(ctx, contractMirrors, c, fullContractEdges, historyValidator)
 		if detailErr != nil {
 			return Data{}, detailErr
 		}
+		phases.Mark("contract-versions")
 		vers := make([]ContractVersion, 0, len(c.Versions))
 		for _, v := range c.Versions {
 			vers = append(vers, ContractVersion{
@@ -224,6 +233,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		})
 	}
 	limitContractVersionDetails(d.Contracts)
+	phases.Mark("contract-rows")
 
 	// Cache composes exchange items and thread open-items together so each
 	// artifact's pendency verdict is evaluated once. HTML only maps the carried
@@ -233,6 +243,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	if err != nil {
 		return Data{}, fmt.Errorf("html: dashboard snapshot: %w", err)
 	}
+	phases.Mark("dashboard-snapshot")
 	inItems := exchangeSnapshot.Inbox
 	outItems := exchangeSnapshot.Outbox
 	archiveItems := exchangeSnapshot.Archive
@@ -272,10 +283,12 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	mappedItems := make(map[dashboardItemKey]Item, len(fullInbox)+len(fullOutbox))
 	indexMappedItems(mappedItems, fullInbox)
 	indexMappedItems(mappedItems, fullOutbox)
+	phases.Mark("map-items")
 
 	// P2 owns membership and order. NeedYou alone receives the canonical
 	// attention ordering; every other set preserves its returned order.
 	d.Aggregates = projectDashboardAggregates(inItems, outItems, self, now, dependencyProjection, mappedItems, fullContractEdges, dependencyDegradations)
+	phases.Mark("aggregates")
 
 	// Conversations, including their first turn, are mapped once from the full
 	// snapshot. Matching open items copy the sentence and rule identity from
@@ -284,6 +297,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	if err != nil {
 		return Data{}, fmt.Errorf("html: threads: %w", err)
 	}
+	phases.Mark("threads")
 	// Adoption reaches the THREAD, where it was invisible. consumersOf and the
 	// edges are both resolved above, and toThreadView cannot see either — it
 	// takes a cache result and this system's id, nothing more — so the join
@@ -302,11 +316,13 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	d.Archive, d.Windows.Archive = admitPrefix(fullArchive, maximumDashboardArchiveItems)
 	d.ContractEdges, d.Windows.ContractEdges = admitPrefix(fullContractEdges, maximumDashboardContractEdges)
 	d.WorkReports, d.Windows.WorkReports = admitPrefix(fullWorkReports, maximumDashboardWorkReports)
+	phases.Mark("thread-admit")
 
 	// Exchange overlay reads the same carried verdict fields as the row and
 	// thread projections; no presentation-side join or relation call remains.
 	fullExchangeEdges := exchangeEdges(append(append([]cache.Item{}, inItems...), outItems...), now)
 	d.ExchangeEdges, d.Windows.ExchangeEdges = admitPrefix(fullExchangeEdges, maximumDashboardExchangeEdges)
+	phases.Mark("exchange-edges")
 
 	// Read-health facts: committed fold violations plus any mirror files the
 	// best-effort index could not decode. Both already exist in cache; the old
@@ -315,6 +331,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	if err != nil {
 		return Data{}, fmt.Errorf("html: protocol flags: %w", err)
 	}
+	phases.Mark("protocol-flags")
 	for _, f := range protocolFlags {
 		source := f.Source
 		if source == "" {
@@ -350,6 +367,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	})
 	fullFlags := d.Flags
 	d.Flags, d.Windows.Flags = admitPrefix(fullFlags, maximumDashboardFlags)
+	phases.Mark("flags")
 
 	// Resolve detail records once, from the ordered union of every admitted
 	// artifact-bearing collection. NeedYou is first so scarce slots favour an
@@ -360,6 +378,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	if detailErr != nil {
 		return Data{}, fmt.Errorf("html: artifact details: %w", detailErr)
 	}
+	phases.Mark("show-many")
 	for _, detail := range details {
 		projected, projectErr := toArtifactDetail(detail)
 		if projectErr != nil {
@@ -369,6 +388,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		d.ArtifactDetails = append(d.ArtifactDetails, projected)
 	}
 	d.Windows.ArtifactDetails = detailWindow
+	phases.Mark("details")
 
 	// Release notes are already embedded in the binary and parsed by the same
 	// internal/notes package as `a2a whatsnew`; the HTML view projects that
@@ -383,6 +403,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	}
 	releases = adoption.AttachStanding(releases, releases, currentIssues)
 	d.ReleaseNotes = toReleaseNotes(releases)
+	phases.Mark("release-notes")
 	d.Unavailable = append(d.Unavailable,
 		UnavailableFact{ID: "snapshot-v3-verdict", Scope: "all-spaces", Title: "Whole-snapshot V3 verdict", Reason: "No persisted validation run with timestamp, scope, inputs and codes is mounted in this static HTML read.", SourceClass: "unavailable"},
 		UnavailableFact{ID: "binding-byte-match", Scope: "contracts", Title: "Current generated bytes match source digest", Reason: "generatedTool and sourceDigest are binding metadata, not a current verification result.", SourceClass: "unavailable"},
