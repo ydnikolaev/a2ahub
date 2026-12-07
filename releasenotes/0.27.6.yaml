@@ -141,6 +141,11 @@ changes:
     why: >
       Nothing to do. A script that splits `a2a outbox` text lines on tabs now
       sees two more columns, `holder=` and `next=`.
+  roadmap:
+    visibility: shipped
+    why: >
+      devkit asked to see who took a request and since when; a sender
+      no longer reads "submitted" for hours and then "done" at once.
 - id: RN-02706-7
   kind: feat
   impact: normal
@@ -157,6 +162,11 @@ changes:
     scope: none
     why: >
       Nothing to do. The installed skill's watch loop uses `--until-event`.
+  roadmap:
+    visibility: shipped
+    why: >
+      A background watch no longer needs a shell re-arm loop, and a
+      space that stays unreadable ends the wait instead of hiding.
 - id: RN-02706-8
   kind: fix
   impact: normal
