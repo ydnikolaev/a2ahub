@@ -3075,15 +3075,20 @@ func runPathGroup(ctx context.Context, t *testing.T, kind HostKind, h *harness, 
 // order is still compared, as commit groups (see normalizeThreadJSON); only the
 // raw counter is masked.
 // Identity (`from`, `actor.system`, `state_by`) did NOT differ between hosts
-// and is deliberately not on this list.
+// and is deliberately not on this list. `holder_since` (federation-2026-12 P2)
+// is the `at` of the latest accept or start, so it is a per-run timestamp of
+// the same kind as `state_since`; its sibling `holder` is identity and stays
+// compared. Found the same way: the first two-host run after P2 differed on
+// `holder_since` and on nothing else, in 14 artifacts across 8 paths.
 var normalisedThreadFields = map[string]string{
-	"at":          "<time>",
-	"event_ulid":  "<event>",
-	"state_event": "<event>",
-	"state_since": "<time>",
-	"ulid":        "<event>",
-	"seq":         "<seq>",
-	"thread":      "<thread>",
+	"at":           "<time>",
+	"event_ulid":   "<event>",
+	"holder_since": "<time>",
+	"state_event":  "<event>",
+	"state_since":  "<time>",
+	"ulid":         "<event>",
+	"seq":          "<seq>",
+	"thread":       "<thread>",
 }
 
 // normalizeThreadJSON canonicalises one `a2a thread --json` document for a
