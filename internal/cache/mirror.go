@@ -343,11 +343,10 @@ type foldedArtifact struct {
 	// Every other pair leaves this false and unread.
 	//
 	// Resolved HERE, once per artifact during the build pass, rather than
-	// by toItem/buildOpenItems at read time: toItem's signature is frozen
-	// (internal/cache/dashboard.go, off-limits to this wave, calls it with
-	// today's three arguments, and dashboard.go IS the real production
-	// dashboard's own read path — internal/html/assemble.go:205 calls
-	// Store.DashboardSnapshot). Computed through resolveVerdict (inbox.go,
+	// by toItem/buildOpenItems at read time: toItem has several read-path
+	// callers, internal/cache/dashboard.go among them, and dashboard.go IS
+	// the real production dashboard's own read path
+	// (internal/html/assemble.go calls Store.DashboardSnapshot). Computed through resolveVerdict (inbox.go,
 	// this package's one relation home — pendency_callsite_test.go's
 	// TestOnlyOneFunctionResolvesThePendencyRelation), never re-derived,
 	// and cheap: it reads this SAME artifact's own already-computed

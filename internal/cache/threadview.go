@@ -303,6 +303,12 @@ type OpenItem struct {
 	StateBy    string       `json:"state_by,omitempty"`
 	StateEvent string       `json:"state_event,omitempty"`
 
+	// Holder, HolderSince and AnsweredWithoutAccept mirror cache.Item's own
+	// identically-named fields (senderStateOf derives all three).
+	Holder                string    `json:"holder,omitempty"`
+	HolderSince           time.Time `json:"holder_since,omitzero"`
+	AnsweredWithoutAccept bool      `json:"answered_without_accept,omitempty"`
+
 	// OperationalItems is spec 05 AC4's per-item x_operational[]
 	// projection (mirror.go's foldedArtifact.OperationalItems, itself
 	// DeriveOperationalItems' own output) — carried whole, never
@@ -1177,6 +1183,7 @@ func buildOpenItemsWithVerdicts(sorted []foldedArtifact, byID map[string]foldedA
 			waiting = []string{}
 		}
 
+		sender := senderStateOf(fa, manifest.CanonicalSystem)
 		out = append(out, OpenItem{
 			ID: fa.Env.ID, Type: fa.Env.Type, State: string(fa.Result.State),
 			Blocking: fa.Env.Blocking, NeededBy: fa.Env.NeededBy,
@@ -1196,6 +1203,7 @@ func buildOpenItemsWithVerdicts(sorted []foldedArtifact, byID map[string]foldedA
 			StateBy:          fa.StateBy,
 			StateEvent:       fa.StateEventID,
 			OperationalItems: fa.OperationalItems,
+			Holder:           sender.Holder, HolderSince: sender.HolderSince, AnsweredWithoutAccept: sender.AnsweredWithoutAccept,
 		})
 	}
 	return out

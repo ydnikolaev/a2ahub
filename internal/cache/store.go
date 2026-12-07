@@ -585,7 +585,8 @@ func slaFromManifest(m space.Manifest) time.Duration {
 	return time.Duration(probe.StalenessSLADays) * 24 * time.Hour
 }
 
-func toItem(fa foldedArtifact, syncStale, pendingMerge bool) Item {
+func toItem(fa foldedArtifact, canon func(string) string, syncStale, pendingMerge bool) Item {
+	sender := senderStateOf(fa, canon)
 	return Item{
 		Space: fa.SpaceID, ID: fa.Env.ID, Type: fa.Env.Type, Title: fa.Env.Title,
 		From: fa.Env.From, To: normalizeTo(fa.Env.To), State: string(fa.Result.State),
@@ -603,6 +604,8 @@ func toItem(fa foldedArtifact, syncStale, pendingMerge bool) Item {
 		Outcome:    fold.OutcomeOfDocument(fa.kind(), fa.Result.State, fa.moveOwed),
 		Terminal:   fold.Terminal(fa.kind(), fa.Result.State),
 		StateSince: fa.StateSince, StateBy: fa.StateBy, StateEvent: fa.StateEventID,
+		// Sender-facing facts, from the one pure function every surface shares.
+		Holder: sender.Holder, HolderSince: sender.HolderSince, AnsweredWithoutAccept: sender.AnsweredWithoutAccept,
 		// OperationalItems is spec 05 AC4's per-item x_operational[]
 		// projection (epic-backlog B25) — carried whole from
 		// foldedArtifact.OperationalItems, itself mirror.go's
@@ -722,7 +725,7 @@ func (s *Store) ExchangeArchiveSnapshot(ctx context.Context) ([]Item, error) {
 			if !ownedByMe(fa, s.ownSystem) && !addressedToMe(fa, s.ownSystem) {
 				continue
 			}
-			item := toItem(fa, stale, pending[fa.Env.ID])
+			item := toItem(fa, manifest.CanonicalSystem, stale, pending[fa.Env.ID])
 			_, seen := prior.Items[fa.Env.ID]
 			item.New = !seen
 			out = append(out, item)
@@ -787,7 +790,7 @@ func (s *Store) inbox(ctx context.Context, actionableOnly, advance, annotate, ex
 				// itself stays, because every surface needs it.
 				reasons = nil
 			}
-			item := toItem(fa, stale, pending[fa.Env.ID])
+			item := toItem(fa, manifest.CanonicalSystem, stale, pending[fa.Env.ID])
 			item.WaitingOn = verdict.Owners
 			item.ExpectedTransition = verdict.Expected
 			item.Why = verdict.Why
@@ -893,7 +896,7 @@ func (s *Store) outbox(ctx context.Context, attentionOnly, annotate, exchangeAct
 			if !attentionOnly && !isOpen(fa.kind(), fa.Result.State) {
 				continue
 			}
-			item := toItem(fa, stale, pending[fa.Env.ID])
+			item := toItem(fa, manifest.CanonicalSystem, stale, pending[fa.Env.ID])
 			// The verdict is computed for EVERY item, unconditionally —
 			// mirroring Store.inbox's own rule (see its loop's comment):
 			// computing it only when a caller asked to filter or annotate
@@ -1041,6 +1044,7 @@ func (s *Store) buildShowResult(fa foldedArtifact, spaceID string, all []foldedA
 		attachments = append(attachments, datapackage.ProjectAttachmentClaim(entry, s.now()))
 	}
 
+	sender := senderStateOf(fa, s.manifestFor(spaceID).CanonicalSystem)
 	return ShowResult{
 		Space: spaceID, Path: fa.RelPath, ID: fa.Env.ID, Type: fa.Env.Type, Title: fa.Env.Title,
 		From: fa.Env.From, To: normalizeTo(fa.Env.To), State: string(fa.Result.State),
@@ -1050,6 +1054,8 @@ func (s *Store) buildShowResult(fa foldedArtifact, spaceID string, all []foldedA
 		// The same fa.moveOwed toItem reads, carried so the detail projection
 		// can ask fold.OutcomeOfDocument instead of guessing without it.
 		MoveOwed: fa.moveOwed,
+		Holder:   sender.Holder, HolderSince: sender.HolderSince, AnsweredWithoutAccept: sender.AnsweredWithoutAccept,
+		StateBy: fa.StateBy,
 	}
 }
 
@@ -1233,8 +1239,12 @@ func (s *Store) Thread(ctx context.Context, threadID string) ([]Item, error) {
 	})
 
 	out := make([]Item, 0, len(matched))
+	canonBySpace := map[string]func(string) string{}
 	for _, fa := range matched {
-		out = append(out, toItem(fa, s.spaceSyncStale(fa.SpaceID), false))
+		if _, ok := canonBySpace[fa.SpaceID]; !ok {
+			canonBySpace[fa.SpaceID] = s.manifestFor(fa.SpaceID).CanonicalSystem
+		}
+		out = append(out, toItem(fa, canonBySpace[fa.SpaceID], s.spaceSyncStale(fa.SpaceID), false))
 	}
 	return out, nil
 }
@@ -1254,6 +1264,7 @@ func (s *Store) Search(ctx context.Context, query string, filters SearchFilters)
 		if filters.Space != "" && filters.Space != spaceID {
 			continue
 		}
+		canon := s.manifestFor(spaceID).CanonicalSystem
 		for _, fa := range artifacts {
 			if filters.Type != "" && filters.Type != fa.Env.Type {
 				continue
@@ -1269,7 +1280,7 @@ func (s *Store) Search(ctx context.Context, query string, filters SearchFilters)
 			if q != "" && !strings.Contains(hay, q) {
 				continue
 			}
-			out = append(out, toItem(fa, s.spaceSyncStale(spaceID), false))
+			out = append(out, toItem(fa, canon, s.spaceSyncStale(spaceID), false))
 		}
 	}
 	sortItems(out)

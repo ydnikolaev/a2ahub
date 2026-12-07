@@ -280,6 +280,15 @@ covered:
   field:cli-inbox:why: "loops/first-integration.md#§8.4b First-integration loop — producer half (a NEW contract, through go-live)"
   field:cli-outbox:why: "loops/first-integration.md#§8.4b First-integration loop — producer half (a NEW contract, through go-live)"
   field:mcp-item:why: "loops/first-integration.md#§8.4b First-integration loop — producer half (a NEW contract, through go-live)"
+  field:cli-inbox:answered_without_accept: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-inbox:holder: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-inbox:holder_since: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-outbox:answered_without_accept: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-outbox:holder: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-outbox:holder_since: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:mcp-item:answered_without_accept: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:mcp-item:holder: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:mcp-item:holder_since: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
 
   # -- fields: cli-show (cache.ShowResult) ---------------------------------
   #    `attachments`/`verification` are NOT rows here any more: both are
@@ -296,6 +305,9 @@ covered:
   field:cli-show:transition_free: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
   field:cli-show:verdict: "loops/send.md#§8.2 Send loop — \"I need something from another system\""
   field:cli-show:verdicts: "loops/send.md#§8.2 Send loop — \"I need something from another system\""
+  field:cli-show:answered_without_accept: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-show:holder: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-show:holder_since: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
 
   # -- fields: cli-thread (cache.ThreadResult) -----------------------------
   #    `blocking`/`needed_by` are NOT rows here any more — see the
@@ -316,6 +328,9 @@ covered:
   field:cli-thread:verdicts: "loops/send.md#§8.2 Send loop — \"I need something from another system\""
   field:cli-thread:waiting_on: "reference/threads.md#Reading one"
   field:cli-thread:why: "loops/first-integration.md#§8.4b First-integration loop — producer half (a NEW contract, through go-live)"
+  field:cli-thread:answered_without_accept: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-thread:holder: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
+  field:cli-thread:holder_since: "loops.md#§8.1 Session-start checklist — the guaranteed floor (D-021)"
 
   # -- fields: cli-contract-verify-published (internal/cli's
   #    ContractVerifyPublishedResult) ---------------------------------------

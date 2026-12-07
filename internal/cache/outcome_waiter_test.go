@@ -59,7 +59,7 @@ func TestAnnouncementPublishedWithNoAckRequestedIsNotAwaitingAMove(t *testing.T)
 		t.Fatalf("verdict.Expected = %q, want empty", verdict.Expected)
 	}
 
-	item := toItem(fa, false, false)
+	item := toItem(fa, nil, false, false)
 	if item.Outcome == fold.OutcomeOpen {
 		t.Fatalf("Item.Outcome = %q with WaitingOn/Expected empty — exactly the defect (open, nobody waiting)", item.Outcome)
 	}
@@ -104,7 +104,7 @@ func TestContractPublishedWithNoRegisteredConsumerIsNotAwaitingAMove(t *testing.
 		t.Fatalf("verdict.Owners = %v, want none — no registered consumer, no activation debt", verdict.Owners)
 	}
 
-	item := toItem(fa, false, false)
+	item := toItem(fa, nil, false, false)
 	if item.Outcome == fold.OutcomeOpen {
 		t.Fatalf("Item.Outcome = %q with WaitingOn/Expected empty — exactly the defect (open, nobody waiting)", item.Outcome)
 	}
@@ -171,7 +171,7 @@ func TestDeprecationAnnouncementWithRegistryMatchedConsumerStaysOwed(t *testing.
 	if got := fold.OutcomeOfDocument(fa.kind(), fa.Result.State, fa.moveOwed); got != fold.OutcomeOpen {
 		t.Errorf("OutcomeOfDocument = %q, want %q — a real registry-matched debt must not be hidden", got, fold.OutcomeOpen)
 	}
-	item := toItem(fa, false, false)
+	item := toItem(fa, nil, false, false)
 	if item.Outcome != fold.OutcomeOpen {
 		t.Errorf("Item.Outcome = %q, want %q — gamma still owes an acknowledge", item.Outcome, fold.OutcomeOpen)
 	}

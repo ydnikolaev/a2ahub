@@ -123,7 +123,7 @@ func TestOutcomeAndTerminalReachTheItem(t *testing.T) {
 		StateBy: "beta", StateEventID: "02ACK",
 	}
 
-	item := toItem(fa, false, false)
+	item := toItem(fa, nil, false, false)
 
 	if item.Outcome != fold.OutcomeSettled {
 		t.Errorf("Item.Outcome = %q, want settled — a closed exchange concluded well", item.Outcome)

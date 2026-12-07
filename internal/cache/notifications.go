@@ -50,7 +50,7 @@ func (s *Store) NotificationItems(ctx context.Context) ([]Item, error) {
 			if len(reasons) == 0 {
 				continue
 			}
-			item := toItem(fa, stale, pending[fa.Env.ID])
+			item := toItem(fa, manifest.CanonicalSystem, stale, pending[fa.Env.ID])
 			item.Reasons = reasons
 			item.Overdue = hasOverdueReason(reasons)
 			item.ActivationOwed = HasReason(reasons, ReasonActivationOwed)

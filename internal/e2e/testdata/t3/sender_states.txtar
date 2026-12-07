@@ -1,0 +1,210 @@
+# federation-2026-12 P2 (spec 02 AC1/AC2): the SENDER sees who has a request,
+# since when, and what comes next; a work request answered with no accept is
+# flagged.
+#
+# Own seeding, no origin push: the three work requests and their events are
+# copied into THIS script's mirror clone (blocked_by_owner.txtar's own
+# precedent), because the shared fixture's counts are pinned by
+# blockedowner_thread_test.go and thread_chain_test.go and every script runs as
+# axon, so adding axon-owned artifacts there would move inbox_outbox.txtar's
+# outbox. beta is the target in all three; axon (this project's own system)
+# is the sender.
+#
+#   (each is first submitted by axon, then:)
+#   aa01  acknowledged, accepted, then started   -> beta holds it since the START
+#   bb02  acknowledged, then responded (no accept) -> flagged answered-without-accept
+#   cc03  acknowledged only                      -> seen, not taken; no holder
+mkdir -p .a2a/cache/mirrors/fixture-space/axon/exchanges
+mkdir -p .a2a/cache/mirrors/fixture-space/beta/events/2026
+mkdir -p .a2a/cache/mirrors/fixture-space/axon/events/2026
+cp aa01.md .a2a/cache/mirrors/fixture-space/axon/exchanges/XW-axon-20260801-aa01.md
+cp bb02.md .a2a/cache/mirrors/fixture-space/axon/exchanges/XW-axon-20260801-bb02.md
+cp cc03.md .a2a/cache/mirrors/fixture-space/axon/exchanges/XW-axon-20260801-cc03.md
+cp sub1.yaml .a2a/cache/mirrors/fixture-space/axon/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FA7.yaml
+cp sub2.yaml .a2a/cache/mirrors/fixture-space/axon/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FA8.yaml
+cp sub3.yaml .a2a/cache/mirrors/fixture-space/axon/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FA9.yaml
+cp ev1.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB1.yaml
+cp ev2.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB2.yaml
+cp ev3.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB3.yaml
+cp ev4.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB4.yaml
+cp ev5.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB5.yaml
+cp ev6.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB6.yaml
+
+# AC1: outbox TEXT carries the holder phrase and the next move per row. The
+# first four columns keep their long-standing order; holder= and next= follow.
+exec a2a outbox
+stdout 'XW-axon-20260801-aa01\tin_progress\t[^\t]*\tholder=start reported by beta at 2026-08-01T09:03:00Z\tnext=theirs: '
+stdout 'XW-axon-20260801-bb02\tresponded\t[^\t]*\tholder=answered by beta \(answered without accept\)\tnext=yours: '
+stdout 'XW-axon-20260801-cc03\tacknowledged\t[^\t]*\tholder=seen by beta, not taken\tnext=theirs: '
+
+# AC1: --json carries holder and holder_since on the taken request. Each
+# pattern is anchored on the item's own state_event ULID, the key written
+# immediately before the new fields, so one row's keys cannot satisfy
+# another's and no assertion depends on the order rows are listed in. The
+# flag appears on exactly one row.
+exec a2a outbox --json
+stdout '"state_event": "01ARZ3NDEKTSV4RRFFQ69G5FB3",\s+"holder": "beta",\s+"holder_since": "2026-08-01T09:03:00Z"'
+stdout '"state_event": "01ARZ3NDEKTSV4RRFFQ69G5FB5",\s+"answered_without_accept": true'
+stdout -count=1 '"answered_without_accept"'
+
+# AC2 on show: the flag is on the answered request and ONLY there; the taken
+# request reports its holder and no flag, the acknowledged-only one neither.
+exec a2a show XW-axon-20260801-bb02 --json
+stdout '"answered_without_accept": true'
+! stdout '"holder"'
+exec a2a show XW-axon-20260801-aa01 --json
+stdout '"holder": "beta"'
+stdout '"holder_since": "2026-08-01T09:03:00Z"'
+! stdout 'answered_without_accept'
+exec a2a show XW-axon-20260801-cc03 --json
+! stdout '"holder"'
+! stdout 'answered_without_accept'
+exec a2a show XW-axon-20260801-bb02
+stdout 'holder: answered by beta \(answered without accept\)'
+
+# AC2 on thread: the same facts ride the OPEN items, text and JSON.
+exec a2a thread thread:axon-20260801-st01
+stdout 'XW-axon-20260801-aa01\tin_progress\twaiting_on=[^\t]*\tnext=[^\t]*\t[^\t]*\tholder=start reported by beta at 2026-08-01T09:03:00Z'
+stdout 'XW-axon-20260801-bb02\tresponded\twaiting_on=axon\t[^\t]*\t[^\t]*\tholder=answered by beta \(answered without accept\)'
+exec a2a thread thread:axon-20260801-st01 --json
+stdout '"state_event": "01ARZ3NDEKTSV4RRFFQ69G5FB3",\s+"holder": "beta",\s+"holder_since": "2026-08-01T09:03:00Z"'
+stdout '"state_event": "01ARZ3NDEKTSV4RRFFQ69G5FB5",\s+"answered_without_accept": true'
+stdout -count=1 '"answered_without_accept"'
+
+-- aa01.md --
+---
+schema: envelope/v1
+id: XW-axon-20260801-aa01
+type: work_request
+title: taken and started
+space: fixture-space
+from: axon
+to: [beta]
+thread: thread:axon-20260801-st01
+actor: {kind: agent, name: bot}
+created: 2026-08-01T09:00:00Z
+priority: p3
+blocking: false
+classification: internal
+acceptance_criteria: ["done"]
+---
+sender-states fixture only.
+
+-- bb02.md --
+---
+schema: envelope/v1
+id: XW-axon-20260801-bb02
+type: work_request
+title: answered with no accept
+space: fixture-space
+from: axon
+to: [beta]
+thread: thread:axon-20260801-st01
+actor: {kind: agent, name: bot}
+created: 2026-08-01T09:00:00Z
+priority: p3
+blocking: false
+classification: internal
+acceptance_criteria: ["done"]
+---
+sender-states fixture only.
+
+-- cc03.md --
+---
+schema: envelope/v1
+id: XW-axon-20260801-cc03
+type: work_request
+title: seen only
+space: fixture-space
+from: axon
+to: [beta]
+thread: thread:axon-20260801-st01
+actor: {kind: agent, name: bot}
+created: 2026-08-01T09:00:00Z
+priority: p3
+blocking: false
+classification: internal
+acceptance_criteria: ["done"]
+---
+sender-states fixture only.
+
+-- ev1.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FB1
+space: fixture-space
+subject: XW-axon-20260801-aa01
+transition: acknowledge
+actor: {kind: agent, name: bot, system: beta}
+at: 2026-08-01T09:01:00Z
+
+-- ev2.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FB2
+space: fixture-space
+subject: XW-axon-20260801-aa01
+transition: accept
+actor: {kind: agent, name: bot, system: beta}
+at: 2026-08-01T09:02:00Z
+
+-- ev3.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FB3
+space: fixture-space
+subject: XW-axon-20260801-aa01
+transition: start
+actor: {kind: agent, name: bot, system: beta}
+at: 2026-08-01T09:03:00Z
+
+-- ev4.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FB4
+space: fixture-space
+subject: XW-axon-20260801-bb02
+transition: acknowledge
+actor: {kind: agent, name: bot, system: beta}
+at: 2026-08-01T09:04:00Z
+
+-- ev5.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FB5
+space: fixture-space
+subject: XW-axon-20260801-bb02
+transition: respond
+actor: {kind: agent, name: bot, system: beta}
+at: 2026-08-01T09:05:00Z
+
+-- ev6.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FB6
+space: fixture-space
+subject: XW-axon-20260801-cc03
+transition: acknowledge
+actor: {kind: agent, name: bot, system: beta}
+at: 2026-08-01T09:06:00Z
+
+-- sub1.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FA7
+space: fixture-space
+subject: XW-axon-20260801-aa01
+transition: submit
+actor: {kind: agent, name: bot, system: axon}
+at: 2026-08-01T09:00:30Z
+
+-- sub2.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FA8
+space: fixture-space
+subject: XW-axon-20260801-bb02
+transition: submit
+actor: {kind: agent, name: bot, system: axon}
+at: 2026-08-01T09:00:30Z
+
+-- sub3.yaml --
+schema: event/v1
+event: 01ARZ3NDEKTSV4RRFFQ69G5FA9
+space: fixture-space
+subject: XW-axon-20260801-cc03
+transition: submit
+actor: {kind: agent, name: bot, system: axon}
+at: 2026-08-01T09:00:30Z

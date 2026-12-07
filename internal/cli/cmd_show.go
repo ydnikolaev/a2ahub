@@ -112,6 +112,9 @@ func (c *ShowCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		// is what turns "here is a value" into "here is your next move".
 		_, _ = fmt.Fprintf(stdio.Stdout, "thread: %s (a2a thread %s)\n", result.Thread, result.Thread)
 	}
+	if phrase := cache.HolderPhrase(result.Facts()); phrase != "" {
+		_, _ = fmt.Fprintf(stdio.Stdout, "holder: %s\n", phrase)
+	}
 	_, _ = fmt.Fprintln(stdio.Stdout, result.Body)
 	for _, line := range ShowCriteriaLines(result.AcceptanceCriteria, result.ExpectedResponse) {
 		_, _ = fmt.Fprintln(stdio.Stdout, line)

@@ -53,6 +53,7 @@ func (s *Store) Overdue(ctx context.Context) ([]Item, error) {
 	var out []Item
 	for spaceID, artifacts := range idx {
 		stale := s.spaceSyncStale(spaceID)
+		manifest := s.manifestFor(spaceID)
 		markers, _ := ReadMarkers(s.cacheDir, spaceID)
 		pending := markerSet(markers)
 		for _, fa := range artifacts {
@@ -65,7 +66,7 @@ func (s *Store) Overdue(ctx context.Context) ([]Item, error) {
 			if !overdueAt(fa.Env.NeededBy, now) {
 				continue
 			}
-			item := toItem(fa, stale, pending[fa.Env.ID])
+			item := toItem(fa, manifest.CanonicalSystem, stale, pending[fa.Env.ID])
 			item.Reasons = []string{string(ReasonOverdueOnMe)}
 			item.Overdue = true
 			out = append(out, item)

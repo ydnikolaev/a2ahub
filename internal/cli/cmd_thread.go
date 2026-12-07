@@ -162,8 +162,10 @@ func threadPrintText(w io.Writer, result cache.ThreadResult) {
 		if oi.YourMove {
 			marker = "<< YOUR MOVE"
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\twaiting_on=%s\tnext=%s\t%s\n",
-			oi.ID, oi.State, strings.Join(oi.WaitingOn, ","), strings.Join(moves, ";"), marker)
+		// holder= is appended after the marker so every earlier column keeps its
+		// position; the phrase is cache's (OpenItem.Facts), printed as given.
+		_, _ = fmt.Fprintf(w, "%s\t%s\twaiting_on=%s\tnext=%s\t%s\tholder=%s\n",
+			oi.ID, oi.State, strings.Join(oi.WaitingOn, ","), strings.Join(moves, ";"), marker, cache.HolderPhrase(oi.Facts()))
 	}
 
 	if len(result.Unresolved) > 0 || len(result.Flags) > 0 {

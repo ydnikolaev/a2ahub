@@ -55,7 +55,7 @@ func (s *Store) DashboardSnapshot(ctx context.Context) (DashboardSnapshot, error
 			verdict := s.resolvePendency(fa, s.ownSystem, manifest, responseParentFrom(fa, byID))
 			verdicts[fa.Env.ID] = verdict
 
-			item := toItem(fa, stale, pending[fa.Env.ID])
+			item := toItem(fa, manifest.CanonicalSystem, stale, pending[fa.Env.ID])
 			_, seen := prior.Items[fa.Env.ID]
 
 			active := exchangeActiveFromVerdict(fa, s.ownSystem, verdict)

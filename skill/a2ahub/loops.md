@@ -234,6 +234,8 @@ D-021. Both verbs are catalogued in
    | `outcome` | how it ended — `open`, `settled`, `refused`, `withdrawn`, `superseded` | that `refused` means nobody owes anything any more |
    | `terminal` | whether ANY move can still follow, for any role | that it is just "`outcome` is not `open`" |
    | `state_since` / `state_by` / `state_event` | when, by whom, and by which event the CURRENT STATE was produced | that this is the artifact's latest activity |
+   | `holder` / `holder_since` | the system that last `accept`ed or `start`ed this request, and when | that it names whoever acted last, or that it is empty once the request is answered |
+   | `answered_without_accept` | a work request has a `respond` event and no `accept` came before it | that it is a protocol violation, or that a `question` can be flagged |
    | `transition_free` (on an event) | this event changed no state | that every event moved something |
 
    Three different questions, and they are allowed to disagree:
@@ -259,6 +261,19 @@ D-021. Both verbs are catalogued in
      not something you can work out from the transition name: acknowledging a
      requirement moves it, acknowledging a broadcast does not, and both are
      spelled `acknowledge`.
+   - **The holder is the last taker, and the sender sees it.** `holder` /
+     `holder_since` read the committed `accept` and `start` events (an event the
+     fold flagged does not count), so they survive `responded` and `blocked`.
+     `a2a outbox`, `a2a thread` and `a2a show` print them as a phrase: `not
+     seen` (submitted), `seen by X, not taken` (acknowledged — acknowledge is
+     "seen", not "taken"), `taken by X since T` (accepted), `start reported by
+     X at T` (in progress — a report, not live presence), `answered by X`
+     (responded). `start` is optional granularity, so a missing `start` shows as
+     no in-work interval and is never flagged. `answered_without_accept` is set
+     only for a work request answered with no accept (acknowledged straight to
+     responded is legal); a `question` may go straight to responded and is never
+     flagged. The next move beside it is the existing `waiting_on` /
+     `expected_transition`, not a second rule.
    - **Absent is not a value.** These are omitted when there is nothing to
      report: a bare draft with no folded event yet carries none of them, and
      `outcome` is also empty for a (type, state) pair the domain has no answer

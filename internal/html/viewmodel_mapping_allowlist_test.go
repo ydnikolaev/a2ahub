@@ -13,12 +13,19 @@ import (
 // a reviewable reason. Same-name fields are never exempt merely because a
 // mapper forgot their assignment.
 var itemFieldsThisPackageDeliberatelyDrops = map[string]string{
-	"LatestEventAt":  "renamed to MovedAt by toItem; it is the activity clock, distinct from CreatedAt",
-	"LatestEventSeq": "renamed to ActivitySeq by toItem; it is MovedAt's committed-order tie-breaker",
-	"LatestEventID":  "renamed to ActivityEventID by toItem; it is the current activity event identity",
+	"LatestEventAt":         "renamed to MovedAt by toItem; it is the activity clock, distinct from CreatedAt",
+	"LatestEventSeq":        "renamed to ActivitySeq by toItem; it is MovedAt's committed-order tie-breaker",
+	"LatestEventID":         "renamed to ActivityEventID by toItem; it is the current activity event identity",
+	"Holder":                "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
+	"HolderSince":           "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
+	"AnsweredWithoutAccept": "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
 }
 
-var openItemFieldsThisPackageDeliberatelyDrops = map[string]string{}
+var openItemFieldsThisPackageDeliberatelyDrops = map[string]string{
+	"Holder":                "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
+	"HolderSince":           "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
+	"AnsweredWithoutAccept": "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
+}
 
 var threadResultFieldsThisPackageDeliberatelyDrops = map[string]string{
 	"ResolvedFrom": "DashboardSnapshot contains threads already grouped by their direct thread identity, never query-resolved aliases",

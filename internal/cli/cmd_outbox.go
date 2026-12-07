@@ -62,7 +62,7 @@ func (c *OutboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		_, _ = fmt.Fprintf(stdio.Stderr, "outbox: %v\n", err)
 		return 1
 	}
-	code := outboxRender(stdio, items, *jsonOut)
+	code := outboxRender(stdio, items, *jsonOut, c.store.OwnSystem())
 	// Defect fix (filed 2026-07-26): a malformed mirror file used to drop
 	// out of the index without a word — see skipadvisory.go's own doc
 	// comment. outbox is cross-space, so this reports the union across
@@ -81,7 +81,7 @@ func (c *OutboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	return code
 }
 
-func outboxRender(stdio IO, items []cache.Item, jsonOut bool) int {
+func outboxRender(stdio IO, items []cache.Item, jsonOut bool, own string) int {
 	if items == nil {
 		items = []cache.Item{}
 	}
@@ -95,7 +95,11 @@ func outboxRender(stdio IO, items []cache.Item, jsonOut bool) int {
 		return 0
 	}
 	for _, it := range items {
-		_, _ = fmt.Fprintf(stdio.Stdout, "%s\t%s\t%s\t%s\n", it.Space, it.ID, it.State, it.Title)
+		// The first four columns are the long-standing shape; the sender-facing
+		// holder phrase and the next move are appended, never inserted. Both
+		// come from cache (HolderPhrase / NextMovePhrase) — this prints them.
+		_, _ = fmt.Fprintf(stdio.Stdout, "%s\t%s\t%s\t%s\tholder=%s\tnext=%s\n",
+			it.Space, it.ID, it.State, it.Title, cache.HolderPhrase(it.Facts()), cache.NextMovePhrase(it.WaitingOn, it.ExpectedTransition, own))
 	}
 	return 0
 }

@@ -118,6 +118,14 @@ type Item struct {
 	StateSince time.Time `json:"state_since,omitzero"`
 	StateBy    string    `json:"state_by,omitempty"`
 	StateEvent string    `json:"state_event,omitempty"`
+	// Holder, HolderSince and AnsweredWithoutAccept are the sender-facing
+	// facts senderStateOf derives from the committed events (federation-2026-12
+	// P2): who last took the request (accept or start), since when, and whether
+	// a work request was answered with no accept before it. They sit beside
+	// StateSince/StateBy, which keep meaning "who produced the current state".
+	Holder                string    `json:"holder,omitempty"`
+	HolderSince           time.Time `json:"holder_since,omitzero"`
+	AnsweredWithoutAccept bool      `json:"answered_without_accept,omitempty"`
 	// YourMove is the canonical "whose move is it" projection for this
 	// artifact. It is dashboard-only for now: the stable inbox/outbox JSON
 	// shape remains unchanged while presentation code stops inferring action
@@ -327,6 +335,14 @@ type ShowResult struct {
 	// the list and "Awaiting a move" in the pane beside it, on six of axon's
 	// twenty-five documents.
 	MoveOwed bool `json:"-"`
+	// Holder, HolderSince and AnsweredWithoutAccept are the same three
+	// sender-facing facts cache.Item carries, from the same function
+	// (senderStateOf). StateBy is the actor of the event that produced State,
+	// carried only so the text phrase can name who acknowledged or answered.
+	Holder                string    `json:"holder,omitempty"`
+	HolderSince           time.Time `json:"holder_since,omitzero"`
+	AnsweredWithoutAccept bool      `json:"answered_without_accept,omitempty"`
+	StateBy               string    `json:"-"`
 	// Attachments is the typed projection of the artifact's own committed
 	// attachments[] (schemas/envelope/v2/work_request.schema.json), one
 	// datapackage.AttachmentClaim per entry — ref/digest/role/conforms_to/
