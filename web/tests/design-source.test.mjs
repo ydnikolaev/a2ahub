@@ -1949,12 +1949,12 @@ test('the public changelog renders embedded releases before hydration', () => {
   const { logic } = runtimeDesignPage('15-changelog-v4.dc.html');
 
   assert.match(logic, /const INDEX = window\.A2A_RELEASE_INDEX \|\| \[/);
-  // Embedded releases are PACKED (gzip+base64); the page decodes them through
-  // PackedBlock before it renders, and refuses a plain array rather than showing
-  // an empty changelog.
-  assert.match(logic, /if \(window\.A2A_DEMO\) \{ this\.adopt\(window\.A2A_DEMO\); return; \}/);
-  assert.match(logic, /typeof raw\.releaseNotes !== "string"/);
-  assert.match(logic, /A2A_PACKED_BLOCK/);
+  assert.match(logic, /state = \{ data: globalThis\.A2A_DEMO \|\| null,/);
+  assert.match(logic, /if \(this\.state\.data\) return;/);
+  // The route's projection carries the notes PLAIN (src/lib/demo-projection.ts)
+  // so they render on the first pass: an asynchronous decode here shifted the
+  // page past its CLS budget (tests/public-a11y.spec.mjs).
+  assert.doesNotMatch(logic, /A2A_PACKED_BLOCK/);
   assert.match(logic, /isLatest: INDEX\.length > 0 && r\.version === INDEX\[0\]\[0\]/);
 });
 

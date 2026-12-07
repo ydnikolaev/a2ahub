@@ -138,7 +138,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline
 </helmet>
 
 <dc-import name="VocabularyResolver" hint-size="0,0"></dc-import>
-<dc-import name="PackedBlock" hint-size="0,0"></dc-import>
 
 <div data-screen-label="Changelog v4" style="min-height:100vh;">
 
@@ -324,28 +323,7 @@ const INDEX = [
 ];
 
 class Component extends DCLogic {
-  state = { data: null, error: "", kind: "all", action: "all", copied: "" };
-
-  // The release notes are carried PACKED (gzip+base64, one form everywhere:
-  // internal/html/documents.go and web/src/lib/demo-projection.ts), so the page
-  // renders them after PackedBlock has inflated them, never from the raw field.
-  // A plain array here would be a different producer, not a variant to accept,
-  // and is reported rather than shown as an empty changelog.
-  adopt(raw) {
-    if (!raw || typeof raw.releaseNotes !== "string") {
-      this.setState({ error: "The release notes could not be read on this page." });
-      return Promise.resolve();
-    }
-    // PackedBlock is an asynchronous dc-import on this page, so it may not have
-    // run yet: wait for its ready event rather than assume it has.
-    const packer = globalThis.A2A_PACKED_BLOCK
-      ? Promise.resolve(globalThis.A2A_PACKED_BLOCK)
-      : new Promise(resolve => window.addEventListener("a2a-packed-block-ready", () => resolve(globalThis.A2A_PACKED_BLOCK), { once: true }));
-    return packer.then(block => block.decode(raw.releaseNotes, [])).then(
-      notes => this.setState({ data: Object.assign({}, raw, { releaseNotes: notes }) }),
-      e => this.setState({ error: "The release notes in this file could not be unpacked (" + e.message + ")." })
-    );
-  }
+  state = { data: globalThis.A2A_DEMO || null, error: "", kind: "all", action: "all", copied: "" };
 
   copy(key, text) {
     const done = () => { this.setState({ copied: key }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ copied: "" }), 2400); };
@@ -374,17 +352,19 @@ class Component extends DCLogic {
   }
 
   componentDidMount() {
-    // The public page embeds its release slice at build time, so the page stays
-    // static and offline; the shared shell hides the raw pre-runtime template
-    // until the decoded projection is mounted.
-    if (window.A2A_DEMO) { this.adopt(window.A2A_DEMO); return; }
+    // The public page embeds its release slice at build time. Rendering that
+    // payload on the first React pass avoids a second fetch-driven update and
+    // keeps the page fully static/offline; the shared shell hides the raw
+    // pre-runtime template until this complete projection is mounted.
+    if (this.state.data) return;
     fetch("demo-data.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(d => {
       if (!d || !d.meta || d.meta.schema !== "a2a-design-demo/v3") {
         this.setState({ error: "The fixture does not declare meta.schema \"a2a-design-demo/v3\". The inconsistency is reported instead of repaired." });
         return;
       }
-      return this.adopt(d);
+      this.setState({ data: d });
     }).catch(e => {
+      if (window.A2A_DEMO) { this.setState({ data: window.A2A_DEMO }); return; }
       this.setState({ error: "The fixture could not be loaded (" + e.message + "). Neither demo-data.json nor the embedded demo-data.js copy is reachable." });
     });
   }

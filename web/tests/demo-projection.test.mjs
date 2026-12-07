@@ -11,11 +11,9 @@ test('public routes receive only the carried demo fields they render', () => {
   const changelog = projectDemo(demo, 'changelog');
   assert.deepEqual(Object.keys(changelog), ['meta', 'releaseNotes']);
   assert.strictEqual(changelog.meta, demo.meta);
-  // One packed form: gzip+base64 of the plain array, never the array itself.
-  assert.equal(typeof changelog.releaseNotes, 'string');
-  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(changelog.releaseNotes, 'base64')).toString('utf8')), demo.releaseNotes);
-  assert.equal(projectDemo(demo, 'changelog').releaseNotes, changelog.releaseNotes, 'packing is deterministic');
-  assert.equal(projectDemo({ ...demo, releaseNotes: changelog.releaseNotes }, 'changelog').releaseNotes, changelog.releaseNotes, 'an already packed field passes through');
+  // The changelog route renders the plain array on its first pass (no layout
+  // shift); every dashboard projection carries the packed form.
+  assert.strictEqual(changelog.releaseNotes, demo.releaseNotes);
 
   const dashboardExample = projectDemo(demo, 'dashboard-example');
   assert.deepEqual(Object.keys(dashboardExample), [
@@ -29,7 +27,11 @@ test('public routes receive only the carried demo fields they render', () => {
   // the document block and its window for the dashboard's offline reading.
   const full = projectDemo(demo, 'full');
   assert.deepEqual(Object.keys(full), Object.keys(demo));
-  assert.equal(full.releaseNotes, changelog.releaseNotes);
+  // One packed form for the dashboard: gzip+base64 of the plain array.
+  assert.equal(typeof full.releaseNotes, 'string');
+  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(full.releaseNotes, 'base64')).toString('utf8')), demo.releaseNotes);
+  assert.equal(projectDemo(demo, 'full').releaseNotes, full.releaseNotes, 'packing is deterministic');
+  assert.equal(projectDemo({ ...demo, releaseNotes: full.releaseNotes }, 'full').releaseNotes, full.releaseNotes, 'an already packed field passes through');
   for (const key of Object.keys(demo).filter((field) => field !== 'releaseNotes')) assert.strictEqual(full[key], demo[key], key);
   assert.equal(typeof full.documents, 'string');
   assert.ok(full.windows.documents, 'the full projection carries windows.documents');

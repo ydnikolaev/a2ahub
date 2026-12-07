@@ -55,7 +55,12 @@ export function projectDemo(demo, projection = 'full') {
   const fields = demoProjectionFields[projection];
   if (!fields) throw new Error(`unknown demo projection "${projection}"`);
   const projected = Object.fromEntries(fields.map((field) => [field, demo[field]]));
-  if ('releaseNotes' in projected) projected.releaseNotes = packReleaseNotes(projected.releaseNotes);
+  // The changelog route is the exception, and only it: it renders the notes on
+  // the first React pass from the plain array, because a packed field decodes
+  // asynchronously and the late render shifted the page (CLS 0.73 against the
+  // 0.1 budget in tests/public-a11y.spec.mjs). The site has no serve ceiling to
+  // pack for, and its transport is already gzip.
+  if ('releaseNotes' in projected && projection !== 'changelog') projected.releaseNotes = packReleaseNotes(projected.releaseNotes);
   const families = demoVocabularyFamilies[projection];
   if (families && projected.vocabulary) projected.vocabulary = narrowVocabulary(projected.vocabulary, families);
   return projected;
