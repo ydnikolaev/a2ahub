@@ -333,7 +333,7 @@ class Component extends DCLogic {
   // and is reported rather than shown as an empty changelog.
   adopt(raw) {
     if (!raw || typeof raw.releaseNotes !== "string") {
-      this.setState({ error: "The release notes are not carried packed (a gzip+base64 string); the inconsistency is reported instead of repaired." });
+      this.setState({ error: "The release notes could not be read on this page." });
       return Promise.resolve();
     }
     // PackedBlock is an asynchronous dc-import on this page, so it may not have

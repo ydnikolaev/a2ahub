@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
+	"github.com/ydnikolaev/a2ahub/internal/fold"
 	"github.com/ydnikolaev/a2ahub/internal/operational"
 )
 
@@ -53,7 +54,7 @@ type DocumentEntry struct {
 // are always carried; the note, the machine-readable reason and the
 // per-criterion verdicts ("result") only when the event has them.
 type DocumentEvent struct {
-	Transition string                    `json:"transition"`
+	Transition fold.Transition           `json:"transition"`
 	Actor      string                    `json:"actor,omitempty"`
 	System     string                    `json:"system,omitempty"`
 	At         string                    `json:"at,omitempty"`
@@ -73,7 +74,7 @@ func documentEntryFrom(show cache.ShowResult) DocumentEntry {
 			at = event.At.UTC().Format(time.RFC3339)
 		}
 		events = append(events, DocumentEvent{
-			Transition: event.Transition, Actor: event.Actor, System: event.ActorSystem,
+			Transition: fold.Transition(event.Transition), Actor: event.Actor, System: event.ActorSystem,
 			At: at, Note: event.Note, Reason: event.ReasonCode, Verdicts: event.Verdicts,
 		})
 	}
