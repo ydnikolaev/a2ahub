@@ -228,3 +228,64 @@ func TestDashboardSnapshotMatchesExistingExchangeSnapshots(t *testing.T) {
 		}
 	}
 }
+
+// TestDashboardInboxOverdueEqualsTheOverdueQuery pins the dashboard's inbox
+// Overdue fact to `a2a inbox --overdue` (Store.Overdue): open, addressed to
+// me, needed_by past, acknowledged or not. The Overview's move set reads this
+// fact (federation-2026-12 P3), and the snapshot once set it on outbox items
+// only, so three overdue requests addressed to the live system were missing
+// from the Overview while `inbox --overdue` listed them.
+func TestDashboardInboxOverdueEqualsTheOverdueQuery(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixtureSpace(t, fixtureParticipant{System: "axon"}, fixtureParticipant{System: "seomatrix"})
+	base := time.Date(2026, 8, 13, 12, 0, 0, 0, time.UTC)
+	for i, tc := range []struct {
+		id, neededBy string
+		acked        bool
+	}{
+		{id: "XW-seomatrix-20260813-late", neededBy: "2026-08-14"},
+		{id: "XW-seomatrix-20260813-lateacked", neededBy: "2026-08-14", acked: true},
+		{id: "XW-seomatrix-20260813-intime", neededBy: "2026-09-30"},
+		{id: "XW-seomatrix-20260813-nodate"},
+	} {
+		doc := twWorkRequest(tc.id, tc.id, "seomatrix", []string{"axon"}, "thread:"+tc.id, base)
+		if tc.neededBy != "" {
+			doc["needed_by"] = tc.neededBy
+		}
+		fx.commitArtifact("seomatrix/exchanges/"+tc.id+".md", doc, "body")
+		fx.commitEvent("seomatrix", fxULID(920+i*2), evt(tc.id, "submit", "seomatrix", base.Add(time.Minute)))
+		if tc.acked {
+			fx.commitEvent("axon", fxULID(921+i*2), evt(tc.id, "ack", "axon", base.Add(2*time.Minute)))
+		}
+	}
+	store := NewStore("axon", t.TempDir(), []SpaceMirror{{
+		SpaceID: "sp1", Dir: fx.dir, Manifest: mustManifest(t, fx),
+	}}, func() time.Time { return base.Add(72 * time.Hour) }, 0)
+
+	overdue, err := store.Overdue(context.Background())
+	if err != nil {
+		t.Fatalf("Overdue: %v", err)
+	}
+	snapshot, err := store.DashboardSnapshot(context.Background())
+	if err != nil {
+		t.Fatalf("DashboardSnapshot: %v", err)
+	}
+	ids := func(items []Item, keep func(Item) bool) []string {
+		out := []string{}
+		for _, item := range items {
+			if keep(item) {
+				out = append(out, item.ID)
+			}
+		}
+		return out
+	}
+	want := ids(overdue, func(Item) bool { return true })
+	if len(want) != 2 {
+		t.Fatalf("Store.Overdue = %v, want the two past-due requests (fixture drifted)", want)
+	}
+	got := ids(snapshot.Inbox, func(item Item) bool { return item.Overdue })
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("dashboard inbox Overdue = %v, want Store.Overdue's %v", got, want)
+	}
+}

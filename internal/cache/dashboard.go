@@ -66,6 +66,9 @@ func (s *Store) DashboardSnapshot(ctx context.Context) (DashboardSnapshot, error
 				inboxItem.New = !seen
 				inboxItem.Reasons = actionableReasonsFromVerdict(fa, s.ownSystem, verdict)
 				inboxItem.ActivationOwed = HasReason(inboxItem.Reasons, ReasonActivationOwed)
+				// The responder's deadline, as `inbox --overdue` reads it (overdue.go):
+				// the Overview's move set counts it, so it is carried, not re-derived.
+				inboxItem.Overdue = overdueAt(fa.Env.NeededBy, s.now())
 				snapshot.Inbox = append(snapshot.Inbox, inboxItem)
 			}
 			if active && ownedByMe(fa, s.ownSystem) {

@@ -214,7 +214,10 @@ changes:
     (not seen, taken by a system since a time, answered, held), the next move,
     and a separate mark when a work request was answered without being
     accepted. The Overview lists only items that need a move, counting your
-    move, blocked and overdue, and links to the rest; its thread cards are the
+    move, blocked and overdue, and links to the rest. Overdue includes every
+    open request addressed to you whose needed-by date has passed, the same
+    list `a2a inbox --overdue` prints, where it used to count only your own
+    outgoing requests. Its thread cards are the
     threads of those items only, where it used to show every open thread, and
     one link names how many others the Threads screen holds. Thread history is in time
     order and names the request each line belongs to, a response is titled

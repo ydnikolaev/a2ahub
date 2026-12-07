@@ -810,6 +810,8 @@ func (s *Store) inbox(ctx context.Context, actionableOnly, advance, annotate, ex
 			}
 			item.Reasons = reasons
 			item.ActivationOwed = HasReason(reasons, ReasonActivationOwed)
+			// Same fact as the dashboard snapshot's inbox and `inbox --overdue`.
+			item.Overdue = overdueAt(fa.Env.NeededBy, s.now())
 			_, seen := prior.Items[fa.Env.ID]
 			item.New = !seen
 			out = append(out, item)
