@@ -31,11 +31,11 @@ cp ev5.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFF
 cp ev6.yaml .a2a/cache/mirrors/fixture-space/beta/events/2026/01ARZ3NDEKTSV4RRFFQ69G5FB6.yaml
 
 # AC1: outbox TEXT carries the holder phrase and the next move per row. The
-# first four columns keep their long-standing order; holder= and next= follow.
+# first four columns keep their long-standing order; holder= and move= follow (next= stays thread's copyable command).
 exec a2a outbox
-stdout 'XW-axon-20260801-aa01\tin_progress\t[^\t]*\tholder=start reported by beta at 2026-08-01T09:03:00Z\tnext=theirs: '
-stdout 'XW-axon-20260801-bb02\tresponded\t[^\t]*\tholder=answered by beta \(answered without accept\)\tnext=yours: '
-stdout 'XW-axon-20260801-cc03\tacknowledged\t[^\t]*\tholder=seen by beta, not taken\tnext=theirs: '
+stdout 'XW-axon-20260801-aa01\tin_progress\t[^\t]*\tholder=start reported by beta at 2026-08-01T09:03:00Z\tmove=theirs: '
+stdout 'XW-axon-20260801-bb02\tresponded\t[^\t]*\tholder=answered by beta \(answered without accept\)\tmove=yours: '
+stdout 'XW-axon-20260801-cc03\tacknowledged\t[^\t]*\tholder=seen by beta, not taken\tmove=theirs: '
 
 # AC1: --json carries holder and holder_since on the taken request. Each
 # pattern is anchored on the item's own state_event ULID, the key written

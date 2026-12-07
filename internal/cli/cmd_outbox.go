@@ -98,7 +98,10 @@ func outboxRender(stdio IO, items []cache.Item, jsonOut bool, own string) int {
 		// The first four columns are the long-standing shape; the sender-facing
 		// holder phrase and the next move are appended, never inserted. Both
 		// come from cache (HolderPhrase / NextMovePhrase) — this prints them.
-		_, _ = fmt.Fprintf(stdio.Stdout, "%s\t%s\t%s\t%s\tholder=%s\tnext=%s\n",
+		// The key is move=, not next=: `a2a thread` already prints next= as a
+		// copyable command, and one key must not mean a command on one verb and
+		// a phrase ("yours: verify") on another.
+		_, _ = fmt.Fprintf(stdio.Stdout, "%s\t%s\t%s\t%s\tholder=%s\tmove=%s\n",
 			it.Space, it.ID, it.State, it.Title, cache.HolderPhrase(it.Facts()), cache.NextMovePhrase(it.WaitingOn, it.ExpectedTransition, own))
 	}
 	return 0

@@ -140,7 +140,8 @@ changes:
     scope: none
     why: >
       Nothing to do. A script that splits `a2a outbox` text lines on tabs now
-      sees two more columns, `holder=` and `next=`.
+      sees two more columns, `holder=` and `move=` (`move=` names whose turn it
+      is, as a phrase; `a2a thread`'s `next=` stays the copyable command).
   roadmap:
     visibility: shipped
     why: >
@@ -258,8 +259,9 @@ changes:
     else it listed, every thread member included, opened empty or said "Item
     not found" without a server. Each listed document now carries its text and
     history in a compressed block that the page unpacks the first time you open
-    it, and the text is shown as plain text. The release notes are compressed
-    the same way, so the file is smaller than before and stays under the
+    it, and the text is shown as plain text. The release notes inside the
+    dashboard are compressed the same way (the public changelog page keeps
+    them plain, so it renders without a layout shift), so the file is smaller than before and stays under the
     `a2a serve` limits. When the block cannot hold every document, the page
     says how many of how many it carries. A render on a space with versioned
     contracts no longer reads the whole history once per contract: on a busy
