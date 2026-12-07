@@ -1663,8 +1663,10 @@ test.describe('offline documents in the CLI-emitted dashboard', () => {
   test('the inspector stays in view when a card deep in the list is chosen', async ({ page }) => {
     await openEmittedExchange(page, { width: 1280, height: 600 });
     const rows = page.locator('[data-screen-label="Work"] .a2a-pick');
+    // count() does not wait: the Work screen is visible before its rows mount,
+    // and a loaded host read 0 here once. Poll until the list is long enough.
+    await expect.poll(() => rows.count(), { message: 'the list must be longer than the viewport for this to prove anything' }).toBeGreaterThan(8);
     const count = await rows.count();
-    expect(count, 'the list must be longer than the viewport for this to prove anything').toBeGreaterThan(8);
     const last = rows.nth(count - 1);
     await last.scrollIntoViewIfNeeded();
     await last.click({ position: { x: 24, y: 70 } });
