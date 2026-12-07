@@ -408,12 +408,31 @@ type contractPublishEvent struct {
 	Version string
 }
 
-// scanContractPublishEvents runs the event walk once and decodes every event
+// scanContractPublishEvents returns the publish events whose subject is
+// contractID, in history order (oldest commit first, paths sorted within a
+// commit). Under a render-scoped memo (WithContractGitCache) the history is
+// walked and decoded ONCE per mirror and anchor and every contract is answered
+// from that index (contract_publish_index.go); with no memo, or past the memo's
+// budget, it is scanContractPublishEventsPerContract, which is also the oracle
+// the index is tested against. Both return the same events, in the same order,
+// with the same errors.
+func scanContractPublishEvents(ctx context.Context, repoDir, anchor, contractID string, reader *contractGitBatchReader) ([]contractPublishEvent, error) {
+	index, shared, err := sharedContractPublishIndex(ctx, repoDir, anchor, reader)
+	if err != nil {
+		return nil, err
+	}
+	if shared {
+		return index.eventsFor(contractID), nil
+	}
+	return scanContractPublishEventsPerContract(ctx, repoDir, anchor, contractID, reader)
+}
+
+// scanContractPublishEventsPerContract runs the event walk once and decodes every event
 // file it added, returning the publish events whose subject is contractID, in
 // history order (oldest commit first, paths sorted within a commit). Events are
 // decoded, never matched as text, and one that does not decode is not this
 // contract's: strictness belongs to the git records, not to unrelated events.
-func scanContractPublishEvents(ctx context.Context, repoDir, anchor, contractID string, reader *contractGitBatchReader) ([]contractPublishEvent, error) {
+func scanContractPublishEventsPerContract(ctx context.Context, repoDir, anchor, contractID string, reader *contractGitBatchReader) ([]contractPublishEvent, error) {
 	commits, err := contractPublishEventWalk(ctx, repoDir, anchor)
 	if err != nil {
 		return nil, err

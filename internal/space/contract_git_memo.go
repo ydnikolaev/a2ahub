@@ -24,6 +24,11 @@ import (
 // the pre-fix baseline; the memo now absorbs the per-version ls-tree,
 // rev-list and one-shot cat-file repeats that remain.
 //
+// The publish-event walk does not pass through argv memoization either, but
+// since federation-2026-12 P4b-1 its RESULT is held here: one decoded
+// subject -> events index per (repository, resolved commit), so a render walks
+// the history once instead of once per contract (contract_publish_index.go).
+//
 // So the seam remembers instead. This is a memo, not a cache with a lifetime
 // policy: it lives exactly as long as the context that installs it, which is
 // one render, and no caller that does not ask for it is affected at all.
@@ -42,6 +47,15 @@ type contractGitMemo struct {
 	mu        sync.Mutex
 	entries   map[string][]byte
 	remaining int64
+
+	// publishIndexes and publishIndexRefused hold the one-walk publish-event
+	// index (contract_publish_index.go), keyed by repository and a resolved
+	// commit. Both are guarded by mu and charged against remaining.
+	// publishIndexBuild serializes builds, so contracts resolved in parallel
+	// share one walk instead of each starting their own.
+	publishIndexes      map[string]*contractPublishIndex
+	publishIndexRefused map[string]struct{}
+	publishIndexBuild   sync.Mutex
 }
 
 // contractGitMemoBudget bounds what one render may hold. Each entry is already

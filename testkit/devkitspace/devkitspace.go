@@ -60,10 +60,22 @@ type Options struct {
 	Documents int
 	// Commits is the exact number of commits reachable from main: the seed,
 	// one per move, and one merge commit for each move that landed through a
-	// pull request. It must be at least Documents+2.
+	// pull request. It must be at least Documents+2. With Contracts > 0 the
+	// publish commits come on top, so main carries Commits +
+	// Contracts*ContractVersions (Space.Commits says it).
 	Commits int
 	// Seed makes the shape reproducible.
 	Seed uint64
+	// Contracts is how many versioned contracts are published on top of the
+	// exchange history, each ContractVersions times, every version through a
+	// real publish event (descriptor, package and event/v2 in one commit).
+	// Zero, the default, adds nothing and draws nothing from the generator, so
+	// a space without contracts is byte-identical to one built before this
+	// option existed. The extra commits are not counted in Commits.
+	Contracts int
+	// ContractVersions is how many versions each contract is published with
+	// (>= 1 when Contracts > 0).
+	ContractVersions int
 }
 
 // DevkitScale is the size of the live devkit space when the one-minute
@@ -97,6 +109,11 @@ type Space struct {
 	RespondTarget string
 	// Merges is how many commits are PR merge commits.
 	Merges int
+	// ContractIDs are the versioned contracts Options.Contracts published, and
+	// Published how many publish commits that took (also counted in Commits
+	// and Events).
+	ContractIDs []string
+	Published   int
 }
 
 // Build writes a space to dir/origin.git and returns what it contains.
@@ -171,11 +188,16 @@ type generator struct {
 	events int
 	docs   int
 	merges int
+	// published counts the contract publish commits.
+	published int
 }
 
 func newGenerator(opts Options) (*generator, error) {
 	if opts.Participants < 2 || opts.Participants > len(participants) {
 		return nil, fmt.Errorf("participants %d outside 2..%d", opts.Participants, len(participants))
+	}
+	if opts.Contracts < 0 || (opts.Contracts > 0 && opts.ContractVersions < 1) {
+		return nil, fmt.Errorf("contracts %d needs contract versions >= 1 (got %d)", opts.Contracts, opts.ContractVersions)
 	}
 	if opts.Documents < 4 || opts.Commits < opts.Documents+2 {
 		return nil, fmt.Errorf("commits %d must be at least documents %d + 2", opts.Commits, opts.Documents)
@@ -323,9 +345,13 @@ func (g *generator) generate() ([]byte, Space, error) {
 	if mergesLeft != 0 {
 		return nil, Space{}, fmt.Errorf("merge budget off by %d", mergesLeft)
 	}
+	contractIDs, err := g.contracts()
+	if err != nil {
+		return nil, Space{}, err
+	}
 	return g.stream.Bytes(), Space{
-		Documents: g.docs, Events: g.events, Commits: 1 + moveNo + g.merges, Merges: g.merges,
-		RespondTarget: target.id,
+		Documents: g.docs, Events: g.events, Commits: 1 + moveNo + g.merges + g.published, Merges: g.merges,
+		RespondTarget: target.id, ContractIDs: contractIDs, Published: g.published,
 	}, nil
 }
 
