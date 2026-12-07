@@ -183,7 +183,15 @@ func TestPhaseClock_RecordAddsAPhaseThatEndedBeforeTheClockStarted(t *testing.T)
 	if len(lines) != 2 || !strings.HasPrefix(lines[0], "  sync ") || !strings.HasSuffix(lines[0], "      2s") {
 		t.Fatalf("want one sync row of 2s then TOTAL, got:\n%s", buf.String())
 	}
-	if !strings.HasPrefix(lines[1], "  TOTAL ") || !strings.HasSuffix(lines[1], "      2s") {
+	// TOTAL is the recorded 2s plus the real time since the clock started, which
+	// a loaded machine stretches past a millisecond ("2.001s"), so it is read as a
+	// duration and bounded rather than compared as text.
+	fields := strings.Fields(lines[1])
+	if len(fields) != 2 || fields[0] != "TOTAL" {
+		t.Fatalf("want a TOTAL row, got %q", lines[1])
+	}
+	total, err := time.ParseDuration(fields[1])
+	if err != nil || total < 2*time.Second || total >= 3*time.Second {
 		t.Fatalf("TOTAL must include the recorded 2s, got %q", lines[1])
 	}
 }
