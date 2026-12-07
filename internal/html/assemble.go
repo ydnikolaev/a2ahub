@@ -83,7 +83,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		WorkReports: []WorkReport{}, Operational: snapshot, ArtifactDetails: []ArtifactDetail{}, Unavailable: []UnavailableFact{},
 		Aggregates: DashboardAggregates{
 			NeedYou: DashboardItemSet{Items: []Item{}}, NoHumanMove: DashboardItemSet{Items: []Item{}},
-			NeedMove:        DashboardMoveSet{Items: []Item{}},
+			NeedMove:        DashboardMoveSet{Items: []Item{}, Threads: []MoveThread{}},
 			YouAwait:        DashboardItemSet{Items: []Item{}},
 			LinesOffCurrent: DashboardContractEdgeSet{Items: []ContractEdge{}, Degradations: []DependencyDegradation{}},
 		}}
@@ -288,6 +288,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	// P2 owns membership and order. NeedYou alone receives the canonical
 	// attention ordering; every other set preserves its returned order.
 	d.Aggregates = projectDashboardAggregates(inItems, outItems, self, now, dependencyProjection, mappedItems, fullContractEdges, dependencyDegradations)
+	d.Aggregates.NeedMove.scopeThreads(d.Operational)
 	phases.Mark("aggregates")
 
 	// Conversations, including their first turn, are mapped once from the full

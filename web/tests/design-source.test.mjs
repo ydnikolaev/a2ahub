@@ -610,7 +610,11 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
     needYou:{ items:[secondItem, verdictItem], window:{ shown:2, total:17, truncated:true } },
     // The Overview list is the move set computed in Go (P3): the page lists
     // it and prints its counts; it neither selects nor counts.
-    needMove:{ items:[verdictItem, secondItem], window:{ shown:2, total:5, truncated:true }, yourMove:3, blocked:1, overdue:1, rest:7 },
+    // Its threads name the process rows the Overview shows (US-2); the first
+    // timeline row is one of them, the second is not.
+    needMove:{ items:[verdictItem, secondItem], window:{ shown:2, total:5, truncated:true }, yourMove:3, blocked:1, overdue:1, rest:7,
+      threads:[{ space:controller.state.data.operational.timeline[0].space, thread:controller.state.data.operational.timeline[0].thread }],
+      threadWindow:{ shown:1, total:1, truncated:false }, threadsRest:9 },
     noHumanMove:{ items:[verdictItem], window:{ shown:1, total:31, truncated:true } },
     youAwait:{ items:[secondItem], window:{ shown:1, total:23, truncated:true } },
     linesOffCurrent:{ items:[controller.state.data.contractEdges[0]], window:{ shown:1, total:11, truncated:true }, complete:true, degradations:[] }
@@ -641,6 +645,14 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
   assert.equal(values.attentionWindowText, 'Showing 2 of 5.');
   assert.equal(values.hasAttentionRest, true);
   assert.equal(values.attentionRestText, '7 more open, no move needed — open the list');
+  // The process rows are the move set's threads and no other (federation-2026-12
+  // P3, US-2): the Overview had rendered every open thread as an identical
+  // "Awaiting a move" card. The rest is one link with its count.
+  const timelineKeys = controller.state.data.operational.timeline.map(row => row.space + '/' + row.thread);
+  assert.ok(new Set(timelineKeys).size >= 2, 'the fixture must carry a thread that needs no move');
+  assert.deepEqual(Array.from(values.operationalRows, row => row.space + '/' + row.thread), [timelineKeys[0]], 'only the move set\'s threads are process rows');
+  assert.equal(values.operationalMore, true);
+  assert.equal(values.operationalMoreText, '9 more threads need no move — open Threads');
   controller.state.data.inbox = [];
   controller.state.data.outbox = [];
   controller.state.data.contractEdges = [];
@@ -776,10 +788,12 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
   process.work_window = { shown:2, total:2, truncated:true };
   process.consistency_window = { shown:1, total:1, truncated:true };
   controller.state.data.operational.timeline_window = { shown:1, total:1, truncated:true };
+  controller.state.data.aggregates.needMove.threadWindow = { shown:1, total:1, truncated:true };
+  controller.state.data.aggregates.needMove.threadsRest = 0;
   changedProcess = controller.overviewValues().operationalRows.find(row => row.thread === process.thread && row.space === process.space);
   assert.equal(changedProcess.workWindowText, '', 'equal shown/total is not canonical truncation');
   assert.equal(changedProcess.consistencyWindowText, '', 'equal shown/total is not canonical truncation');
-  assert.equal(controller.overviewValues().operationalMore, false, 'equal shown/total must not render a timeline truncation affordance');
+  assert.equal(controller.overviewValues().operationalMore, false, 'equal shown/total and no other thread must not render a link to the rest');
   process.work_window = { shown:1, total:2, truncated:false };
   controller.state.data.operational.timeline_window = { shown:1, total:2, truncated:false };
   changedProcess = controller.overviewValues().operationalRows.find(row => row.thread === process.thread && row.space === process.space);
@@ -1842,6 +1856,13 @@ test('P14 Spaces renders carried source, consistency, and freshness facts', () =
   assert.doesNotMatch(shellSource, /statusDotStyle|healthDotStyle/, 'the frozen SpaceSwitcher caller must pass resolver results rather than legacy status treatments');
 });
 
+// The Overview's process rows are the move set's threads (federation-2026-12
+// P3); a test that renders a hand-built timeline row names it there, as Go does.
+function withMoveThreads(data) {
+  data.aggregates = { ...(data.aggregates || {}), needMove: { ...((data.aggregates || {}).needMove || {}), threads: data.operational.timeline.map(row => ({ space: row.space, thread: row.thread })), threadWindow: {}, threadsRest: 0 } };
+  return data;
+}
+
 test('operational rows expose honest freshness metadata and navigate from process and work subjects', () => {
   const controller = dashboardController({ fetch: async () => ({ ok: false }), EventSource: null });
   const data = JSON.parse(readFileSync(new URL('../public/demo-data.json', import.meta.url), 'utf8'));
@@ -1869,7 +1890,7 @@ test('operational rows expose honest freshness metadata and navigate from proces
       ]
     }]
   };
-  controller.state.data = data;
+  controller.state.data = withMoveThreads(data);
 
   const values = controller.renderVals();
   assert.equal(values.operationalRows.length, 1);
@@ -1912,7 +1933,7 @@ test('pending recovery is rendered as recovery, never current execution', () => 
       work: [{ work_id: 'work:01K20ABCDEFHJKMNPQRSTVWXYZ', subject_ref: 'XC-atlas-events@2.0.0', mode: 'paused', summary: 'Needs repair', actor: { name: 'codex', system: 'atlas' }, freshness: 'pending-recovery', current: false, waiting_on: [] }]
     }]
   };
-  controller.state.data = data;
+  controller.state.data = withMoveThreads(data);
   const row = controller.renderVals().operationalRows[0];
   assert.equal(row.work.length, 1);
   assert.equal(row.work[0].modeResult.label, 'Work paused');

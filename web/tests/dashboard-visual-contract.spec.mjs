@@ -1660,6 +1660,26 @@ test.describe('offline documents in the CLI-emitted dashboard', () => {
     await expect(dialog).not.toContainText('Document not found');
   });
 
+  test('the Overview shows the threads that need a move and links the rest', async ({ page }) => {
+    // US-2 (federation-2026-12 P3): the Overview had rendered every open thread
+    // as an identical "Awaiting a move" card, 317 on a live space. Its process
+    // rows are now the move set's threads, chosen in Go, and the rest is one link.
+    await page.setViewportSize(DESKTOP);
+    await page.addInitScript(() => { localStorage.setItem('a2a-locale', 'en'); });
+    await page.goto(pathToFileURL(emittedHTML).href, { waitUntil: 'domcontentloaded' });
+    const overview = page.locator('[data-screen-label="Overview"]');
+    await expect(overview).toBeVisible();
+    const carried = await page.evaluate(() => ({
+      threads: window.A2A_DATA.aggregates.needMove.threads.length,
+      shown: window.A2A_DATA.aggregates.needMove.threadWindow.shown,
+      rest: window.A2A_DATA.aggregates.needMove.threadsRest,
+      timeline: window.A2A_DATA.operational.timeline.length
+    }));
+    expect(carried.timeline, 'the fixture must carry a thread that needs no move').toBeGreaterThan(carried.threads);
+    await expect(overview.locator('[data-operational-process="true"]')).toHaveCount(carried.shown);
+    if (carried.rest > 0) await expect(overview.getByRole('button', { name: `${carried.rest} more threads need no move — open Threads →` })).toBeVisible();
+  });
+
   test('the inspector stays in view when a card deep in the list is chosen', async ({ page }) => {
     await openEmittedExchange(page, { width: 1280, height: 600 });
     const rows = page.locator('[data-screen-label="Work"] .a2a-pick');

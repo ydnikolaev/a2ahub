@@ -519,6 +519,7 @@ func deriveDemoDashboardAdmission(d *Data) error {
 		inbox, outbox, d.Self, d.GeneratedAt, dependencies, mappedItems, d.ContractEdges,
 		mapContractDependencyDegradations(dependencies.Degradations),
 	)
+	d.Aggregates.NeedMove.scopeThreads(d.Operational)
 	return nil
 }
 
@@ -534,7 +535,7 @@ func demoAggregateItems(items []Item) ([]cache.Item, error) {
 			movedAt = parsed
 		}
 		out = append(out, cache.Item{
-			Space: item.Space, ID: item.ID, Type: item.Type, Title: item.Title, State: item.State,
+			Space: item.Space, ID: item.ID, Type: item.Type, Title: item.Title, State: item.State, Thread: item.Thread,
 			Blocking: item.Blocking, Overdue: item.Overdue, NeededBy: item.NeededBy, SyncStale: item.SyncStale,
 			LatestEventAt: movedAt, Terminal: item.Terminal, YourMove: item.YourMove,
 			WaitingOn: append([]string(nil), item.WaitingOn...), HumanGate: item.HumanGate,

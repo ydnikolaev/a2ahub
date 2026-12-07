@@ -36,6 +36,42 @@ type DashboardMoveSet struct {
 	Rest       int                `json:"rest"`
 	RestItems  []Item             `json:"restItems"`
 	RestWindow operational.Window `json:"restWindow"`
+	// Threads are the threads of the documents that need a move, each once, in
+	// the attention order of their first document: the Overview shows the
+	// operational timeline rows of these threads and no other (federation-2026-12
+	// P3, US-2: the Overview had rendered every open thread, 317 identical
+	// "Awaiting a move" cards). ThreadWindow counts them: Total is every such
+	// thread, Shown those the snapshot's admitted timeline carries a row for.
+	// ThreadsRest counts the snapshot's other threads, which the Threads screen
+	// lists; the Overview prints it beside its link there.
+	Threads      []MoveThread       `json:"threads"`
+	ThreadWindow operational.Window `json:"threadWindow"`
+	ThreadsRest  int                `json:"threadsRest"`
+}
+
+// MoveThread names one operational timeline row by its key.
+type MoveThread struct {
+	Space  string `json:"space"`
+	Thread string `json:"thread"`
+}
+
+// scopeThreads judges the move set's threads against the operational snapshot
+// the page carries: which of them have a timeline row to show, and how many of
+// the snapshot's threads need no move.
+func (s *DashboardMoveSet) scopeThreads(snapshot operational.Snapshot) {
+	rows := make(map[MoveThread]bool, len(snapshot.Timeline))
+	for _, row := range snapshot.Timeline {
+		rows[MoveThread{Space: row.Space, Thread: row.Thread}] = true
+	}
+	shown := 0
+	for _, thread := range s.Threads {
+		if rows[thread] {
+			shown++
+		}
+	}
+	total := len(s.Threads)
+	s.ThreadWindow = operational.Window{Truncated: shown < total, Total: total, Shown: shown}
+	s.ThreadsRest = max(snapshot.TimelineWindow.Total-total, 0)
 }
 
 // needsMove reports why-or-not an open document belongs on the Overview. It
@@ -49,7 +85,7 @@ func needsMove(item cache.Item) bool {
 // in cache's attention order, and counts them by kind. A document that is in
 // both collections (a system writing to itself) is judged once.
 func projectMoveSet(inbox, outbox []cache.Item, now time.Time, mapped map[dashboardItemKey]Item) DashboardMoveSet {
-	set := DashboardMoveSet{Items: []Item{}, RestItems: []Item{}}
+	set := DashboardMoveSet{Items: []Item{}, RestItems: []Item{}, Threads: []MoveThread{}}
 	var rest []cache.Item
 	seen := make(map[dashboardItemKey]bool, len(inbox)+len(outbox))
 	var need []cache.Item
@@ -76,7 +112,17 @@ func projectMoveSet(inbox, outbox []cache.Item, now time.Time, mapped map[dashbo
 			}
 		}
 	}
-	ordered := projectMappedItems(cache.OrderAttention(need, now), mapped)
+	need = cache.OrderAttention(need, now)
+	threadSeen := make(map[MoveThread]bool, len(need))
+	for _, item := range need {
+		thread := MoveThread{Space: item.Space, Thread: item.Thread}
+		if item.Thread == "" || threadSeen[thread] {
+			continue
+		}
+		threadSeen[thread] = true
+		set.Threads = append(set.Threads, thread)
+	}
+	ordered := projectMappedItems(need, mapped)
 	set.Items, set.Window = admitPrefix(ordered, maximumDashboardAggregateItems)
 	restItems := projectMappedItems(rest, mapped)
 	sort.SliceStable(restItems, func(i, j int) bool { return exchangeItemComesBefore(restItems[i], restItems[j]) })

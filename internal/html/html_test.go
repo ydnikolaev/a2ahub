@@ -761,8 +761,10 @@ func TestDashboardDesignSource_OperationalRowsKeepEvidenceLayersSeparate(t *test
 		`const workWindowText = windowSentence(row.work_window, ru);`,
 		`const consistencyWindowText = windowSentence(row.consistency_window, ru);`,
 		`const needYou = aggregates.needYou || { items:[], window:{} };`,
-		`const timelineWindow = operational.timeline_window || {};`,
-		`const timelineBound = windowSentence(timelineWindow, ru);`,
+		// The process rows are the move set's threads, named in Go
+		// (federation-2026-12 P3, US-2), and the rest is one counted link.
+		`timeline.filter(row => this.inScope(row.space) && moveThreads.has(row.space + "\u0000" + row.thread))`,
+		`const threadBound = windowSentence(needMove.threadWindow, ru);`,
 		`<span style="position:absolute; top:14px; right:14px;"><dc-import name="HintDot"`,
 	} {
 		if !strings.Contains(source, required) {
@@ -793,9 +795,11 @@ func TestDashboardDesignSource_SelectedSpaceOperationalEmptyStatesUseSnapshotEvi
 	for _, required := range []string{
 		`data-overview-operational-empty="true"`,
 		`<dc-import name="EmptyState" title="{{ operationalEmptyTitle }}" text="{{ operationalEmptyText }}" size="panel"`,
-		`operational.timeline_window || {}`,
-		`const timelineBound = windowSentence(timelineWindow, ru);`,
-		`This snapshot contains no operational rows.`,
+		// Empty because no thread needs a move, or because those threads are
+		// outside the bounded snapshot: the move set's own window says which.
+		`const threadBound = windowSentence(needMove.threadWindow, ru);`,
+		`The threads that need a move are outside this bounded snapshot.`,
+		`No thread needs your move, and none is blocked or overdue.`,
 		// Rule B (P4, 2026-08-19): "carried" is provenance vocabulary and is
 		// banned from user-facing slots, so this reads "with that identity"
 		// now. The invariant is unchanged — the empty state names WHY it is

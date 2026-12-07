@@ -8363,7 +8363,31 @@
         "truncated": false,
         "total": 9,
         "shown": 9
-      }
+      },
+      "threads": [
+        {
+          "space": "customer-ops",
+          "thread": "thread:legacycrm-20260709-x3y4"
+        },
+        {
+          "space": "customer-ops",
+          "thread": "thread:support-20260729-q5n6"
+        },
+        {
+          "space": "checkout-core",
+          "thread": "thread:checkout-20260728-c3d4"
+        },
+        {
+          "space": "checkout-core",
+          "thread": "thread:atlas-20260727-r7s8"
+        }
+      ],
+      "threadWindow": {
+        "truncated": false,
+        "total": 4,
+        "shown": 4
+      },
+      "threadsRest": 1
     },
     "noHumanMove": {
       "items": [

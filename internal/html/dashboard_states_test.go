@@ -11,6 +11,7 @@ import (
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
+	"github.com/ydnikolaev/a2ahub/internal/operational"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
@@ -271,6 +272,49 @@ func TestProjectMoveSetSelectsYourMoveBlockedAndOverdueWithCounts(t *testing.T) 
 	}
 	if got.RestWindow.Total != got.Rest || got.RestWindow.Shown != 2 || got.RestWindow.Truncated {
 		t.Errorf("RestWindow = %+v, want total %d shown 2 untruncated: the printed count must equal the list behind the link", got.RestWindow, got.Rest)
+	}
+}
+
+// The Overview shows the timeline rows of the threads that need a move and no
+// other (US-2: it had rendered all 317 open threads as identical "Awaiting a
+// move" cards). The set is chosen here, in attention order, each thread once;
+// scopeThreads then says how many of them the snapshot carries a row for and
+// how many of the snapshot's threads need no move.
+func TestMoveSetNamesTheThreadsThatNeedAMove(t *testing.T) {
+	t.Parallel()
+
+	inbox := []cache.Item{
+		{Space: "s", ID: "XW-a", State: "submitted", Thread: "thread:a", YourMove: true},
+		{Space: "s", ID: "XW-a2", State: "accepted", Thread: "thread:a", YourMove: true}, // same thread, listed once
+		{Space: "s", ID: "XW-b", State: "blocked", Thread: "thread:b"},
+		{Space: "s", ID: "XW-quiet", State: "acknowledged", Thread: "thread:quiet"},
+		{Space: "s", ID: "XW-loose", State: "submitted", YourMove: true}, // no thread, no row
+	}
+	got := projectMoveSet(inbox, nil, p3Now, nil)
+	want := []MoveThread{{Space: "s", Thread: "thread:a"}, {Space: "s", Thread: "thread:b"}}
+	if !reflect.DeepEqual(got.Threads, want) {
+		t.Fatalf("Threads = %v, want %v", got.Threads, want)
+	}
+
+	snapshot := operational.Snapshot{
+		Timeline: []operational.TimelineRow{
+			{Space: "s", Thread: "thread:quiet"},
+			{Space: "s", Thread: "thread:a"},
+		},
+		// thread:b is open but past the admitted prefix of 2 rows out of 5.
+		TimelineWindow: operational.Window{Truncated: true, Total: 5, Shown: 2},
+	}
+	got.scopeThreads(snapshot)
+	if wantWindow := (operational.Window{Truncated: true, Total: 2, Shown: 1}); got.ThreadWindow != wantWindow {
+		t.Errorf("ThreadWindow = %+v, want %+v: one of the two threads has a row to show", got.ThreadWindow, wantWindow)
+	}
+	if got.ThreadsRest != 3 {
+		t.Errorf("ThreadsRest = %d, want 3 (5 threads in the snapshot, 2 need a move)", got.ThreadsRest)
+	}
+
+	empty := projectMoveSet(nil, nil, p3Now, nil)
+	if empty.Threads == nil {
+		t.Errorf("Threads = nil, want an empty non-nil slice (JSON must say [])")
 	}
 }
 

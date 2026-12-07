@@ -192,9 +192,11 @@
                 </article>
               </sc-for>
             </div>
-            <sc-if value="{{ operationalMore }}" hint-placeholder-val="false">
-              <button type="button" onClick="{{ goThreads }}" style="margin:10px 0 4px; padding:0; border:0; background:transparent; color:var(--teal-ink); font-family:'Onest',sans-serif; font-size:14px; font-weight:600; cursor:pointer;">{{ operationalMoreText }} →</button>
-            </sc-if>
+          </sc-if>
+          <!-- Outside the list's own sc-if: when no thread needs a move the
+               empty state shows, and the link to the other threads must too. -->
+          <sc-if value="{{ operationalMore }}" hint-placeholder-val="false">
+            <button type="button" onClick="{{ goThreads }}" style="margin:10px 0 4px; padding:0; border:0; background:transparent; color:var(--teal-ink); font-family:'Onest',sans-serif; font-size:14px; font-weight:600; cursor:pointer;">{{ operationalMoreText }} →</button>
           </sc-if>
           </div>
         </section>
@@ -732,10 +734,6 @@ class Component extends DCLogic {
     if (cardMode && card.kind === "operational-process" && actions.cardID) {
       selected = timeline.find(row => actions.cardID("operational-process", row) === card.id) || null;
     }
-    const operationalSource = cardMode
-      ? (selected ? [selected] : [])
-      : timeline.filter(row => this.inScope(row.space));
-    const operationalRows = operationalSource.map(row => this.processRow(row, data, operational, ru, actions, card));
     const aggregates = data.aggregates || {};
     const needYou = aggregates.needYou || { items:[], window:{} };
     const noHumanMove = aggregates.noHumanMove || { items:[], window:{} };
@@ -743,7 +741,17 @@ class Component extends DCLogic {
     const linesOffCurrent = aggregates.linesOffCurrent || { items:[], window:{} };
     // The Overview list is the move set (federation-2026-12 P3): what needs a
     // move, selected and counted in Go. needYou stays the stat tile's number.
-    const needMove = aggregates.needMove || { items:[], window:{}, yourMove:0, blocked:0, overdue:0, rest:0 };
+    const needMove = aggregates.needMove || { items:[], window:{}, yourMove:0, blocked:0, overdue:0, rest:0, threads:[], threadWindow:{}, threadsRest:0 };
+    // The process rows are the move set's threads, and only those (US-2: the
+    // Overview had shown every open thread, 317 identical cards). Go names the
+    // threads; the page keeps the timeline's own order and selects nothing.
+    const moveThreads = new Set((needMove.threads || []).map(thread => thread.space + "\u0000" + thread.thread));
+    const operationalSource = cardMode
+      ? (selected ? [selected] : [])
+      : timeline.filter(row => this.inScope(row.space) && moveThreads.has(row.space + "\u0000" + row.thread));
+    const operationalRows = operationalSource.map(row => this.processRow(row, data, operational, ru, actions, card));
+    const threadsRest = needMove.threadsRest || 0;
+    const threadBound = windowSentence(needMove.threadWindow, ru);
     const needItems = needMove.items || [];
     const windows = data.windows || {};
     const windowTotal = window => window && window.total != null ? window.total : (ru ? "неизвестно" : "unknown");
@@ -779,8 +787,6 @@ class Component extends DCLogic {
     const ovRows = needItems.map(item => this.attentionRow(item, data, ru, actions));
     const attentionEmpty = needMove.window && needMove.window.total === 0;
     const attentionPrefixMissing = !attentionEmpty && !needItems[0];
-    const timelineWindow = operational.timeline_window || {};
-    const timelineBound = windowSentence(timelineWindow, ru);
     return {
       cardMode,
       normalMode:!cardMode,
@@ -794,18 +800,22 @@ class Component extends DCLogic {
       inventorySub:ru ? "Только то, что удалось прочитать и включить в этот снимок." : "Only records that were readable and included in this snapshot.",
       inventoryRows,
       operationalTitle:ru ? "Где мы сейчас" : "Where things stand",
-      operationalSub:ru ? "Кто сейчас работает, кто ждёт и где остались протокольные обязательства." : "Who is working now, who is waiting, and where protocol obligations remain.",
+      operationalSub:ru ? "Треды, где нужен ход: ваш, блокировка или просрочка. Остальные треды — на экране «Треды»." : "Threads that need a move: yours, blocked, or overdue. Every other thread is on the Threads screen.",
       operationalSnapshot:(ru ? "снимок " : "snapshot ") + formatWhen(operational.generated_at || data.generatedAt || "", ru),
       operationalSnapshotDotStyle:"width:8px; height:8px; border-radius:99px; background:var(--muted);",
       operationalRows,
       operationalPresent:!!operationalRows[0],
       operationalEmpty:!operationalRows[0],
-      operationalEmptyTitle:cardMode ? (ru ? "Процесс недоступен" : "Process unavailable") : (ru ? "Нет видимых рабочих процессов" : "No visible work processes"),
+      operationalEmptyTitle:cardMode ? (ru ? "Процесс недоступен" : "Process unavailable") : (ru ? "Ни один тред не ждёт хода" : "No thread needs a move"),
       operationalEmptyText:cardMode
         ? (ru ? "В этом снимке нет процесса с таким идентификатором." : "This snapshot has no process with that identity.")
-        : (timelineBound || (ru ? "В этом снимке нет операционных строк." : "This snapshot contains no operational rows.")),
-      operationalMore:!cardMode && !!timelineBound,
-      operationalMoreText:timelineBound || (ru ? "Открыть Треды" : "Open Threads"),
+        : (threadBound
+          ? threadBound + (ru ? " Треды, где нужен ход, не вошли в этот ограниченный снимок." : " The threads that need a move are outside this bounded snapshot.")
+          : (ru ? "Ни в одном треде не нужен ваш ход, нет блокировок и просрочек." : "No thread needs your move, and none is blocked or overdue.")),
+      operationalMore:!cardMode && (threadsRest > 0 || !!threadBound),
+      operationalMoreText:(threadBound ? threadBound + " " : "") + (threadsRest > 0
+        ? (ru ? "Ещё " + threadsRest + " тредов без нужного хода — открыть Треды" : threadsRest + " more threads need no move — open Threads")
+        : (ru ? "Открыть Треды" : "Open Threads")),
       goThreads:() => { if (actions.navigate) actions.navigate("threads", { operationalOpen:"" }); },
       attentionTitle:ru ? "Требуют вашего внимания" : "Needs your attention",
       attentionSub:attentionEmpty
