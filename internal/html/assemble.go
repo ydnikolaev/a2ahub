@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
+	"github.com/ydnikolaev/a2ahub/internal/avatar"
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 	"github.com/ydnikolaev/a2ahub/internal/contract"
 	"github.com/ydnikolaev/a2ahub/internal/datapackage"
@@ -78,6 +79,7 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		WorkReports: []WorkReport{}, Operational: snapshot, ArtifactDetails: []ArtifactDetail{}, Unavailable: []UnavailableFact{},
 		Aggregates: DashboardAggregates{
 			NeedYou: DashboardItemSet{Items: []Item{}}, NoHumanMove: DashboardItemSet{Items: []Item{}},
+			NeedMove:        DashboardMoveSet{Items: []Item{}},
 			YouAwait:        DashboardItemSet{Items: []Item{}},
 			LinesOffCurrent: DashboardContractEdgeSet{Items: []ContractEdge{}, Degradations: []DependencyDegradation{}},
 		}}
@@ -138,10 +140,16 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 			}
 		}
 	}
+	systems := make([]string, 0, len(nodeIdx))
+	for system := range nodeIdx {
+		systems = append(systems, system)
+	}
+	monograms := avatar.Monograms(systems)
 	for _, n := range nodeIdx {
 		if len(n.Owners) > 0 {
 			n.Avatar, _ = store.AvatarDataURL(n.Owners[0])
 		}
+		n.Mono = monograms[n.System]
 		d.Nodes = append(d.Nodes, *n)
 	}
 	sort.Slice(d.Nodes, func(i, j int) bool { return d.Nodes[i].System < d.Nodes[j].System })
@@ -238,6 +246,12 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 	fullInbox := mapDashboardItems(inItems, now, self, openItems, false)
 	fullOutbox := mapDashboardItems(outItems, now, self, openItems, false)
 	fullArchive := mapDashboardItems(archiveItems, now, self, openItems, true)
+	// A response reads as its request's title, not "Response to <id>" (P3 AC4).
+	// Done before the mapped-item index below so every set built from it agrees.
+	responseTitles := buildResponseTitles(exchangeSnapshot.Threads)
+	responseTitles.retitle(fullInbox)
+	responseTitles.retitle(fullOutbox)
+	responseTitles.retitle(fullArchive)
 	// The feed order is decided HERE, once, for all three collections, and it
 	// is decided before the windows are cut. Two facts made that necessary:
 	// the archive arrived in no order at all (a 2026-08-19 axon snapshot
@@ -1050,6 +1064,7 @@ func projectDashboardAggregates(
 	linesOffCurrent := projectMappedContractEdges(sets.LinesOffCurrent, mappedEdges)
 	var projected DashboardAggregates
 	projected.NeedYou.Items, projected.NeedYou.Window = admitPrefix(needYou, maximumDashboardAggregateItems)
+	projected.NeedMove = projectMoveSet(inbox, outbox, now, mappedItems)
 	projected.NoHumanMove.Items, projected.NoHumanMove.Window = admitPrefix(noHumanMove, maximumDashboardAggregateItems)
 	projected.YouAwait.Items, projected.YouAwait.Window = admitPrefix(youAwait, maximumDashboardAggregateItems)
 	projected.LinesOffCurrent.Items, projected.LinesOffCurrent.Window = admitPrefix(linesOffCurrent, maximumDashboardAggregateContractEdges)
@@ -1129,20 +1144,32 @@ func toThreadViewWithMappedItems(result cache.ThreadResult, self string, mappedI
 		// Settled until an open item proves someone still owes a move.
 		Settled: true,
 	}
+	// A response is shown under its request's title; every other artifact keeps
+	// the title it was written with. See responseTitleIndex.
+	titles := responseTitlesOf(result)
+	titleOf := func(id, written string) string {
+		if title, ok := titles[dashboardItemKey{space: result.Space, id: id}]; ok {
+			return title
+		}
+		return written
+	}
+	titleByID := make(map[string]string, len(result.Artifacts))
 	for _, artifact := range result.Artifacts {
 		refs := make([]map[string]any, 0, len(artifact.Refs))
 		for _, ref := range artifact.Refs {
 			refs = append(refs, map[string]any{"ref": ref.Ref})
 		}
+		titleByID[artifact.ID] = titleOf(artifact.ID, artifact.Title)
 		view.Artifacts = append(view.Artifacts, ThreadViewArtifact{
 			ID: artifact.ID, Type: artifact.Type, From: artifact.From, To: artifact.To,
-			Title: artifact.Title, State: artifact.State, Parent: artifact.Parent, Refs: refs,
+			Title: titleByID[artifact.ID], State: artifact.State, Parent: artifact.Parent, Refs: refs,
 		})
 	}
-	for _, entry := range result.Transcript {
+	// The history is ordered by event time here, once; see historyAscending.
+	for _, entry := range historyAscending(result.Transcript) {
 		row := ThreadTranscriptRow{Seq: entry.Seq, Kind: entry.Kind, At: entry.At.UTC().Format(time.RFC3339)}
 		if entry.Artifact != nil {
-			row.Artifact = &TranscriptArtifact{ID: entry.Artifact.ID, Type: entry.Artifact.Type, From: entry.Artifact.From, To: entry.Artifact.To, Title: entry.Artifact.Title}
+			row.Artifact = &TranscriptArtifact{ID: entry.Artifact.ID, Type: entry.Artifact.Type, From: entry.Artifact.From, To: entry.Artifact.To, Title: titleOf(entry.Artifact.ID, entry.Artifact.Title)}
 			if entry.Artifact.Work != nil {
 				row.Artifact.Work = toHTMLWorkReport(result.Space, result.Thread, entry.Artifact.Work)
 			}
@@ -1160,8 +1187,9 @@ func toThreadViewWithMappedItems(result cache.ThreadResult, self string, mappedI
 			row.Event = &TranscriptEvent{
 				ULID: entry.Event.ULID, Subject: entry.Event.Subject, Transition: entry.Event.Transition,
 				ClaimedState: entry.Event.ClaimedState, ResponseID: entry.Event.ResponseID,
-				Version: entry.Event.Version,
-				Note:    entry.Event.Note, Actor: actor, ProducedBy: entry.Event.ProducedBy,
+				SubjectTitle: titleByID[entry.Event.Subject],
+				Version:      entry.Event.Version,
+				Note:         entry.Event.Note, Actor: actor, ProducedBy: entry.Event.ProducedBy,
 				Consistency: entry.Event.Consistency,
 				ReasonCode:  entry.Event.ReasonCode, TransitionFree: entry.Event.TransitionFree,
 				Verdicts: entry.Event.Verdicts,
@@ -1219,6 +1247,10 @@ func toThreadViewWithMappedItems(result cache.ThreadResult, self string, mappedI
 			// AC4's per-item projection, carried whole — see
 			// ThreadOpenItem.OperationalItems' own doc comment.
 			OperationalItems: item.OperationalItems,
+			// The same sender-visible facts and phrases the exchange row
+			// carries, from the same cache functions.
+			Holder: item.Holder, HolderSince: item.HolderSince, AnsweredWithoutAccept: item.AnsweredWithoutAccept,
+			StateChip: stateChipText(item.Facts()), AnsweredNote: answeredNote(item.Facts()), NextMove: nextMoveText(item.WaitingOn, item.ExpectedTransition, self),
 		}
 		if mapped, ok := mappedItems[dashboardItemKey{space: result.Space, id: item.ID}]; ok {
 			projected.RuleIdentity = mapped.RuleIdentity
@@ -1404,6 +1436,7 @@ func toThread(result cache.ThreadResult, self string) (Thread, time.Time) {
 		byID[a.ID] = a
 	}
 
+	memberTitles := responseTitlesOf(result)
 	members := make([]ThreadMember, 0, len(result.Artifacts))
 	var last time.Time
 	for _, entry := range result.Transcript {
@@ -1414,8 +1447,12 @@ func toThread(result cache.ThreadResult, self string) (Thread, time.Time) {
 			continue
 		}
 		state := byID[entry.Artifact.ID].State
+		title := entry.Artifact.Title
+		if retitled, ok := memberTitles[dashboardItemKey{space: result.Space, id: entry.Artifact.ID}]; ok {
+			title = retitled
+		}
 		members = append(members, ThreadMember{
-			ID: entry.Artifact.ID, Type: entry.Artifact.Type, Title: entry.Artifact.Title,
+			ID: entry.Artifact.ID, Type: entry.Artifact.Type, Title: title,
 			From: entry.Artifact.From, To: entry.Artifact.To, State: state, Seq: entry.Seq,
 		})
 	}
@@ -1545,6 +1582,10 @@ func toItem(it cache.Item, now time.Time, self string, open openItemIndex) Item 
 		// answered is that this layer stops deciding.
 		Outcome: it.Outcome, Terminal: it.Terminal,
 		StateSince: it.StateSince, StateBy: it.StateBy, StateEvent: it.StateEvent,
+		// P2's sender-visible facts, carried whole; the chip and the next move
+		// are cache's own phrases over them, never rebuilt here or in the page.
+		Holder: it.Holder, HolderSince: it.HolderSince, AnsweredWithoutAccept: it.AnsweredWithoutAccept,
+		StateChip: stateChipText(it.Facts()), AnsweredNote: answeredNote(it.Facts()), NextMove: nextMoveText(it.WaitingOn, it.ExpectedTransition, self),
 	}
 }
 

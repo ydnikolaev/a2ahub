@@ -13,19 +13,12 @@ import (
 // a reviewable reason. Same-name fields are never exempt merely because a
 // mapper forgot their assignment.
 var itemFieldsThisPackageDeliberatelyDrops = map[string]string{
-	"LatestEventAt":         "renamed to MovedAt by toItem; it is the activity clock, distinct from CreatedAt",
-	"LatestEventSeq":        "renamed to ActivitySeq by toItem; it is MovedAt's committed-order tie-breaker",
-	"LatestEventID":         "renamed to ActivityEventID by toItem; it is the current activity event identity",
-	"Holder":                "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
-	"HolderSince":           "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
-	"AnsweredWithoutAccept": "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
+	"LatestEventAt":  "renamed to MovedAt by toItem; it is the activity clock, distinct from CreatedAt",
+	"LatestEventSeq": "renamed to ActivitySeq by toItem; it is MovedAt's committed-order tie-breaker",
+	"LatestEventID":  "renamed to ActivityEventID by toItem; it is the current activity event identity",
 }
 
-var openItemFieldsThisPackageDeliberatelyDrops = map[string]string{
-	"Holder":                "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
-	"HolderSince":           "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
-	"AnsweredWithoutAccept": "rendered by federation-2026-12 P3; P2 only derives it (cache.senderStateOf), the dashboard binds it there",
-}
+var openItemFieldsThisPackageDeliberatelyDrops = map[string]string{}
 
 var threadResultFieldsThisPackageDeliberatelyDrops = map[string]string{
 	"ResolvedFrom": "DashboardSnapshot contains threads already grouped by their direct thread identity, never query-resolved aliases",
@@ -41,6 +34,7 @@ var viewModelMappingAllowlists = []struct {
 		"Space", "ID", "Type", "Title", "From", "To", "State", "Priority", "Blocking", "NeededBy", "Thread", "New", "Reasons",
 		"Overdue", "ActivationOwed", "PendingMerge", "SyncStale", "CreatedAt", "CreatedSeq", "CreatedOrderKnown", "Description", "Outcome",
 		"Terminal", "StateSince", "StateBy", "StateEvent", "YourMove", "WaitingOn", "ExpectedTransition", "Why", "HumanGate", "RuleIdentity", "OperationalItems",
+		"Holder", "HolderSince", "AnsweredWithoutAccept",
 	}, reasons: itemFieldsThisPackageDeliberatelyDrops},
 	{name: "toThreadView/cache.ThreadResult", source: reflect.TypeOf(cache.ThreadResult{}), mapped: []string{
 		"Thread", "Space", "Order", "Opener", "Participants", "SyncStale", "Artifacts", "Transcript", "OpenItems", "Flags", "Unresolved", "Deliveries",
@@ -54,7 +48,7 @@ var viewModelMappingAllowlists = []struct {
 	{name: "toThreadView/cache.TranscriptEventActor", source: reflect.TypeOf(cache.TranscriptEventActor{}), mapped: []string{"Kind", "Name", "System", "Model", "Session"}, reasons: map[string]string{}},
 	{name: "toThreadView/cache.TranscriptEvent", source: reflect.TypeOf(cache.TranscriptEvent{}), mapped: []string{"ULID", "Subject", "Transition", "ClaimedState", "Actor", "ProducedBy", "Consistency", "ResponseID", "Version", "Note", "ReasonCode", "TransitionFree", "Verdicts"}, reasons: map[string]string{}},
 	{name: "toThreadView/cache.TranscriptDerivedAdoption", source: reflect.TypeOf(cache.TranscriptDerivedAdoption{}), mapped: []string{"ContractID", "System", "Major", "Since"}, reasons: map[string]string{}},
-	{name: "toThreadView/cache.OpenItem", source: reflect.TypeOf(cache.OpenItem{}), mapped: []string{"ID", "Type", "State", "Blocking", "NeededBy", "NextActions", "WaitingOn", "YourMove", "ExpectedTransition", "Why", "HumanGate", "Outcome", "Terminal", "StateSince", "StateBy", "StateEvent", "OperationalItems"}, reasons: openItemFieldsThisPackageDeliberatelyDrops},
+	{name: "toThreadView/cache.OpenItem", source: reflect.TypeOf(cache.OpenItem{}), mapped: []string{"ID", "Type", "State", "Blocking", "NeededBy", "NextActions", "WaitingOn", "YourMove", "ExpectedTransition", "Why", "HumanGate", "Outcome", "Terminal", "StateSince", "StateBy", "StateEvent", "OperationalItems", "Holder", "HolderSince", "AnsweredWithoutAccept"}, reasons: openItemFieldsThisPackageDeliberatelyDrops},
 	{name: "toThreadView/cache.NextAction", source: reflect.TypeOf(cache.NextAction{}), mapped: []string{"Transition", "By"}, reasons: map[string]string{}},
 	{name: "toThreadView/cache.ThreadFlag", source: reflect.TypeOf(cache.ThreadFlag{}), mapped: []string{"Kind", "Subject", "EventULID", "Consistency"}, reasons: map[string]string{}},
 	{name: "toThreadView/cache.UnresolvedFact", source: reflect.TypeOf(cache.UnresolvedFact{}), mapped: []string{"Kind", "ID"}, reasons: map[string]string{}},

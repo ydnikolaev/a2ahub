@@ -594,6 +594,9 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
   secondItem.reasonSentence = { en:'Billing must verify the replay.', ru:'Billing должен проверить повтор.' };
   controller.state.data.aggregates = {
     needYou:{ items:[secondItem, verdictItem], window:{ shown:2, total:17, truncated:true } },
+    // The Overview list is the move set computed in Go (P3): the page lists
+    // it and prints its counts; it neither selects nor counts.
+    needMove:{ items:[verdictItem, secondItem], window:{ shown:2, total:5, truncated:true }, yourMove:3, blocked:1, overdue:1, rest:7 },
     noHumanMove:{ items:[verdictItem], window:{ shown:1, total:31, truncated:true } },
     youAwait:{ items:[secondItem], window:{ shown:1, total:23, truncated:true } },
     linesOffCurrent:{ items:[controller.state.data.contractEdges[0]], window:{ shown:1, total:11, truncated:true }, complete:true, degradations:[] }
@@ -618,14 +621,19 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
     assert.equal(controller.state.dashboardSet, stat.key);
   }
   assert.deepEqual(Array.from(values.inventoryRows, row => row.value), [101,102,103,104,105,106]);
-  assert.deepEqual(Array.from(values.ovRows, row => row.id), [secondItem.id, verdictItem.id], 'attention rows preserve the carried order');
+  assert.deepEqual(Array.from(values.ovRows, row => row.id), [verdictItem.id, secondItem.id], 'attention rows preserve the carried order');
+  assert.equal(values.attentionCount, '5', 'the attention count is the move set total, not the need-you tile');
+  assert.equal(values.attentionKinds, 'Your move: 3 · Blocked: 1 · Overdue: 1');
+  assert.equal(values.attentionWindowText, 'Showing 2 of 5.');
+  assert.equal(values.hasAttentionRest, true);
+  assert.equal(values.attentionRestText, '7 more open, no move needed — open the list');
   controller.state.data.inbox = [];
   controller.state.data.outbox = [];
   controller.state.data.contractEdges = [];
   values = controller.overviewValues();
   assert.deepEqual(Array.from(values.ovStats, stat => stat.value), [17,31,23,11], 'raw collection changes cannot redefine carried KPI totals');
-  assert.deepEqual(Array.from(values.ovRows, row => row.id), [secondItem.id, verdictItem.id], 'raw collection changes cannot redefine carried attention membership');
-  const verdictRow = values.ovRows[1];
+  assert.deepEqual(Array.from(values.ovRows, row => row.id), [verdictItem.id, secondItem.id], 'raw collection changes cannot redefine carried attention membership');
+  const verdictRow = values.ovRows[0];
   assert.equal(verdictRow.reasonSentence, 'Atlas must approve this decision.');
   assert.equal(verdictRow.waitingOn, 'atlas and checkout');
   assert.equal(verdictRow.expectedMove, 'approve');
@@ -636,6 +644,26 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
   assert.equal(verdictRow.statusResult.label, 'Submitted for review');
   verdictRow.openCard();
   assert.equal(controller.state.card.kind, 'item');
+  // The chip composed in Go replaces the open outcome on the card; without a
+  // chip the outcome stays, and the flag is its own pill.
+  assert.equal(verdictRow.hasStateChip, false);
+  assert.equal(verdictRow.hasOutcome, true);
+  verdictItem.stateChip = { en:'taken by sky since 2026-12-07T09:00:00Z', ru:'взято в работу: sky с 2026-12-07T09:00:00Z' };
+  verdictItem.nextMove = { en:'theirs: respond', ru:'чужой ход: respond' };
+  verdictItem.answeredNote = { en:'answered without accept', ru:'отвечено без принятия' };
+  verdictItem.outcome = 'open';
+  const chipped = controller.overviewValues().ovRows.find(row => row.id === verdictItem.id);
+  assert.equal(chipped.stateChip, 'taken by sky since 2026-12-07T09:00:00Z');
+  assert.equal(chipped.hasOutcome, false, 'a chip replaces the open outcome label');
+  assert.equal(chipped.nextMove, 'theirs: respond');
+  assert.equal(chipped.hasAnsweredWithoutAccept, true);
+  assert.equal(chipped.answeredWithoutAcceptText, 'answered without accept');
+  controller.state.locale = 'ru';
+  const chippedRU = controller.overviewValues().ovRows.find(row => row.id === verdictItem.id);
+  assert.equal(chippedRU.stateChip, 'взято в работу: sky с 2026-12-07T09:00:00Z', 'the chip reads the Russian half on the Russian page');
+  assert.equal(chippedRU.nextMove, 'чужой ход: respond');
+  assert.equal(chippedRU.answeredWithoutAcceptText, 'отвечено без принятия');
+  controller.state.locale = 'en';
   controller.state.locale = 'ru';
   assert.equal(controller.overviewValues().ovRows.find(row => row.id === verdictItem.id).reasonSentence, 'Atlas должен согласовать это решение.');
   controller.state.locale = 'en';
@@ -745,6 +773,7 @@ test('P9 Overview consumes carried aggregates and renders obligations and explic
   assert.equal(controller.overviewValues().operationalMore, false, 'timeline chrome also requires the carried truncation flag');
 
   controller.state.data.aggregates.needYou = { items:[], window:{shown:0,total:0,truncated:false} };
+  controller.state.data.aggregates.needMove = { items:[], window:{shown:0,total:0,truncated:false}, yourMove:0, blocked:0, overdue:0, rest:0 };
   values = controller.overviewValues();
   assert.deepEqual(Array.from(values.ovRows), []);
   assert.equal(values.attentionEmpty, true);

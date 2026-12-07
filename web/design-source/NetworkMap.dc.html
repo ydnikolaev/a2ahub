@@ -236,17 +236,6 @@ const CARD_BASE = "background:var(--surface-card); border-radius:var(--radius-pa
 const SX = 16, SW = 244, SH = 122, SEX = SX + SW;
 const MH = 62, MG = 14, GH = 78, PT = 8, PB = 16, PGAP = 28, UNH = 124;
 
-function monoCodes(names) {
-  const out = {}, used = new Set();
-  names.forEach(n => {
-    const s = String(n || "?");
-    let code = (s[0] + (s[1] || "")).toUpperCase();
-    for (let i = 2; used.has(code) && i < s.length; i++) code = (s[0] + s[i]).toUpperCase();
-    used.add(code);
-    out[n] = code;
-  });
-  return out;
-}
 function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 function ruPlural(n, one, few, many) {
   const n10 = Math.abs(n) % 10, n100 = Math.abs(n) % 100;
@@ -753,7 +742,7 @@ class Component extends DCLogic {
       panels:[], cards:[], edges:[], badges:[], tableRows:[], tableNote:""
     }, shell, labels, lane);
 
-    const codes = monoCodes(d.nodes.map(n => n.system));
+    const codes = Object.fromEntries(d.nodes.map(n => [n.system, n.mono]));
     // an embedding page can present a subset of spaces (the home page shows two, the dashboard all)
     const allow = this.props.spaceFilter ? String(this.props.spaceFilter).split(",").map(x => x.trim()) : null;
     const spacesInScope = allow ? d.spaces.filter(x => allow.indexOf(x.id) > -1) : d.spaces;

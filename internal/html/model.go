@@ -100,6 +100,7 @@ type DashboardContractEdgeSet struct {
 // shown at the dashboard root.
 type DashboardAggregates struct {
 	NeedYou         DashboardItemSet         `json:"needYou"`
+	NeedMove        DashboardMoveSet         `json:"needMove"`
 	NoHumanMove     DashboardItemSet         `json:"noHumanMove"`
 	YouAwait        DashboardItemSet         `json:"youAwait"`
 	LinesOffCurrent DashboardContractEdgeSet `json:"linesOffCurrent"`
@@ -206,6 +207,11 @@ type Node struct {
 	Owners []string `json:"owners,omitempty"`
 	Avatar string   `json:"avatar,omitempty"` // validated local data URI for Owners[0]
 	Spaces []string `json:"spaces"`           // which of your spaces it participates in
+	// Mono is the two-character fallback avatar label, derived from the SYSTEM
+	// id (avatar.Monograms) and distinct across the nodes of one snapshot. The
+	// owner string is never its source: every local system carries
+	// `local:<system>` and all of them used to read "LO".
+	Mono string `json:"mono"`
 }
 
 // ContractEdge is a STRUCTURAL edge: `from` consumes `to`'s contract.
@@ -333,6 +339,27 @@ type Item struct {
 	StateSince time.Time    `json:"stateSince,omitzero"`
 	StateBy    string       `json:"stateBy,omitempty"`
 	StateEvent string       `json:"stateEvent,omitempty"`
+
+	// Holder, HolderSince and AnsweredWithoutAccept are cache's sender-visible
+	// facts (federation-2026-12 P2), carried whole. Holder is the LAST taker in
+	// every state — it survives responded, declined and closed — so no chip is
+	// ever gated on it; only StateChip's phrase is state-gated.
+	Holder                string    `json:"holder,omitempty"`
+	HolderSince           time.Time `json:"holderSince,omitzero"`
+	AnsweredWithoutAccept bool      `json:"answeredWithoutAccept,omitempty"`
+	// StateChip is the sender-visible phrase over this item's facts, composed
+	// in both locales (state_chip.go): "not seen", "taken by X since T", "start
+	// reported by X at T", "answered by X". Its EN half equals
+	// cache.HolderPhrase byte for byte. Empty where no sender-facing claim is
+	// honest (a decision, a terminal state); the row then shows the outcome
+	// pill as before.
+	StateChip LocalizedText `json:"stateChip,omitzero"`
+	// AnsweredNote is the answered-without-accept pill, set only where the
+	// chip does not already say it (any state but `responded`).
+	AnsweredNote LocalizedText `json:"answeredNote,omitzero"`
+	// NextMove is the pendency verdict's own owner and transition as "yours:
+	// verify" / "theirs: respond", in both locales; empty when nothing is owed.
+	NextMove LocalizedText `json:"nextMove,omitzero"`
 }
 
 // AgentPrompt is the fact set a copied agent prompt is assembled from. The
@@ -800,6 +827,12 @@ type TranscriptEvent struct {
 	ProducedBy   provenance.Producer    `json:"produced_by,omitzero"`
 	Consistency  *cache.ReceiptMismatch `json:"consistency,omitempty"`
 	ResponseID   string                 `json:"response_id,omitempty"`
+	// SubjectTitle is the title of the artifact this event is about (Subject
+	// is its id), so a history line can name its request by id AND title: eight
+	// requests in one thread read identically by id alone. Empty when the
+	// subject is not a member of the thread (Unresolved says so). Untrusted
+	// data, textContent-only like every title.
+	SubjectTitle string `json:"subject_title,omitempty"`
 	// Version is the event's own §5.2.2 version, carried so a contract's
 	// repeated `publish` rows are distinguishable. Three identical
 	// "published the contract" lines were the reported defect.
@@ -891,6 +924,16 @@ type ThreadOpenItem struct {
 	StateSince time.Time    `json:"stateSince,omitzero"`
 	StateBy    string       `json:"stateBy,omitempty"`
 	StateEvent string       `json:"stateEvent,omitempty"`
+
+	// Holder, HolderSince, AnsweredWithoutAccept, StateChip, AnsweredNote and
+	// NextMove carry the same sender-visible facts and phrases Item does, from
+	// the same composers, so an open item reads identically in the list and the thread.
+	Holder                string        `json:"holder,omitempty"`
+	HolderSince           time.Time     `json:"holderSince,omitzero"`
+	AnsweredWithoutAccept bool          `json:"answeredWithoutAccept,omitempty"`
+	StateChip             LocalizedText `json:"stateChip,omitzero"`
+	AnsweredNote          LocalizedText `json:"answeredNote,omitzero"`
+	NextMove              LocalizedText `json:"nextMove,omitzero"`
 }
 
 // ThreadNextAction identifies an available transition and its allowed actors.

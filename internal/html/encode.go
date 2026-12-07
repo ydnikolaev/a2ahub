@@ -50,6 +50,7 @@ func stableFingerprintProjection(data Data) Data {
 	projection.Outbox = stableFingerprintItems(data.Outbox)
 	projection.Archive = stableFingerprintItems(data.Archive)
 	projection.Aggregates.NeedYou.Items = stableFingerprintItems(data.Aggregates.NeedYou.Items)
+	projection.Aggregates.NeedMove.Items = stableFingerprintItems(data.Aggregates.NeedMove.Items)
 	projection.Aggregates.NoHumanMove.Items = stableFingerprintItems(data.Aggregates.NoHumanMove.Items)
 	projection.Aggregates.YouAwait.Items = stableFingerprintItems(data.Aggregates.YouAwait.Items)
 	projection.ExchangeEdges = append([]ExchangeEdge(nil), data.ExchangeEdges...)

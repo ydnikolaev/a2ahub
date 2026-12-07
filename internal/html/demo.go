@@ -485,8 +485,8 @@ func demoAggregateItems(items []Item) ([]cache.Item, error) {
 			movedAt = parsed
 		}
 		out = append(out, cache.Item{
-			Space: item.Space, ID: item.ID, Type: item.Type, Title: item.Title,
-			Blocking: item.Blocking, NeededBy: item.NeededBy, SyncStale: item.SyncStale,
+			Space: item.Space, ID: item.ID, Type: item.Type, Title: item.Title, State: item.State,
+			Blocking: item.Blocking, Overdue: item.Overdue, NeededBy: item.NeededBy, SyncStale: item.SyncStale,
 			LatestEventAt: movedAt, Terminal: item.Terminal, YourMove: item.YourMove,
 			WaitingOn: append([]string(nil), item.WaitingOn...), HumanGate: item.HumanGate,
 		})

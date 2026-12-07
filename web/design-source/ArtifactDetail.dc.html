@@ -36,7 +36,7 @@
             <dc-import name="TypeBadge" type="{{ type }}" size="small" hint-size="140px,24px"></dc-import>
           </sc-if>
           <sc-for list="{{ pills }}" as="p" hint-placeholder-count="2">
-            <dc-import name="StatusPill" result="{{ p.result }}" size="small" hint-size="110px,24px"></dc-import>
+            <dc-import name="StatusPill" result="{{ p.result }}" text="{{ p.text }}" tone="{{ p.tone }}" size="small" hint-size="110px,24px"></dc-import>
           </sc-for>
         </div>
       </div>
@@ -555,7 +555,7 @@ class Component extends DCLogic {
       flagLabel: ru ? "флаг протокола" : "protocol flag",
       hasType: !!d.type,
       type: d.type,
-      pills: (d.pills || []).map(p => ({ result:p.result || null })),
+      pills: (d.pills || []).map(p => ({ result:p.result || null, text:p.text || "", tone:p.tone || "neutral" })),
       sourceClass: d.sourceClass || "canonical",
       documentID: d.footer || "",
       hasFooter: d.hasFooter !== false && !!d.footer,

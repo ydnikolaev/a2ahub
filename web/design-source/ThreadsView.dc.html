@@ -140,7 +140,7 @@
                         <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap; row-gap:6px;">
                           <span style="display:inline-flex; pointer-events:none;"><dc-import name="TypeBadge" type="{{ o.type }}" size="small" hint-size="130px,24px"></dc-import></span>
                           <span style="display:inline-flex; pointer-events:none;"><dc-import name="StatusPill" result="{{ o.stateResult }}" size="small" hint-size="120px,24px"></dc-import></span>
-                          <span style="display:inline-flex; pointer-events:none;"><dc-import name="StatusPill" result="{{ o.outcomeResult }}" size="small" hint-size="120px,24px"></dc-import></span>
+                          <sc-if value="{{ o.hasOutcome }}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex; pointer-events:none;"><dc-import name="StatusPill" result="{{ o.outcomeResult }}" size="small" hint-size="120px,24px"></dc-import></span></sc-if><sc-if value="{{ o.hasStateChip }}" hint-placeholder-val="{{ false }}"><span style="display:inline-flex; pointer-events:none;"><dc-import name="StatusPill" text="{{ o.stateChip }}" tone="outline" size="small" hint-size="160px,24px"></dc-import></span></sc-if><sc-if value="{{ o.hasAnsweredWithoutAccept }}" hint-placeholder-val="{{ false }}"><span style="display:inline-flex; pointer-events:none;"><dc-import name="StatusPill" text="{{ o.answeredWithoutAcceptText }}" tone="attention" size="small" hint-size="160px,24px"></dc-import></span></sc-if>
                           <span style="flex:1 1 auto; min-width:0; text-align:right; font-size:15px; color:var(--muted);">{{ o.needed }}</span>
                         </div>
                         <div style="margin-top:var(--space-inline); font-size:var(--font-card-title-sm); line-height:var(--line-card-title-sm); font-weight:600; color:var(--text); overflow-wrap:anywhere;">{{ o.title }}</div>
@@ -653,7 +653,7 @@ function actorIdentity(d, actorSystem, recordedName, actorKind, actorModel) {
   return {
     actorName: name,
     avatar: node && node.avatar ? node.avatar : "",
-    avatarMono: mono(name),
+    avatarMono: node && node.mono ? node.mono : mono(name),
     actorProfileURL: login ? "https://github.com/" + login : "",
     actorProfileTitle: login ? "GitHub · " + login : "",
     hasAgentBadge: !!agentID,
@@ -805,7 +805,7 @@ class Component extends DCLogic {
       const participantAccentStyle = accentStyle("participant", system);
       return {
         title: system,
-        mono: mono(system),
+        mono: node && node.mono ? node.mono : mono(system),
         accentStyle:participantAccentStyle,
         style: "position:relative; z-index:" + (list.length - i) + "; width:34px; height:34px; margin-left:" + (i ? "-10px" : "0") + "; border-radius:99px; overflow:hidden; display:flex; align-items:center; justify-content:center; flex:0 0 auto; background:" + (system === d.self ? "var(--teal-solid)" : "var(--attention-line)") + "; color:" + (system === d.self ? "var(--on-solid)" : "var(--attention-strong)") + "; box-shadow:0 0 0 2px var(--surface), inset 0 0 0 1px var(--hairline); font-family:'IBM Plex Mono',ui-monospace,monospace; font-size:10px; font-weight:600;" + participantAccentStyle
       };
@@ -1419,7 +1419,10 @@ class Component extends DCLogic {
             // with. Attached to the subject it reads correctly in both
             // languages ("контракт 1.0.1" / "contract 1.0.1") and puts the
             // version where a reader looks for it: on the thing versioned.
-            subjectLabel: evVersion ? subjectType + " " + evVersion : subjectType,
+            // Every history line names its request: the type word and version, then the
+            // id and the title Go resolved for it (TranscriptEvent.subject_title), so a
+            // thread that carries several requests reads without opening a card.
+            subjectLabel: (evVersion ? subjectType + " " + evVersion : subjectType) + (ev.subject ? " " + ev.subject : "") + (ev.subject_title ? " · " + ev.subject_title : ""),
             subjectTitle: ru ? "Показать исходный документ в ленте" : "Focus the original document in the timeline",
             openSubject: known(ev.subject) ? goTo(ev.subject) : () => {},
             subjectLinkStyle: "display:inline; border:0; padding:0; background:transparent; color:" + (TYPE_LINK_ACCENT[subject.type] || "var(--teal-ink)") + "; font:inherit; font-weight:400; cursor:pointer; text-decoration-line:underline; text-decoration-style:dashed; text-decoration-thickness:2px; text-underline-offset:5px;",
@@ -1477,7 +1480,13 @@ class Component extends DCLogic {
           needed:o.needed_by ? (ru ? "дедлайн " : "due ") + isoDay(o.needed_by) : "",
           reasonSentence:localizedSentence(o.reasonSentence, ru),
           stateResult,
+          // The chip replaces the open outcome ("Awaiting a move"), which is true of every open item.
+          hasOutcome:!(o.outcome === "open" && localizedSentence(o.stateChip, ru)),
           outcomeResult:resolveVocabulary(d, "outcome", o.outcome, ru),
+          hasStateChip:!!localizedSentence(o.stateChip, ru),
+          stateChip:localizedSentence(o.stateChip, ru),
+          hasAnsweredWithoutAccept:!!localizedSentence(o.answeredNote, ru),
+          answeredWithoutAcceptText:localizedSentence(o.answeredNote, ru),
           hasHumanGate: !!o.human_gate,
           gateResult:o.human_gate ? resolveVocabulary(d, "gate", o.human_gate, ru) : null,
           technicalWhy:o.why || "",

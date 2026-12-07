@@ -235,20 +235,6 @@ function ruPlural(n, one, few, many) {
 
 function mono(s) { return String(s || "?").slice(0, 2).toUpperCase(); }
 
-function monoCodes(names) {
-  const out = {}, used = new Set();
-  // dashboard-derivation: allow-sort-begin layout-only -- stabilize two-letter avatar collision labels without changing rendered member order
-  names.slice().sort().forEach(n => {
-    const s = String(n || "?");
-    let code = (s[0] + (s[1] || "")).toUpperCase();
-    for (let i = 2; used.has(code) && i < s.length; i++) code = (s[0] + s[i]).toUpperCase();
-    used.add(code);
-    out[n] = code;
-  });
-  // dashboard-derivation: allow-sort-end
-  return out;
-}
-
 function when(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -383,7 +369,7 @@ class Component extends DCLogic {
       const members = spaceId === "all" ? d.nodes : d.nodes.filter(n => (n.spaces || []).includes(spaceId));
       const ordered = members;
       const shown = ordered.slice(0, 3).map((n, i) => ({
-        mono: monoCodes(d.nodes.map(x => x.system))[n.system],
+        mono: n.mono || mono(n.system),
         title: n.system + " · " + n.org + (n.status === "left" ? (ru ? " · ушла из спейса" : " · left the space") : ""),
         style: faceStyle(i, n.system === d.self ? "self" : (n.status === "left" ? "left" : "active"), active)
       }));
@@ -475,7 +461,7 @@ class Component extends DCLogic {
       ruLocaleStyle:this.localeStyle(s.locale === "ru"),
       setEN:() => this.applyLocale("en"),
       setRU:() => this.applyLocale("ru"),
-      selfMono: mono(d.self),
+      selfMono: ((d.nodes.find(n => n.system === d.self) || {}).mono) || mono(d.self),
       selfLine: d.self + " · " + ((d.nodes.find(n => n.system === d.self) || {}).org || ""),
       snapshotLine: (ru ? "Снимок " : "Snapshot ") + when(d.generatedAt) + (ru ? " · создан из локального кэша" : " · built from the local cache"),
       footerAge: when(d.generatedAt),

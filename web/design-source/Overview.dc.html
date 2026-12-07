@@ -224,6 +224,7 @@
             </div>
             <span style="flex:0 0 auto; font-family:'IBM Plex Mono',monospace; font-size:13px; color:var(--muted);">{{ attentionCount }}</span>
           </div>
+          <p data-overview-attention-kinds="true" style="margin:0 0 var(--space-grid); color:var(--muted); font-size:14px; line-height:1.5;">{{ attentionKinds }}</p>
           <div style="min-width:0; display:flex; flex-direction:column; gap:var(--space-grid);">
             <sc-if value="{{ attentionEmpty }}" hint-placeholder-val="{{ false }}"><div data-overview-attention-empty="true"><dc-import name="EmptyState" title="{{ attentionEmptyTitle }}" text="{{ attentionEmptyText }}" size="panel" hint-size="100%,180px"></dc-import></div></sc-if>
             <sc-for list="{{ ovRows }}" as="r" hint-placeholder-count="3">
@@ -237,10 +238,10 @@
                   <span style="flex:0 0 auto; font-size:15px; line-height:1.4; color:var(--muted); white-space:nowrap;">{{ r.time }}</span>
                 </span>
                 <sc-if value="{{ r.hasReasonSentence }}" hint-placeholder-val="{{ true }}"><span style="display:block; margin-bottom:10px; font-size:15px; line-height:1.55; color:var(--body); overflow-wrap:anywhere;">{{ r.reasonSentence }}</span></sc-if>
-                <span style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:9px;"><dc-import name="StatusPill" result="{{ r.statusResult }}" size="small" hint-size="120px,24px"></dc-import><dc-import name="StatusPill" result="{{ r.outcomeResult }}" size="small" hint-size="120px,24px"></dc-import></span>
+                <span style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:9px;"><dc-import name="StatusPill" result="{{ r.statusResult }}" size="small" hint-size="120px,24px"></dc-import><sc-if value="{{ r.hasOutcome }}" hint-placeholder-val="{{ true }}"><dc-import name="StatusPill" result="{{ r.outcomeResult }}" size="small" hint-size="120px,24px"></dc-import></sc-if><sc-if value="{{ r.hasStateChip }}" hint-placeholder-val="{{ false }}"><dc-import name="StatusPill" text="{{ r.stateChip }}" tone="outline" size="small" hint-size="160px,24px"></dc-import></sc-if><sc-if value="{{ r.hasAnsweredWithoutAccept }}" hint-placeholder-val="{{ false }}"><dc-import name="StatusPill" text="{{ r.answeredWithoutAcceptText }}" tone="attention" size="small" hint-size="160px,24px"></dc-import></sc-if></span>
                 <span style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-bottom:9px;">
                   <span style="min-width:0; padding:8px 9px; border-radius:var(--radius-inner); background:var(--canvas);"><span style="display:block; color:var(--faint); font-size:12px; line-height:1.35; font-weight:500;">{{ r.waitingOnLabel }}</span><span style="display:block; margin-top:2px; color:var(--body); font-size:13px; overflow-wrap:anywhere;">{{ r.waitingOn }}</span></span>
-                  <span style="min-width:0; padding:8px 9px; border-radius:var(--radius-inner); background:var(--canvas);"><span style="display:block; color:var(--faint); font-size:12px; line-height:1.35; font-weight:500;">{{ r.expectedMoveLabel }}</span><span style="display:block; margin-top:2px; color:var(--body); font-size:13px; overflow-wrap:anywhere;">{{ r.expectedMove }}</span></span>
+                  <span style="min-width:0; padding:8px 9px; border-radius:var(--radius-inner); background:var(--canvas);"><span style="display:block; color:var(--faint); font-size:12px; line-height:1.35; font-weight:500;">{{ r.expectedMoveLabel }}</span><span style="display:block; margin-top:2px; color:var(--body); font-size:13px; overflow-wrap:anywhere;">{{ r.expectedMove }}</span><sc-if value="{{ r.hasNextMove }}" hint-placeholder-val="{{ false }}"><span data-item-next-move="true" style="display:block; margin-top:2px; color:var(--muted); font-size:13px; overflow-wrap:anywhere;">{{ r.nextMove }}</span></sc-if></span>
                 </span>
                 <span style="display:block; font-size:15px; line-height:1.4; color:var(--muted); overflow-wrap:anywhere;">{{ r.from }} → {{ r.to }} · {{ r.meta }}</span>
                 </button>
@@ -252,6 +253,8 @@
                 </sc-if>
               </article>
             </sc-for>
+            <sc-if value="{{ attentionWindowText }}" hint-placeholder-val="{{ false }}"><p data-overview-attention-window="true" style="margin:0; color:var(--muted); font-size:14px;">{{ attentionWindowText }}</p></sc-if>
+            <sc-if value="{{ hasAttentionRest }}" hint-placeholder-val="{{ true }}"><button type="button" data-overview-attention-rest="true" onClick="{{ goRest }}" style="align-self:flex-start; border:0; padding:0; background:transparent; color:var(--focus); font:inherit; font-size:14px; font-weight:600; cursor:pointer; text-align:left;">{{ attentionRestText }}</button></sc-if>
           </div>
         </section>
         </sc-if>
@@ -265,6 +268,13 @@ function listText(values, ru, emptyText) {
   if (!rows[0]) return emptyText;
   if (!rows[1]) return rows[0];
   return rows.slice(0, -1).join(", ") + (ru ? " и " : " and ") + rows[rows.length - 1];
+}
+
+// A server-composed phrase ({ru, en}), read in the active locale and never
+// recomposed here; empty when the snapshot carries none for it.
+function localizedPhrase(value, ru) {
+  const text = value && typeof value === "object" ? value[ru ? "ru" : "en"] : "";
+  return typeof text === "string" ? text : "";
 }
 
 function windowSentence(window, ru) {
@@ -333,6 +343,9 @@ function resolveMilestoneActor(data, actor) {
   return {
     actorName: name,
     avatar: node && node.avatar ? node.avatar : "",
+    // The fallback letters come from the system id, computed in Go (Node.mono),
+    // never from the owner string every local system shares.
+    avatarMono: node && node.mono ? node.mono : "",
     hasAgentBadge: !!agentID,
     agentID,
     agentLabel: AGENT_LABELS[agentID] || agentID,
@@ -380,7 +393,15 @@ class Component extends DCLogic {
       hasReasonSentence:!!reasonText,
       reasonSentence:reasonText,
       statusResult:this.vocabulary(data, "lifecycle-state", item.state, locale),
+      // The chip (composed in Go) replaces the open outcome, which says only "open".
+      hasOutcome:!(item.outcome === "open" && localizedPhrase(item.stateChip, ru)),
       outcomeResult:this.vocabulary(data, "outcome", item.outcome, locale),
+      hasStateChip:!!localizedPhrase(item.stateChip, ru),
+      stateChip:localizedPhrase(item.stateChip, ru),
+      hasAnsweredWithoutAccept:!!localizedPhrase(item.answeredNote, ru),
+      answeredWithoutAcceptText:localizedPhrase(item.answeredNote, ru),
+      hasNextMove:!!localizedPhrase(item.nextMove, ru),
+      nextMove:localizedPhrase(item.nextMove, ru),
       time:item.neededBy || item.age || "",
       from:item.from || (ru ? "не записано" : "not recorded"),
       to:listText(item.to, ru, ru ? "не записано" : "not recorded"),
@@ -567,7 +588,7 @@ class Component extends DCLogic {
       agentID:milestoneIdentityResult.agentID,
       agentLabel:milestoneIdentityResult.agentLabel,
       agentModel:milestoneIdentityResult.agentModel,
-      avatarMono:String(milestoneActorName || "?").slice(0, 2).toUpperCase(),
+      avatarMono:milestoneIdentityResult.avatarMono || String(milestoneActorName || "?").slice(0, 2).toUpperCase(),
       systemSelf:!latestActor.name && !!latestActor.system,
       transitionResult:milestoneResult,
       // The actor's form: this row names a person, so it reads "опубликовал".
@@ -720,7 +741,10 @@ class Component extends DCLogic {
     const noHumanMove = aggregates.noHumanMove || { items:[], window:{} };
     const youAwait = aggregates.youAwait || { items:[], window:{} };
     const linesOffCurrent = aggregates.linesOffCurrent || { items:[], window:{} };
-    const needItems = needYou.items || [];
+    // The Overview list is the move set (federation-2026-12 P3): what needs a
+    // move, selected and counted in Go. needYou stays the stat tile's number.
+    const needMove = aggregates.needMove || { items:[], window:{}, yourMove:0, blocked:0, overdue:0, rest:0 };
+    const needItems = needMove.items || [];
     const windows = data.windows || {};
     const windowTotal = window => window && window.total != null ? window.total : (ru ? "неизвестно" : "unknown");
     const valueOf = set => set.window && set.window.total;
@@ -753,7 +777,7 @@ class Component extends DCLogic {
       { label:ru ? "Детали документов" : "Artifact details", value:windowTotal(windows.artifactDetails) }
     ];
     const ovRows = needItems.map(item => this.attentionRow(item, data, ru, actions));
-    const attentionEmpty = needYou.window && needYou.window.total === 0;
+    const attentionEmpty = needMove.window && needMove.window.total === 0;
     const attentionPrefixMissing = !attentionEmpty && !needItems[0];
     const timelineWindow = operational.timeline_window || {};
     const timelineBound = windowSentence(timelineWindow, ru);
@@ -786,8 +810,17 @@ class Component extends DCLogic {
       attentionTitle:ru ? "Требуют вашего внимания" : "Needs your attention",
       attentionSub:attentionEmpty
         ? (ru ? "Сейчас ни один документ не требует решения человека." : "No document currently needs a human decision.")
-        : (ru ? "Только блокировки, ожидающие согласования и просроченные документы." : "Only blocks, pending approvals, and overdue documents."),
-      attentionCount:String(valueOf(needYou) == null ? (ru ? "неизвестно" : "unknown") : valueOf(needYou)),
+        : (ru ? "Только документы, где нужен чей-то ход: ваш, блокировка или просрочка." : "Only documents that need a move: yours, blocked, or overdue."),
+      attentionCount:String(valueOf(needMove) == null ? (ru ? "неизвестно" : "unknown") : valueOf(needMove)),
+      attentionKinds:ru
+        ? "Ваш ход: " + (needMove.yourMove || 0) + " · Заблокировано: " + (needMove.blocked || 0) + " · Просрочено: " + (needMove.overdue || 0)
+        : "Your move: " + (needMove.yourMove || 0) + " · Blocked: " + (needMove.blocked || 0) + " · Overdue: " + (needMove.overdue || 0),
+      attentionWindowText:windowSentence(needMove.window, ru),
+      hasAttentionRest:(needMove.rest || 0) > 0,
+      attentionRestText:ru
+        ? "Ещё " + needMove.rest + " открытых, где ход не нужен — открыть список"
+        : needMove.rest + " more open, no move needed — open the list",
+      goRest:() => { if (actions.navigate) actions.navigate("work", { workTab:"incoming", workState:"open", workType:"all", workDue:false }); },
       ovRows,
       attentionEmpty:attentionEmpty || attentionPrefixMissing,
       attentionEmptyTitle:attentionPrefixMissing

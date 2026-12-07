@@ -334,6 +334,7 @@ func TestViewModelMappingToThreadViewSentinels(t *testing.T) {
 			WaitingOn:   []string{"checkout"}, YourMove: true, ExpectedTransition: "accept", Why: "why-sentinel", HumanGate: "G3",
 			Outcome: fold.OutcomeOpen, Terminal: true, StateSince: at, StateBy: "atlas", StateEvent: "01STATE",
 			OperationalItems: []cache.OperationalItem{{Name: "endpoint", State: cache.OperationalStateReady}},
+			Holder:           "holder-sentinel", HolderSince: at, AnsweredWithoutAccept: true,
 		}},
 		Flags:      []cache.ThreadFlag{{Kind: "flag-sentinel", Subject: "XW-sentinel", EventULID: "01FLAG", Consistency: consistency}},
 		Unresolved: []cache.UnresolvedFact{{Kind: "parent", ID: "XW-missing"}},
@@ -397,6 +398,9 @@ func TestViewModelMappingToThreadViewSentinels(t *testing.T) {
 		{"OpenItem.Terminal", got.OpenItems[0].Terminal, result.OpenItems[0].Terminal}, {"OpenItem.StateSince", got.OpenItems[0].StateSince, result.OpenItems[0].StateSince},
 		{"OpenItem.StateBy", got.OpenItems[0].StateBy, result.OpenItems[0].StateBy}, {"OpenItem.StateEvent", got.OpenItems[0].StateEvent, result.OpenItems[0].StateEvent},
 		{"OpenItem.OperationalItems", got.OpenItems[0].OperationalItems, result.OpenItems[0].OperationalItems},
+		{"OpenItem.Holder", got.OpenItems[0].Holder, result.OpenItems[0].Holder},
+		{"OpenItem.HolderSince", got.OpenItems[0].HolderSince, result.OpenItems[0].HolderSince},
+		{"OpenItem.AnsweredWithoutAccept", got.OpenItems[0].AnsweredWithoutAccept, result.OpenItems[0].AnsweredWithoutAccept},
 		{"ThreadFlag", got.Flags[0], ThreadViewFlag{Kind: "flag-sentinel", Subject: "XW-sentinel", EventULID: "01FLAG", Consistency: consistency}},
 		{"UnresolvedFact", got.Unresolved[0], ThreadUnresolvedRef{Kind: "parent", ID: "XW-missing"}},
 		{"Deliveries", got.Deliveries, ProjectDeliveries(result.Deliveries)},
@@ -435,6 +439,7 @@ func TestViewModelMappingToItemSentinels(t *testing.T) {
 		YourMove: true, WaitingOn: []string{"atlas"}, ExpectedTransition: "approve", Why: "why-sentinel",
 		HumanGate: "G3", RuleIdentity: rule,
 		OperationalItems: []cache.OperationalItem{{Name: "endpoint", State: cache.OperationalStateReady}},
+		Holder:           "holder-sentinel", HolderSince: moved, AnsweredWithoutAccept: true,
 	}
 
 	got := toItem(source, now, "atlas", openItemIndex{})
@@ -457,6 +462,8 @@ func TestViewModelMappingToItemSentinels(t *testing.T) {
 		{"ExpectedTransition", got.ExpectedTransition, source.ExpectedTransition}, {"Why", got.Why, source.Why},
 		{"HumanGate", got.HumanGate, source.HumanGate}, {"RuleIdentity", got.RuleIdentity, source.RuleIdentity},
 		{"OperationalItems", got.OperationalItems, source.OperationalItems}, {"ReasonSentence", got.ReasonSentence, attentionSentence(source)},
+		{"Holder", got.Holder, source.Holder}, {"HolderSince", got.HolderSince, source.HolderSince},
+		{"AnsweredWithoutAccept", got.AnsweredWithoutAccept, source.AnsweredWithoutAccept},
 	}
 	for _, check := range checks {
 		assertMappedValue(t, "toItem", check.field, check.got, check.want)

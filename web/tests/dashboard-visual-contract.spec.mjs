@@ -163,7 +163,7 @@ async function openManifestCard(page, kind, locale) {
     // reaching the handler and the card silently never opens. This is the
     // same two-step the deep-link test below uses, which is the one that
     // proved it works.
-    const target = await page.evaluate(() => window.A2A_DEMO.aggregates.needYou.items[0]);
+    const target = await page.evaluate(() => window.A2A_DEMO.aggregates.needMove.items[0]);
     await page.getByRole('button', {
       name: `${locale === 'ru' ? 'Открыть карточку: ' : 'Open card: '}${target.title}`, exact: true,
     }).getByText(target.title, { exact: true }).click();
@@ -378,6 +378,14 @@ async function exerciseRefreshCard(page, { locale, gone }) {
     ...initial.aggregates.needYou,
     items: [target],
     window: { shown: 1, total: 1, truncated: false },
+  };
+  // The Overview list is the move set (federation-2026-12 P3), so the seed
+  // has to reach it as well as the stat tile's needYou.
+  initial.aggregates.needMove = {
+    ...initial.aggregates.needMove,
+    items: [target],
+    window: { shown: 1, total: 1, truncated: false },
+    yourMove: 1, blocked: 0, overdue: 0, rest: 0,
   };
   const refreshedTitle = `P15 refreshed ${target.title}`;
   next.operational.revision = NEXT_REVISION;
@@ -809,7 +817,7 @@ test('item card DOM is identical from Overview and a deep link', async ({ page }
   // item in specs/03-interaction-model.md's Amendments and this phase's
   // plan log.
   await openDashboard(page, { theme: 'light', locale: 'en', viewport: DESKTOP });
-  const target = await page.evaluate(() => window.A2A_DEMO.aggregates.needYou.items[0]);
+  const target = await page.evaluate(() => window.A2A_DEMO.aggregates.needMove.items[0]);
   await page.getByRole('button', { name: `Open card: ${target.title}`, exact: true })
     .getByText(target.title, { exact: true }).click();
   const overviewCard = page.locator('[data-card-kind="item"]');
@@ -1152,6 +1160,14 @@ test('dashboard card titles keep the deliberate detail > normal > teaser hierarc
       items: [item],
       window: { shown: 1, total: 1, truncated: false },
     };
+    // The Overview list is the move set (federation-2026-12 P3), so the seed
+    // has to reach it as well as the stat tile's needYou.
+    demo.aggregates.needMove = {
+      ...demo.aggregates.needMove,
+      items: [item],
+      window: { shown: 1, total: 1, truncated: false },
+      yourMove: 1, blocked: 0, overdue: 0, rest: 0,
+    };
   });
   await openDashboard(page, { theme: 'light', locale: 'en', viewport: DESKTOP });
 
@@ -1183,7 +1199,7 @@ test('dashboard card titles keep the deliberate detail > normal > teaser hierarc
   // a door that still opens one — Overview's attention row, which this test's
   // own fixture mutation already reduced to the single work_request item.
   await page.getByRole('button', { name: 'Overview', exact: true }).click();
-  const detailTarget = await page.evaluate(() => window.A2A_DEMO.aggregates.needYou.items[0]);
+  const detailTarget = await page.evaluate(() => window.A2A_DEMO.aggregates.needMove.items[0]);
   await page.getByRole('button', { name: `Open card: ${detailTarget.title}`, exact: true })
     .getByText(detailTarget.title, { exact: true }).click();
   const detailTitle = page.locator('[data-card-modal] .a2a-detail-title').first();
@@ -1222,6 +1238,14 @@ test('type and status badges share one small-badge geometry contract', async ({ 
       ...demo.aggregates.needYou,
       items: [item],
       window: { shown: 1, total: 1, truncated: false },
+    };
+    // The Overview list is the move set (federation-2026-12 P3), so the seed
+    // has to reach it as well as the stat tile's needYou.
+    demo.aggregates.needMove = {
+      ...demo.aggregates.needMove,
+      items: [item],
+      window: { shown: 1, total: 1, truncated: false },
+      yourMove: 1, blocked: 0, overdue: 0, rest: 0,
     };
   });
   await openDashboard(page, { theme: 'dark', locale: 'ru', viewport: DESKTOP });
