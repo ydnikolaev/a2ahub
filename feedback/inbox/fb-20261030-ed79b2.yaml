@@ -28,4 +28,10 @@ resolution: >-
     gives a shell loop that re-arms on 124 itself, so a quiet deadline no
     longer costs an agent turn. Asks 2 and 3 are deferred as new wait
     semantics; the record stays accepted for them.
+
+    Fixed on main 2026-12-07 in b2620adf (federation-2026-12 P5): asks 2 and 3.
+    `a2a wait --until-event` re-arms internally and exits only on an event or a
+    failure; in both modes a selected space that fails three observations in a
+    row ends the wait at once with exit 3. watch.md step 2 uses it. Ships with
+    0.27.6 (RN-02706-7); flip to shipped then.
 status: accepted

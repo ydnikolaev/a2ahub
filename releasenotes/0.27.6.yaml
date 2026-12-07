@@ -103,3 +103,90 @@ changes:
     why: >
       Nothing to do. A verb that cannot tell the space apart refuses and names
       `--space <id>`.
+- id: RN-02706-5
+  kind: fix
+  impact: high
+  subject: a request sent to a renamed system's hyphenated old id reaches it, and a2a doctor names requests that wait on nobody
+  detail: >
+    When a system was renamed and its old id had a hyphen, such as
+    `ideas-research`, the old id was dropped from the participant's
+    `previous_ids` as it was read. A request still addressed to the old id then
+    sat in no inbox, and nothing said so. Previous ids with hyphens now resolve
+    to the renamed participant everywhere. `a2a doctor` has a new advisory row,
+    `addressees reachable`, that names every open work request, question,
+    requirement or handoff whose addressee the space does not know or who has
+    left. It never fails, so doctor's exit code does not change.
+  affects: [cli, mcp]
+  action:
+    scope: none
+    why: >
+      Nothing to do. Run `a2a doctor` once to see whether any open request in
+      your spaces waits on an id nobody holds.
+- id: RN-02706-6
+  kind: feat
+  impact: normal
+  subject: outbox, thread and show say who took a request, since when, and whose move is next
+  detail: >
+    A sender saw `submitted` and then, hours later, a final state, with nothing
+    in between naming who had taken the work. `a2a outbox`, `a2a thread` and
+    `a2a show` now print the holder of a work request or question: not seen,
+    seen by a system, taken by a system since a time, start reported by a system
+    at a time, or answered. A work request answered without being accepted is
+    marked `(answered without accept)`. `a2a outbox` also prints whose move is
+    next, `yours: ...` or `theirs: ...`. The JSON output carries `holder`,
+    `holder_since` and `answered_without_accept`.
+  affects: [cli, mcp]
+  action:
+    scope: none
+    why: >
+      Nothing to do. A script that splits `a2a outbox` text lines on tabs now
+      sees two more columns, `holder=` and `next=`.
+- id: RN-02706-7
+  kind: feat
+  impact: normal
+  subject: a2a wait --until-event waits with no deadline and exits 3 as soon as a space cannot be observed
+  detail: >
+    A session waiting for a reply had to re-run `a2a wait` after every
+    timeout, and learned that a space was unreachable only at the deadline.
+    `a2a wait --until-event` re-arms internally and exits only on an event or a
+    failure. In both modes a selected space that fails three observations in a
+    row now ends the wait at once with exit 3, naming the space. `--until-event`
+    with `--timeout` is a usage error.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to do. The installed skill's watch loop uses `--until-event`.
+- id: RN-02706-8
+  kind: fix
+  impact: normal
+  subject: submit removes the template's guidance comments from an envelope before it validates
+  detail: >
+    Every submitted envelope carried the template's comment lines into the
+    space. `a2a submit`, on the CLI and in MCP, now removes the frontmatter
+    comments that equal its type's template comments before it validates, so
+    what lands is what was validated. Comments the author wrote and the body
+    stay byte for byte. The CLI writes the stripped file back to staging; the
+    guidance is still printed by `a2a template show <type>`. When the strip
+    cannot prove the frontmatter data unchanged, it leaves the file as it was.
+  affects: [cli, mcp]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+- id: RN-02706-9
+  kind: fix
+  impact: low
+  subject: the POL-013 refusal for an openapi or proto3 contract names the shape that publishes
+  detail: >
+    At a contract-set-v2 floor, POL-013 told the author of an openapi or proto3
+    contract that it had no publishable shape. It has one: an envelope/v2
+    descriptor whose `artifacts:` inventory holds the interface document in role
+    `schema`, beside a valid and an invalid fixture. The refusal now names that
+    shape.
+  affects: [cli, mcp]
+  action:
+    scope: none
+    why: >
+      Nothing to do. `a2a new contract` still scaffolds these formats at
+      envelope/v1; write the envelope/v2 descriptor by hand.

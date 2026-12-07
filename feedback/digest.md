@@ -209,3 +209,8 @@ release flip, not a re-triage.
 - fb-20261120-b546bc (bug, still accepted): fixed in 02b5b782 (RN-02706-1)
 - fb-20261204-a24f26 (bug, still accepted): fixed in 460b5fd2 (RN-02706-2)
 - fb-20261204-1f37b6 (bug, still accepted): fixed in c86f76ea (RN-02706-3)
+
+## 2026-12-07 Fixed on main — federation-2026-12 wave 1
+
+- fb-20261030-ed79b2 (still accepted): asks 2 and 3 fixed in b2620adf (RN-02706-7)
+- fb-20260802-e6d436 (still accepted): the format half fixed in 4ca4ce6a (RN-02706-9); authoring remains

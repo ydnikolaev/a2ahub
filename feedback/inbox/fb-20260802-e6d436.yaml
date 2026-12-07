@@ -55,6 +55,17 @@ resolution: |-
     no active phase owns the remaining half, and a backlog row that says so beats a ref that
     names a dead home. Giving openapi and proto3 a publishable carried set is a wire-format
     decision nobody has priced. Related: fb-20260806-3539ac.
+
+
+    UPDATE 2026-12-07 (federation-2026-12 P7, 4ca4ce6a). The open half above was
+    wrong in the code's own terms: an openapi-3.x contract publishes at a
+    contract-set-v2 floor as an envelope/v2 descriptor whose `artifacts:` holds the
+    OpenAPI document in role `schema` beside a valid and an invalid fixture;
+    internal/e2e/testdata/t3/contract_openapi_carried_set.txtar publishes, adopts and
+    materializes it byte for byte. The POL-013 refusal now names that shape instead of
+    "no publishable shape". What remains is authoring only: `a2a new contract` still
+    scaffolds these formats at envelope/v1. Ships with 0.27.6 (RN-02706-9); flip to
+    shipped then.
 severity: major
 status: accepted
 summary: |-
