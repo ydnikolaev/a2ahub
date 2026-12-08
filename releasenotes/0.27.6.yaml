@@ -285,3 +285,20 @@ changes:
     why: >
       A request's history can be read wherever the dashboard lists it, even
       with no server running.
+- id: RN-02706-13
+  kind: fix
+  impact: normal
+  subject: a2a init starts a new repository's adoption clock at the running binary
+  detail: >
+    On a first onboarding, `a2a init` wrote the system and its spaces but no
+    `adapted_through`, so a freshly joined repository was told it had never
+    recorded adoption and owed every step since v0.2.0. `a2a init` now records
+    the running binary's version when it creates `.a2a/config.yaml`. A re-init
+    keeps the clock that is already there.
+  affects: ["a2a init", "a2a adapt"]
+  action:
+    scope: none
+    why: >
+      Nothing to do for a new repository. A repository onboarded earlier with no
+      `adapted_through` sets it by hand to the release that onboarded it, runs
+      `a2a adapt`, and records `a2a adapt --done`.

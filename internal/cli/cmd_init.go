@@ -320,6 +320,11 @@ func (c *InitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		// right after `a2a adapt --done` recorded that it had.
 		cfg.AdaptedThrough = existing.AdaptedThrough
 		cfg.AdaptedAhead = existing.AdaptedAhead
+	} else {
+		// A first onboarding starts the clock at this binary: nothing released
+		// before the repository joined is owed by it. Left unset, every verb
+		// walked it from v0.2.0 (XW-pixbang-20261208-53f9).
+		cfg.AdaptedThrough = c.Version
 	}
 
 	// FIX B runs before the idempotent short-circuit so a repeat `a2a

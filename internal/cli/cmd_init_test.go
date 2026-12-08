@@ -94,6 +94,32 @@ func TestInitIdempotentRerun(t *testing.T) {
 	}
 }
 
+// TestInitStartsTheAdoptionClockAtThisBinary: a first onboarding records the
+// running binary's version, so a new repository owes nothing released before
+// it joined (XW-pixbang-20261208-53f9).
+func TestInitStartsTheAdoptionClockAtThisBinary(t *testing.T) {
+	t.Parallel()
+	cfgPath := filepath.Join(t.TempDir(), ".a2a", "config.yaml")
+	io, out, errOut := newIO()
+	cmd := cli.NewInitCommand(cfgPath)
+	cmd.Version = "0.27.6"
+	code := cmd.Run(context.Background(), []string{
+		"--system", "axon",
+		"--space", "https://example.invalid/org/space.git",
+		"--no-skill", "--no-skill-link", "--no-agents-pointer",
+	}, io)
+	if code != 0 {
+		t.Fatalf("Run: code=%d stdout=%s stderr=%s", code, out.String(), errOut.String())
+	}
+	cfg, err := space.LoadProjectConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadProjectConfig: %v", err)
+	}
+	if cfg.AdaptedThrough != "0.27.6" || len(cfg.AdaptedAhead) != 0 {
+		t.Fatalf("clock = %q %v, want 0.27.6 and no ahead set", cfg.AdaptedThrough, cfg.AdaptedAhead)
+	}
+}
+
 // TestInitPreservesTheAdoptionClock: a re-init that rewrites the config must
 // keep what `a2a adapt --done` recorded, or every verb tells the repository it
 // never adopted anything (D-043).
@@ -109,7 +135,9 @@ func TestInitPreservesTheAdoptionClock(t *testing.T) {
 		t.Fatalf("seed config: %v", err)
 	}
 	io, out, errOut := newIO()
-	code := cli.NewInitCommand(cfgPath).Run(context.Background(), []string{
+	cmd := cli.NewInitCommand(cfgPath)
+	cmd.Version = "0.27.9" // a newer binary must still not move a recorded clock
+	code := cmd.Run(context.Background(), []string{
 		"--system", "axon",
 		"--space", "https://example.invalid/org/new.git",
 		"--no-skill", "--no-skill-link", "--no-agents-pointer",
