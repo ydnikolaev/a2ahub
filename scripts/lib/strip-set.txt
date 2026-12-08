@@ -38,6 +38,10 @@
 .mate/
 AGENTS.md
 CLAUDE.md
+# This checkout's own a2a membership: its adoption clock (a2a doctor's
+# `adoption` row wants it tracked) and a space path local to this machine.
+# Never part of the product.
+.a2a/config.yaml
 
 # Planning. Tracked here, PENDING untrack (classify-guard's PENDING_DIRS).
 docs/

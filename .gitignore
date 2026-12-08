@@ -17,9 +17,12 @@
 /docs/inbox/a2a-claude-design-v3-prompt.md
 /docs/inbox/public-site-discovery-performance-spec.md
 
-# Local a2a runtime state (config + cache + generated dashboard) — created when
-# you run the dev `a2a` from this repo; never committed.
-/.a2a/
+# Local a2a runtime state (cache, staging, generated dashboard) — created when
+# you run the dev `a2a` from this repo; never committed. The config is the
+# exception: it holds the adoption clock (`adapted_through`), so it is tracked
+# (stripped from the public projection by scripts/lib/strip-set.txt).
+/.a2a/*
+!/.a2a/config.yaml
 
 # macOS
 .DS_Store
