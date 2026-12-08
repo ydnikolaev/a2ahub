@@ -58,7 +58,7 @@ changes:
   action:
     scope: local
     detect:
-    - "! git grep -nE 'a2a contract (publish|preflight)' -- '*.sh' '*.bash' '*.mk' '*Makefile' '*.yml' '*.yaml' '*.py' '*.toml' '*.json' | grep -v -- '--space'"
+    - "! git grep -nE '(^|[;&|(]|run:)[[:space:]]*a2a contract (publish|preflight)' -- '*.sh' '*.bash' '*.mk' '*Makefile' '*.yml' '*.yaml' '*.py' '*.toml' '*.json' | grep -v -- '--space'"
     why: >
       A script that runs the first `a2a contract publish` or `preflight` in a
       project with several connected spaces must add `--space <id>`. A project
