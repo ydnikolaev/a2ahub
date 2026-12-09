@@ -145,6 +145,10 @@ docs/reports/**
 docs/_templates/**
 docs/backlog.md
 docs/validator-backlog.md
+
+# The devkit adoption doc (devkit-adoption-2026-12): read by `devkit migrate
+# check|baseline|parity` and by people, never by a project gate.
+docs/devkit-adoption.md
 docs/handoff-*.md
 
 # Repo furniture and release/scan configuration. `.goreleaser.yaml`,
