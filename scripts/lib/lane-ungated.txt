@@ -77,9 +77,12 @@ integrations/macos-notifier/**
 integrations/vscode/**
 
 # The harness the agents LOAD — skills, rules, doctrines, lock files, provider
-# surfaces. Delivered by `mate fleet pull`, never committed here (see
-# .gitignore's DENY block), and no gate inside `check` reads it.
-# .agents/scripts/** is the exception and is claimed by harness-teeth.
+# surfaces. .claude/** is tracked in the private repo and stripped at publish
+# (D-2, devkit-adoption-2026-12); no gate inside `check` reads it —
+# scripts/lib/gate-lib.sh writes .claude/.telemetry/, which is local state, and
+# reads nothing there. The rest is delivered by `mate fleet pull`, never
+# committed here (see .gitignore's DENY block), and no gate inside `check` reads
+# it either. .agents/scripts/** is the exception and is claimed by harness-teeth.
 .claude/**
 .mate/**
 .codex/**
@@ -87,6 +90,16 @@ integrations/vscode/**
 .agents/skills/**
 .agents/rules/**
 .agents/doctrine/**
+
+# Agent prose, tracked privately and stripped at publish (D-2). No gate inside
+# `check` reads it: classify-guard and strip-set.txt name the path and never open
+# the file.
+CLAUDE.md
+
+# devkit's answers file, tracked privately and stripped at publish (D-2). Devkit's
+# render reads it; no gate inside `check` does. The projection phase excludes it
+# (`!.copier-answers.devkit.yml`), so this line hides no covered path.
+.copier-answers.devkit.yml
 
 # Archived audit records and inbox prose under the architecture plan. The
 # LIVE plan corpus — docs/the-plan/plan/** — is claimed by

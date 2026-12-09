@@ -1,6 +1,20 @@
-# Agent runtime state — regenerated locally, never shared
+# Agent runtime state — regenerated locally, never shared. The paths named here
+# are the machine-local state classify-guard's LOCAL_STATE class holds: never
+# tracked, and check 3 refuses the day one stops being ignored.
 .claude/.telemetry/
 .claude/settings.local.json
+.claude/launch.json
+.claude/worktrees/
+# a2a's own skill link (internal/surface/link.go) and its state dir.
+.claude/skills/a2a*
+.a2a?*/
+# Machine-local overrides, anywhere in the tree (devkit-adoption LR-2).
+*.local.*
+
+# Tool caches that follow any Python or Node tree the harness renders.
+__pycache__/
+*.pyc
+node_modules/
 
 # Built binaries (produced by `go build` / e2e smoke — never committed)
 /a2a
@@ -33,16 +47,19 @@
 
 # ── publish boundary: private harness ─────────────────────────────────────────
 # SSOT of this list is scripts/classify-guard.sh; the guard asserts the two
-# agree. Harness is delivered by `mate fleet pull`, never committed. docs/
-# (planning) is deferred to P6 — not yet added here (still tracked, PENDING).
+# agree. The mate harness below is delivered by `mate fleet pull`, never
+# committed (the guard's DENY class). .claude/ and CLAUDE.md are NOT here: they
+# are tracked in the private repo and stripped at publish since D-2 (the guard's
+# PRIVATE_TRACKED and PRIVATE_ONLY_FILES classes), so check 3 requires them NOT
+# ignored. docs/ (planning) is deferred to P6 — not yet added here (still
+# tracked, PENDING).
 .agents/
-.claude/
 .codex/
 .mate/
 .sporo/
 AGENTS.md
-CLAUDE.md
 scripts/*
+!scripts/kit/
 !scripts/install.sh
 !scripts/dev-install.sh
 !scripts/deliver.sh
@@ -172,6 +189,7 @@ scripts/tests/*
 !scripts/tests/check_loop_reachability_test.sh
 !scripts/tests/check_loop_coverage_test.sh
 !scripts/tests/classify_guard_test.sh
+!scripts/tests/classify_guard_private_tracked_test.sh
 !scripts/tests/check_skill_citations_test.sh
 !scripts/tests/check_render_ledger_test.sh
 !scripts/tests/check_usage_workflow_test.sh

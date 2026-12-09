@@ -1981,11 +1981,19 @@ if [ "$MODE" = logic-e2e ]; then
 fi
 
 if [ "$MODE" = harness ]; then
+  # mk/**, .devkit/** and config/** are make's own inputs, like the two makefiles
+  # above them: Makefile's `-include mk/*.mk` makes every make-run phase read mk/,
+  # and the rendered GNUmakefile and the kit's make read .devkit/config.env and
+  # config/check-map (D-2, devkit-adoption-2026-12). A claim over a path that does
+  # not exist yet judges nothing, and no later commit has to remember to move it.
   # lane-inputs:
   #   scripts/**
   #   .agents/scripts/**
   #   Makefile
   #   GNUmakefile
+  #   mk/**
+  #   .devkit/**
+  #   config/**
   #   docs/runbooks/publish-to-public.sh
   run_phase harness-teeth env A2A_STAGES_SINK="$(stages_sink)" RUN_TREE="${RUN_TREE:-}" make --no-print-directory _harness-check
   exit 0
@@ -2061,6 +2069,11 @@ if [ "$MODE" = projection ]; then
   #   !.mate/**
   #   !AGENTS.md
   #   !CLAUDE.md
+  #   !.devkit/**
+  #   !config/**
+  #   !mk/**
+  #   !scripts/kit/**
+  #   !.copier-answers.devkit.yml
   # lane-tier: ship
   # lane-reads-opaque: check-projection.sh reads its path set out of
   #   scripts/lib/strip-set.txt at runtime, not a literal in this window —

@@ -2,9 +2,13 @@
 # classify-guard.sh — the publish-boundary gate (make-ABI: wired into `make check`
 # and `make check-validators`).
 #
-# Invariant: the a2ahub repo tracks ONLY public (product) paths, and every
+# Invariant: the a2ahub repo tracks ONLY public (product) paths — plus the
+# private-but-tracked classes below, stripped at publish — and every
 # top-level entry in the working tree is EXPLICITLY classified — public (ALLOW),
-# private (DENY), pending-untrack (PENDING), or ephemeral (IGNORE). A new,
+# private (DENY), tracked-here-stripped-at-publish (PRIVATE_TRACKED and
+# PRIVATE_ONLY_FILES, derived from strip-set.txt), machine-local (LOCAL_STATE:
+# never tracked, must be ignored), pending-untrack (PENDING), or ephemeral
+# (IGNORE). A new,
 # unclassified entry is a RED: it forces a public/private decision instead of
 # silently defaulting to whatever git happens to do. This is the "never forget
 # to classify" guarantee.
@@ -86,7 +90,12 @@ elif [ -f "$PUBLISHER" ]; then
     grep -oE -- '--path [^ )]+' | sed 's/^--path //' || true)"
 fi
 
-# ── SSOT of the public/private boundary. ──────────────────────────────────────────
+flag() { printf '  \033[31m✗\033[0m %s\n' "$1" >&2; fail=1; }
+note() { printf '  \033[33m•\033[0m %s\n' "$1" >&2; }
+in_list() { local n=$1; shift; local x; for x in "$@"; do [ "$x" = "$n" ] && return 0; done; return 1; }
+top() { printf '%s' "${1%%/*}"; }
+
+# ── SSOT of the public/private boundary.──────────────────────────────────────────
 # Every DENY entry MUST also be in .gitignore — check 3 asserts it, so the two can
 # never drift into a leak. PENDING entries are deliberately NOT required to be
 # gitignored (see docs/ above) until they graduate to DENY.
@@ -202,6 +211,9 @@ PUBLIC_VALIDATOR_FILES=(
   scripts/tests/check_loop_reachability_test.sh
   scripts/tests/check_loop_coverage_test.sh
   scripts/tests/classify_guard_test.sh
+  # devkit-adoption-2026-12 PUBLISH-BOUNDARY: the teeth of the tracked-here,
+  # stripped-at-publish class. PUBLIC because its gate is.
+  scripts/tests/classify_guard_private_tracked_test.sh
   # answers-that-hold-2026-08 P3. PUBLIC for the reason the P11/P12 pair above
   # is: the gate's whole universe is the SHIPPED binary's own
   # `__catalog --surfaces --json`, its comparand is schemas/render-ledger.yaml
@@ -223,9 +235,20 @@ PUBLIC_VALIDATOR_FILES=(
   scripts/tests/check_pipefail_early_exit_test.sh
 )
 ALLOW_FILES=( server.json .gitignore .golangci.yml .goreleaser.yaml .gitleaks.toml .govulncheck-allow.txt Makefile GNUmakefile SECURITY.md README.md LICENSE NOTICE go.mod go.sum cc-coverage.yaml scripts/install.sh scripts/dev-install.sh scripts/deliver.sh scripts/lib/tree-identity.sh scripts/lib/harness-run.sh scripts/lib/projection-tree.sh scripts/e2e-authoring-smoke.sh scripts/classify-guard.sh scripts/release-preflight.sh scripts/check-release-notes-freshness.sh scripts/check-flaky-tests.sh scripts/lib/flaky-tests.txt scripts/check-roadmap-release-decisions.sh scripts/check-provider-tier-deferral.sh scripts/check-unmeasured-reach.sh scripts/bump-space-template.sh scripts/check-gosec-scope.sh scripts/check-readme.sh scripts/dashboard-template-drift.sh scripts/check-view-vocabulary.sh scripts/check-pendency-uniqueness.sh scripts/check-loop-coverage.sh scripts/check-human-gates.sh scripts/check-loop-reachability.sh scripts/check-prose-roster.sh scripts/check-prose-coverage.sh scripts/check-operational-confidence.sh scripts/check-error-codes.sh scripts/verify.sh scripts/build-release-cohort.sh scripts/build-mcpb.sh scripts/lib/mcpb-manifest.template.json scripts/rewrite-server-json.sh scripts/release-postflight.sh scripts/lib/strip-set.txt "${PUBLIC_VALIDATOR_FILES[@]}" )
-DENY_DIRS=( .agents .claude .codex .mate .sporo )   # scripts/ handled below (install.sh + e2e-authoring-smoke.sh are the public exceptions)
-DENY_FILES=( AGENTS.md CLAUDE.md )
+DENY_DIRS=( .agents .codex .mate .sporo )   # scripts/ handled below (install.sh + e2e-authoring-smoke.sh are the public exceptions)
+DENY_FILES=( AGENTS.md )
 PENDING_DIRS=( docs )   # deferred to P6 — tracked today, tolerated by check 1, classified by check 2, exempt from check 3.
+# LOCAL_STATE: machine-local state. NEVER tracked, and .gitignore MUST hide it.
+# A literal list like DENY — a boundary this file declares, never one read from
+# the tree under judgement. It sits INSIDE trees that are tracked here
+# (.claude/), so it cannot be derived from strip-set.txt and must be decided
+# before PRIVATE_TRACKED's note. A trailing "/" is a directory: the exact path
+# and everything under it (a2a creates `.claude/skills/a2ahub` as a symlink,
+# internal/surface/link.go). LOCAL_STATE_GLOB is the basename class `*.local.*`,
+# anywhere in the tree (devkit-adoption LR-2).
+LOCAL_STATE=( .claude/settings.local.json .claude/.telemetry/ .claude/launch.json .claude/worktrees/ .claude/skills/a2ahub/ )
+LOCAL_STATE_GLOB='*.local.*'   # read by is_local_state below (as a literal case pattern) and named in check 3
+LOCAL_STATE_GLOB_PROBE=config/_probe.local.env   # a path the class matches, for check 3
 # PRIVATE_ONLY_FILES: tracked HERE, deliberately stripped at publish. Same
 # shape as PENDING_DIRS (tracked, not published, so not required to be
 # gitignored) but permanent rather than deferred — these live inside an
@@ -233,25 +256,62 @@ PENDING_DIRS=( docs )   # deferred to P6 — tracked today, tolerated by check 1
 # guard would be lying about the boundary.
 #
 # DERIVED from STRIP_PATHS (scripts/lib/strip-set.txt, read above) — never a
-# second, hand-typed copy. Filtered to individual FILE entries (a
-# trailing "/" is a directory strip; those top-level dirs are already DENY_DIRS
-# or PENDING_DIRS and are resolved by check 1 before PRIVATE_ONLY_FILES is ever
-# consulted, so listing them here would be dead weight, not coverage). Until
-# this derivation, this WAS a hand-typed second copy, and it had already
-# drifted: it named scripts/check-notify-secrets.sh and
-# scripts/check-notify-workflow.sh as stripped when the publisher strips
-# neither — both ship, and the Makefile's private-gate guard printed "absent
-# (public checkout)" about files that are present.
+# second, hand-typed copy. Filtered to individual FILE entries minus DENY_FILES
+# (a DENY file is never tracked: listing it here let a force-tracked AGENTS.md
+# print a note and pass). A trailing "/" is a directory strip: it is the
+# PRIVATE_TRACKED list's concern, below. Until this derivation, this WAS a
+# hand-typed second copy, and it had already drifted: it named
+# scripts/check-notify-secrets.sh and scripts/check-notify-workflow.sh as
+# stripped when the publisher strips neither — both ship, and the Makefile's
+# private-gate guard printed "absent (public checkout)" about files that are
+# present.
+#
+# PRIVATE_TRACKED is the directory half, derived in the same loop: the strip
+# set's directory entries minus DENY_DIRS (untracked, ignored) minus PENDING_DIRS
+# (tracked, tolerated, not required un-ignored). What is left is tracked HERE,
+# stripped at publish, and must NOT be ignored (check 3) — `.claude .devkit
+# config mk scripts/kit` today (D-2). Entries are kept without the trailing "/".
 PRIVATE_ONLY_FILES=()
+PRIVATE_TRACKED=()
 if [ -n "$STRIP_PATHS" ]; then
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     case "$entry" in
-      */) continue ;;                      # directory strip — not this list's concern
-      *)  PRIVATE_ONLY_FILES+=("$entry") ;;
+      */)
+        in_list "${entry%/}" "${DENY_DIRS[@]}" "${PENDING_DIRS[@]}" && continue
+        PRIVATE_TRACKED+=("${entry%/}") ;;
+      *)
+        in_list "$entry" "${DENY_FILES[@]}" && continue
+        PRIVATE_ONLY_FILES+=("$entry") ;;
     esac
   done <<< "$STRIP_PATHS"
 fi
+
+# under_dir <path> <dir>: <path> is <dir> itself or anything beneath it, at a
+# path boundary (`.claude` is not `.claude-plugin`).
+under_dir() { local d="${2%/}"; [ "$1" = "$d" ] || [[ "$1" == "$d"/* ]]; }
+# private_tracked_dir <path>: sets PRIVATE_HIT to the PRIVATE_TRACKED directory
+# holding <path>. A global, not a printed value: check 1 calls this once per
+# tracked path, and a command substitution per path is a fork per path.
+PRIVATE_HIT=""
+private_tracked_dir() {
+  local d
+  for d in "${PRIVATE_TRACKED[@]:-}"; do
+    [ -n "$d" ] || continue
+    if under_dir "$1" "$d"; then PRIVATE_HIT="$d"; return 0; fi
+  done
+  return 1
+}
+# is_local_state <path>: <path> is a LOCAL_STATE entry, beneath one, or a
+# basename in the LOCAL_STATE_GLOB class.
+is_local_state() {
+  local e
+  for e in "${LOCAL_STATE[@]}"; do
+    under_dir "$1" "$e" && return 0
+  done
+  case "${1##*/}" in *.local.*) return 0 ;; esac   # LOCAL_STATE_GLOB, written out: a case pattern is a literal here
+  return 1
+}
 # .history is the editor's own local-history tree (VS Code writes timestamped
 # snapshots of edited files there). Ephemeral and machine-local like .DS_Store:
 # never tracked, never published, and it reappears the moment anyone edits a
@@ -259,26 +319,45 @@ fi
 # .artifacts is an agent tool's scratch tree (an empty .artifacts/browser
 # appeared at the repo root on 2026-10-27, written by no repo code). It is
 # local and ephemeral like .history: never tracked, never published.
-IGNORE=( .git a2a bin dist go.work go.work.sum coverage.out .DS_Store .env .a2a .history .artifacts )
+# .a2ahub is the a2a skill link's target dir (devkit harness.py:80-81 wants it
+# ignored): machine-local, outside every tracked tree, never tracked or published.
+IGNORE=( .git a2a bin dist go.work go.work.sum coverage.out .DS_Store .env .a2a .a2ahub .history .artifacts )
 
 fail=0
-flag() { printf '  \033[31m✗\033[0m %s\n' "$1" >&2; fail=1; }
-note() { printf '  \033[33m•\033[0m %s\n' "$1" >&2; }
-in_list() { local n=$1; shift; local x; for x in "$@"; do [ "$x" = "$n" ] && return 0; done; return 1; }
-top() { printf '%s' "${1%%/*}"; }
-
 # ── 1. No private path is tracked in this repo (the core teeth). ──────────────────
-# PENDING_DIRS are tolerated here (noted once, no fail) — DENY_DIRS/DENY_FILES fall
-# through to the generic flag below, same as any other unclassified path.
+# Decided in this order, so a path lands in exactly one class:
+#   ALLOW_FILES (public) → DENY (a flag, always) → LOCAL_STATE (a flag, always)
+#   → PRIVATE_ONLY_FILES / PRIVATE_TRACKED (a note) → ALLOW_DIRS, the scripts/
+#   branch, PENDING (a note, once per dir) and the generic flag.
+# DENY and LOCAL_STATE come before every note: PRIVATE_ONLY_FILES once held
+# AGENTS.md, and a note decided first let a force-tracked DENY file pass.
+# PRIVATE_TRACKED comes before the scripts/ branch because scripts/kit/ sits
+# under scripts/.
 pending_noted=()
+private_noted=()
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   in_list "$f" "${ALLOW_FILES[@]}" && continue
-  if in_list "$f" "${PRIVATE_ONLY_FILES[@]}"; then
+  t=$(top "$f")
+  if in_list "$t" "${DENY_DIRS[@]}" || in_list "$f" "${DENY_FILES[@]}"; then
+    flag "tracked but NOT public: $f  → 'git rm --cached $f' (private), or add it to ALLOW in scripts/classify-guard.sh (public)"
+    continue
+  fi
+  if is_local_state "$f"; then
+    flag "tracked machine-local state: $f  → 'git rm --cached $f'; local state is never committed (LOCAL_STATE in scripts/classify-guard.sh), and .gitignore must hide it"
+    continue
+  fi
+  if in_list "$f" "${PRIVATE_ONLY_FILES[@]:-}"; then
     note "private-only (tracked here, stripped at publish): $f"
     continue
   fi
-  t=$(top "$f")
+  if private_tracked_dir "$f"; then
+    if ! in_list "$PRIVATE_HIT" "${private_noted[@]:-}"; then
+      note "private-only (tracked here, stripped at publish): $PRIVATE_HIT/"
+      private_noted+=("$PRIVATE_HIT")
+    fi
+    continue
+  fi
   in_list "$t" "${ALLOW_DIRS[@]}" && continue
   if [ "$t" = scripts ]; then
     [ "$f" = "scripts/install.sh" ] && continue
@@ -320,6 +399,10 @@ done < <(git -c core.quotePath=false ls-files)
 # include dotfiles; nullglob makes an empty tree a clean no-op; neither yields
 # `.`/`..`. Scoped to this loop; check 3 below uses no globs.
 shopt -s dotglob nullglob
+private_tops=()
+for d in "${PRIVATE_TRACKED[@]:-}"; do
+  if [ -n "$d" ]; then private_tops+=("$(top "$d")"); fi
+done
 for e in *; do
   t=$(top "$e")
   in_list "$t" "${ALLOW_DIRS[@]}" && continue
@@ -327,6 +410,8 @@ for e in *; do
   in_list "$t" "${DENY_DIRS[@]}" && continue
   in_list "$e" "${DENY_FILES[@]}" && continue
   in_list "$t" "${PENDING_DIRS[@]:-}" && continue
+  in_list "$t" "${private_tops[@]:-}" && continue        # a PRIVATE_TRACKED directory's top segment
+  in_list "$e" "${PRIVATE_ONLY_FILES[@]:-}" && continue  # a top-level PRIVATE_ONLY_FILES entry
   [ "$t" = scripts ] && continue
   in_list "$t" "${IGNORE[@]}" && continue
   flag "UNCLASSIFIED top-level entry: $e  → decide public/private, add it to ALLOW or DENY in scripts/classify-guard.sh"
@@ -347,6 +432,29 @@ done
 for f in "${DENY_FILES[@]}"; do
   git check-ignore -q --no-index -- "$f" || flag "DENY file not ignored: $f  → add '$f' to .gitignore"
 done
+# The opposite direction (D-2): what is tracked HERE and stripped at publish must
+# NOT be ignored, else `git add` of the render refuses it and `-f` hides the leak
+# from every later check. PRIVATE_TRACKED directories are probed by a path
+# beneath them, the top-level PRIVATE_ONLY_FILES entries by the path itself.
+for d in "${PRIVATE_TRACKED[@]:-}"; do
+  [ -n "$d" ] || continue
+  if git check-ignore -q --no-index -- "$d/_probe"; then
+    flag "PRIVATE-TRACKED dir is ignored: $d/  → remove the rule that hides '$d/' from .gitignore (tracked here, stripped at publish)"
+  fi
+done
+for f in "${PRIVATE_ONLY_FILES[@]:-}"; do
+  case "$f" in ""|*/*) continue ;; esac   # top-level entries only; nested ones keep their own handling
+  if git check-ignore -q --no-index -- "$f"; then
+    flag "PRIVATE-ONLY file is ignored: $f  → remove the rule that hides '$f' from .gitignore (tracked here, stripped at publish)"
+  fi
+done
+# LOCAL_STATE is the other half: never tracked, so it must be ignored. A
+# directory entry is probed by a path beneath it, the glob class by one path.
+for e in "${LOCAL_STATE[@]}"; do
+  case "$e" in */) probe="${e}_probe" ;; *) probe="$e" ;; esac
+  git check-ignore -q --no-index -- "$probe" || flag "LOCAL_STATE not ignored: $e  → add it to .gitignore (machine-local state, never committed)"
+done
+git check-ignore -q --no-index -- "$LOCAL_STATE_GLOB_PROBE" || flag "LOCAL_STATE class not ignored: $LOCAL_STATE_GLOB (probe $LOCAL_STATE_GLOB_PROBE)  → add '$LOCAL_STATE_GLOB' to .gitignore"
 git check-ignore -q --no-index -- scripts/_probe || flag "scripts/ not ignored  → add 'scripts/*' to .gitignore"
 if git check-ignore -q --no-index -- scripts/install.sh; then
   flag "scripts/install.sh must stay PUBLIC  → add '!scripts/install.sh' to .gitignore"
@@ -551,7 +659,9 @@ if [ -n "$STRIP_PATHS" ]; then
     [ -n "$entry" ] || continue
     esc="$(printf '%s' "$entry" | sed -e 's/[.[\*^$()+?{}|]/\\&/g')"
     case "$entry" in
-      */) part="${esc}[A-Za-z0-9._/-]*" ;;   # directory strip: prefix match
+      # directory strip: a prefix match, anchored at a path boundary. Unanchored,
+      # `config/` matched inside `internal/config/x.go`, a path nobody strips.
+      */) part="(^|[^A-Za-z0-9._/-])${esc}[A-Za-z0-9._/-]*" ;;
       *)  part="${esc}" ;;                    # file strip: exact-name match
     esac
     strip_name_pattern="${strip_name_pattern:+$strip_name_pattern|}$part"
@@ -569,6 +679,10 @@ if [ -n "$strip_name_pattern" ]; then
     [ -f "$schema_file" ] || continue
     while IFS=: read -r lineno named; do
       [ -n "$lineno" ] || continue
+      # The boundary anchor above puts the one character before the path into
+      # the match unless the path starts the line. Every entry starts with a
+      # path character, so a first character outside that class is the boundary.
+      case "${named:0:1}" in [A-Za-z0-9._/-]) ;; *) named="${named#?}" ;; esac
       if in_list "$schema_file" "${frozen_schema_paths[@]:-}"; then
         note "frozen citation (schemas/published-v1.sha256 pins this file's bytes; tracked as debt in docs/backlog.md): $schema_file:$lineno names $named"
       else
