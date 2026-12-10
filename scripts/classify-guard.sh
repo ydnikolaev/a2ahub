@@ -259,7 +259,10 @@ fi
 # .artifacts is an agent tool's scratch tree (an empty .artifacts/browser
 # appeared at the repo root on 2026-10-27, written by no repo code). It is
 # local and ephemeral like .history: never tracked, never published.
-IGNORE=( .git a2a bin dist go.work go.work.sum coverage.out .DS_Store .env .a2a .history .artifacts )
+# .cache is devkit's lint cache dir (kit-go.mk writes golangci-lint's cache
+# under the main checkout's .cache from every linked worktree); it ignores
+# itself and is never tracked.
+IGNORE=( .git a2a bin dist go.work go.work.sum coverage.out .DS_Store .env .a2a .history .artifacts .cache )
 
 fail=0
 flag() { printf '  \033[31m✗\033[0m %s\n' "$1" >&2; fail=1; }
