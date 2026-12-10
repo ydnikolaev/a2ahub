@@ -17,7 +17,7 @@
 #
 # Other test seams (all default to the real thing):
 #   A2A_DELIVER_ROOT      the checkout to deliver (default: this script's repo)
-#   A2A_DELIVER_GOCACHE   GOCACHE for the build (default: $ROOT/.a2a/cache/go/build)
+#   A2A_DELIVER_GOCACHE   GOCACHE for the build (default: devkit's $HOME/.devkit/cache/go-build)
 #   A2A_DELIVER_GATE_CMD  the command that runs one commit-subject gate, called as
 #                         `$A2A_DELIVER_GATE_CMD <gate>` from $ROOT (default:
 #                         `make --no-print-directory -s`); the T2 warning below
@@ -181,7 +181,7 @@ pin_toolchain() {
   local v
   v="$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' "$ROOT/go.mod" 2>/dev/null)"
   [ -z "$v" ] || export GOTOOLCHAIN="go$v"
-  export GOCACHE="${A2A_DELIVER_GOCACHE:-$ROOT/.a2a/cache/go/build}"
+  export GOCACHE="${A2A_DELIVER_GOCACHE:-$HOME/.devkit/cache/go-build}"
   mkdir -p "$GOCACHE"
   export GOWORK=off
 }

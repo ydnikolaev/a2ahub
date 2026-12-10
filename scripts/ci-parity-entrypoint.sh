@@ -104,10 +104,11 @@ fi
 # exclusion, because reinstalling 350MB per run buys nothing and its absence is
 # not the fidelity being bought.
 echo "parity: removing untracked files — CI checks out, it does not inherit a working tree"
-# .a2a holds GOCACHE (see the Dockerfile's setup-go contract note). CI arrives
+# .cache holds GOCACHE (see the Dockerfile's setup-go contract note). CI arrives
 # with that cache restored by actions/setup-go, so keeping it IS the parity;
-# cleaning it would rebuild the world every run for no fidelity gained.
-git -C "$WORK" clean -ffdxq -e web/node_modules -e .a2a
+# cleaning it would rebuild the world every run for no fidelity gained. .a2a
+# holds verify.sh's own caches and stays for the same reason.
+git -C "$WORK" clean -ffdxq -e web/node_modules -e .a2a -e .cache
 # What provisioning below must leave alone. Compared, not asserted empty: a host
 # working tree with edits is a legitimate subject when iterating on a parity red.
 # --full-index because the bare form abbreviates the blob ids to a length git picks

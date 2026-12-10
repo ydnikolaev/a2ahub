@@ -38,6 +38,9 @@ node_modules/
 /.a2a/*
 !/.a2a/config.yaml
 
+# devkit's cache root: the lint cache and CI's Go build cache (LR-20).
+/.cache/
+
 # macOS
 .DS_Store
 .history/

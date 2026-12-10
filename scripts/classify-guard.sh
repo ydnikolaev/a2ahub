@@ -327,6 +327,8 @@ is_local_state() {
 # local and ephemeral like .history: never tracked, never published.
 # .a2ahub is the a2a skill link's target dir (devkit harness.py:80-81 wants it
 # ignored): machine-local, outside every tracked tree, never tracked or published.
+# .cache is devkit's cache root (cache-trim.sh's <checkout>/.cache/: the lint
+# cache, and CI's Go build cache, LR-20); never tracked or published.
 IGNORE=( .git a2a bin dist go.work go.work.sum coverage.out .DS_Store .env .a2a .a2ahub .history .artifacts .cache )
 
 fail=0

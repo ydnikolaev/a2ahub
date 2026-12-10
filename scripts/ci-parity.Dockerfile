@@ -137,7 +137,7 @@ RUN chmod +x /usr/local/bin/parity-entrypoint
 # the runner.
 #
 # The contract is all-or-nothing: verify.sh refuses GITHUB_ACTIONS=true unless
-# GITHUB_WORKSPACE is set AND GOCACHE is exactly $GITHUB_WORKSPACE/.a2a/cache/
+# GITHUB_WORKSPACE is set AND GOCACHE is exactly $GITHUB_WORKSPACE/.cache/
 # ci-go-build, which is the path actions/setup-go uses. Setting one without the
 # others is a refusal, by design.
 #
@@ -146,7 +146,7 @@ RUN chmod +x /usr/local/bin/parity-entrypoint
 ENV CI=true
 ENV GITHUB_ACTIONS=true
 ENV GITHUB_WORKSPACE=/work
-ENV GOCACHE=/work/.a2a/cache/ci-go-build
+ENV GOCACHE=/work/.cache/ci-go-build
 
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/parity-entrypoint"]
