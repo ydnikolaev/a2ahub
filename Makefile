@@ -69,6 +69,9 @@ CHECK_FULL :=     # check-full only: whole-tree suites no path selects
 LINT_ALL :=       # `make lint`: your own lint goals (static analysis only, no test)
 FMT_ALL :=        # `make fmt`: your own format-in-place goals
 CHECK_DOCKER :=   # check-docker: the container parity suite; empty on purpose, the parity container is its own docker target
+# kit-e2e reads E2E_DIR: web/ holds package.json and the one tracked playwright.config.mjs (LR-21).
+# No trailing comment on the value line: make would keep the spaces before it in the path.
+E2E_DIR := web
 -include mk/*.mk
 
 ifneq ($(GITHUB_ACTIONS),true)
