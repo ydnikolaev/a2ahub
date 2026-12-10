@@ -212,7 +212,7 @@ jobs:
     env:
       # setup-go restores this exact build cache; verify.sh accepts an external
       # cache only on GitHub and only at this checkout-owned CI path.
-      GOCACHE: ${{ github.workspace }}/.a2a/cache/ci-go-build
+      GOCACHE: ${{ github.workspace }}/.cache/ci-go-build
     steps:
       # fetch-depth: 0 — `check-feedback-corpus` RESOLVES COMMIT REFERENTS.
       # A record whose status is `shipped` may only name a commit or a version,
@@ -372,7 +372,7 @@ jobs:
     if: needs.changes.outputs.tier == 'lane'
     runs-on: ubuntu-latest
     env:
-      GOCACHE: ${{ github.workspace }}/.a2a/cache/ci-go-build
+      GOCACHE: ${{ github.workspace }}/.cache/ci-go-build
     steps:
       # fetch-depth: 0 — `check-feedback-corpus` RESOLVES COMMIT REFERENTS.
       # A record whose status is `shipped` may only name a commit or a version,

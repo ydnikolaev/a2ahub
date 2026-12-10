@@ -48,25 +48,23 @@
 # what this is NOT: vet type-checks the tagged tree, it does not RUN it —
 # `make live-e2e` is still the only thing that touches a real GitHub space.
 
-# EVERY `go` A TARGET RUNS WRITES INTO THE MAIN CHECKOUT'S CACHE, never into
-# ~/Library/Caches/go-build. scripts/verify.sh sets the same paths for the
-# gates it runs; this covers a gate or `make install` typed on its own. A
-# worktree resolves to the main checkout through --git-common-dir, so worktrees
-# share one cache (a cache per worktree once grew to 129 GB on this host).
-# Under GitHub Actions setup-go owns GOCACHE, and verify.sh refuses any other.
+# EVERY `go` A TARGET RUNS WRITES INTO DEVKIT'S GO CACHE, never into
+# ~/Library/Caches/go-build: mk/kit-go.mk exports GOCACHE and GOMODCACHE under
+# ~/.devkit/cache/, shared by every checkout and worktree, and scripts/kit/
+# cache-trim.sh bounds them (LR-20, devkit R-356). scripts/verify.sh defaults to
+# the same path for a run outside make. Under GitHub Actions setup-go owns
+# GOCACHE, and verify.sh refuses any other.
 #
-# The toolchain is pinned the same way: GOTOOLCHAIN is go.mod's version, the
+# The toolchain is pinned below: GOTOOLCHAIN is go.mod's version, the
 # one CI runs, so a host Go upgraded past it (brew's go1.27, 2026-10-27) does
 # not bring its own gofmt into a gate.
-# devkit's kit fragments (devkit-adoption-2026-12, apply step 0). Included BEFORE the
-# GOCACHE pin below, so the project cache wins over the kit's; a checkout with
-# no mk/ (the public projection) includes nothing.
+# devkit's kit fragments (devkit-adoption-2026-12, apply step 0). A checkout
+# with no mk/ (the public projection) includes nothing.
 -include mk/*.mk
 
 ifneq ($(GITHUB_ACTIONS),true)
 A2A_MAIN_CHECKOUT := $(patsubst %/.git,%,$(filter %/.git,$(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)))
 ifneq ($(A2A_MAIN_CHECKOUT),)
-export GOCACHE := $(A2A_MAIN_CHECKOUT)/.a2a/cache/go/build
 A2A_TOOLS_BIN := $(A2A_MAIN_CHECKOUT)/.a2a/tools/bin
 endif
 A2A_GO_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod 2>/dev/null)

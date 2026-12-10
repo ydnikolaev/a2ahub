@@ -10,13 +10,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 VERIFY_ROOT="$ROOT/.a2a/cache/verify"
 MARKER="$VERIFY_ROOT/.a2ahub-verify-cache-v1"
-# The Go caches' root, shared by every checkout; prepare_cache_root resolves it.
-GO_CACHE_ROOT="$ROOT/.a2a/cache/go"
-# Pinned tools (`make tools`), also the main checkout's; resolved with it.
+# Pinned tools (`make tools`), the main checkout's; prepare_cache_root resolves it.
 TOOLS_BIN="$ROOT/.a2a/tools/bin"
-# Caps from devkit standards/dev-env.md §1: build 5 GB, linter 1 GB. One
-# ceiling's build cache measured 2.36 GB, so a smaller cap starts every run cold.
-MAX_BUILD_CACHE_KIB=$((5 * 1024 * 1024))
+# Cap from devkit standards/dev-env.md §1: linter 1 GB. The Go build cache is
+# devkit's (~/.devkit/cache/go-build) and scripts/kit/cache-trim.sh bounds it.
 MAX_LINT_CACHE_KIB=$((1024 * 1024))
 TELEMETRY_LIMIT=2000
 
@@ -58,14 +55,13 @@ expected_marker() {
   verify_cache_marker "$ROOT"
 }
 
-# THE GO BUILD CACHE BELONGS TO THE MAIN CHECKOUT, every worktree shares it.
+# THE GO BUILD CACHE IS DEVKIT'S, every checkout and worktree shares it.
 #
 # A cache per worktree multiplied into a measured 129 GB on this host (devkit
-# dev-env §1), so GOCACHE lives in the main checkout's .a2a/cache/go/, found
-# through `git rev-parse --git-common-dir`. It sits beside VERIFY_ROOT, not
-# inside it, so the Makefile and the dev wrapper can point go at it before any
-# verify run has marked a root. Go's cache is content-addressed, so sharing it
-# cannot change a verdict.
+# dev-env §1), so GOCACHE is the one mk/kit-go.mk exports,
+# ~/.devkit/cache/go-build, bounded by scripts/kit/cache-trim.sh (LR-20, devkit
+# R-356). A run outside make defaults to the same path. Go's cache is
+# content-addressed, so sharing it cannot change a verdict.
 #
 # Everything else stays per checkout in VERIFY_ROOT. A shared bin/a2a would let
 # one worktree overwrite the binary another's e2e tests run. And the
@@ -86,9 +82,8 @@ main_checkout_root() {
 prepare_cache_root() {
   local path canonical existing main
   main="$(main_checkout_root)"
-  GO_CACHE_ROOT="$main/.a2a/cache/go"
   TOOLS_BIN="$main/.a2a/tools/bin"
-  for path in "$ROOT/.a2a" "$ROOT/.a2a/cache" "$VERIFY_ROOT" "$main/.a2a" "$main/.a2a/cache" "$GO_CACHE_ROOT"; do
+  for path in "$ROOT/.a2a" "$ROOT/.a2a/cache" "$VERIFY_ROOT" "$main/.a2a" "$main/.a2a/cache"; do
     if [ -L "$path" ]; then
       fail "$path is a symlink; remove it manually before verification (cache ownership must not escape the checkout)"
       return 1
@@ -119,7 +114,7 @@ prepare_cache_root() {
     expected_marker >"$MARKER"
   fi
 
-  mkdir -p "$GO_CACHE_ROOT/build" "$VERIFY_ROOT/golangci-lint" "$VERIFY_ROOT/bin"
+  mkdir -p "$VERIFY_ROOT/golangci-lint" "$VERIFY_ROOT/bin"
   configure_go_cache
   export GOLANGCI_LINT_CACHE="$VERIFY_ROOT/golangci-lint"
   export GOWORK=off
@@ -159,7 +154,7 @@ configure_go_cache() {
   local expected workspace_root cache_root
   if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
     pin_go_toolchain
-    export GOCACHE="$GO_CACHE_ROOT/build"
+    export GOCACHE="${GOCACHE:-$HOME/.devkit/cache/go-build}"
     echo "verify: $(go env GOVERSION) GOCACHE=$(go env GOCACHE)"
     return 0
   fi
@@ -167,7 +162,7 @@ configure_go_cache() {
     fail "GITHUB_ACTIONS=true but GITHUB_WORKSPACE is empty"
     return 1
   fi
-  expected="$GITHUB_WORKSPACE/.a2a/cache/ci-go-build"
+  expected="$GITHUB_WORKSPACE/.cache/ci-go-build"
   if [ "${GOCACHE:-}" != "$expected" ]; then
     fail "GitHub GOCACHE must equal setup-go's project path $expected (got ${GOCACHE:-<empty>})"
     return 1
@@ -363,8 +358,6 @@ trim_telemetry() {
 }
 
 bound_accelerators() {
-  bound_cache "$GO_CACHE_ROOT/build" "$MAX_BUILD_CACHE_KIB" \
-    env GOCACHE="$GO_CACHE_ROOT/build" go clean -cache || return 1
   if command -v golangci-lint >/dev/null 2>&1; then
     bound_cache "$VERIFY_ROOT/golangci-lint" "$MAX_LINT_CACHE_KIB" \
       env GOLANGCI_LINT_CACHE="$VERIFY_ROOT/golangci-lint" golangci-lint cache clean || return 1
@@ -993,21 +986,22 @@ run_teeth() {
     return 1
   fi
 
-  # A WORKTREE'S GO CACHE IS THE MAIN CHECKOUT'S; ITS BINARY IS ITS OWN.
-  local main_fx wt_fx
+  # A WORKTREE'S GO CACHE IS DEVKIT'S, SHARED; ITS BINARY IS ITS OWN.
+  local wt_fx
   mkdir -p "$tmp/main"
   git -C "$tmp/main" init -q
   git -C "$tmp/main" -c user.email=teeth@a2ahub -c user.name=teeth commit -q --allow-empty -m init
   git -C "$tmp/main" worktree add -q --detach "$tmp/wt"
-  main_fx="$(cd "$tmp/main" && pwd -P)"
   wt_fx="$(cd "$tmp/wt" && pwd -P)"
-  if ! out="$(ROOT="$wt_fx" VERIFY_ROOT="$wt_fx/.a2a/cache/verify" MARKER="$wt_fx/.a2a/cache/verify/.a2ahub-verify-cache-v1" GITHUB_ACTIONS= \
+  # GOCACHE unset in the subshell, not as a prefix: a prefix on a function call
+  # is restored on return, and the printf below would read the caller's value.
+  if ! out="$(unset GOCACHE; ROOT="$wt_fx" VERIFY_ROOT="$wt_fx/.a2a/cache/verify" MARKER="$wt_fx/.a2a/cache/verify/.a2ahub-verify-cache-v1" GITHUB_ACTIONS= \
       prepare_cache_root >/dev/null && printf '%s\n%s\n%s\n' "$GOCACHE" "$A2A_VERIFY_BINARY" "$GOLANGCI_LINT_CACHE")"; then
     echo "verify --teeth: FAIL — a worktree's cache roots were not accepted." >&2
     return 1
   fi
-  if [ "$out" != "$main_fx/.a2a/cache/go/build"$'\n'"$wt_fx/.a2a/cache/verify/bin/a2a"$'\n'"$wt_fx/.a2a/cache/verify/golangci-lint" ]; then
-    echo "verify --teeth: FAIL — a worktree must share the main checkout's GOCACHE and keep its own binary and lint cache; got:" >&2
+  if [ "$out" != "$HOME/.devkit/cache/go-build"$'\n'"$wt_fx/.a2a/cache/verify/bin/a2a"$'\n'"$wt_fx/.a2a/cache/verify/golangci-lint" ]; then
+    echo "verify --teeth: FAIL — a worktree must share devkit's GOCACHE and keep its own binary and lint cache; got:" >&2
     echo "$out" >&2
     return 1
   fi
@@ -1075,7 +1069,7 @@ run_teeth() {
   if ! out="$(
     GITHUB_ACTIONS=true \
       GITHUB_WORKSPACE="$tmp/workspace" \
-      GOCACHE="$tmp/workspace/.a2a/cache/ci-go-build" \
+      GOCACHE="$tmp/workspace/.cache/ci-go-build" \
       VERIFY_ROOT="$fixture_root/.a2a/cache/verify" \
       configure_go_cache 2>&1
   )"; then
