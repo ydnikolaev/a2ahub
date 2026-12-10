@@ -1,7 +1,7 @@
 package main
 
 // Tests for the express data flow's resume paths and refusals (spec 05 §8 rows
-// 6-9 and the P5 audit, docs/features/active/local-space-2026-10/audits/
+// 6-9 and the P5 audit, docs/features/archive/2026/local-space-2026-10/audits/
 // p5-w2b-2026-10-28.md). The rigs here drive the real sequencer over a real
 // git mirror, with the producer's delivery going through the real write funnel
 // over a fake host (so a delivery really is a PR that can stay open) and the
