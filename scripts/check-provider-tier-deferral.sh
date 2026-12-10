@@ -167,7 +167,7 @@ added_at() {
 # `scripts/check-release-record.sh`'s own header states its purpose in one
 # line: it "keeps that window honest without blocking authoring ahead of the
 # tag". Authoring notes before the tag is the documented flow
-# (docs/runbooks/release.md Phase 1 step 1), so a gate that treats the act of
+# (docs/runbooks/release-public.md Phase 1 step 1), so a gate that treats the act of
 # authoring as the act of shipping punishes the flow the runbook prescribes.
 #
 # Nothing is weakened by skipping it. `release-preflight.sh`'s

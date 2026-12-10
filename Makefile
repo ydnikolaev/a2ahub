@@ -72,6 +72,8 @@ CHECK_DOCKER :=   # check-docker: the container parity suite; empty on purpose, 
 # kit-e2e reads E2E_DIR: web/ holds package.json and the one tracked playwright.config.mjs (LR-21).
 # No trailing comment on the value line: make would keep the spaces before it in the path.
 E2E_DIR := web
+# `make check-release` (docs/runbooks/release.md step 2) runs `check` plus these: the ship gate.
+KIT_CRITICAL += release-check
 -include mk/*.mk
 
 ifneq ($(GITHUB_ACTIONS),true)
@@ -185,7 +187,7 @@ web-dist: ## The site built from the skill, with its unit suite and budgets. A s
 # same web lane; CI invokes both only after its filtered job has installed Node.
 # skill/** is web-dist's input, not this gate's: see the block above that target.
 # TWO WAYS THIS GATE USED TO NOT MEASURE, AND ONLY ONE OF THEM WAS RED
-# (release-cost-2026-08 P3, and both are named in release.md step 8).
+# (release-cost-2026-08 P3, and both are named in release-public.md step 8).
 #
 #   * ABSENT `web/node_modules` printed "skip" and EXITED ZERO. A release step
 #     whose answer is "I could not run" answered "fine". That is the class the
