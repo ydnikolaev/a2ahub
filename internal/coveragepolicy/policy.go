@@ -25,8 +25,7 @@ import (
 const modulePath = "github.com/ydnikolaev/a2ahub"
 
 // Global is the floor every non-excluded package's statements must clear IN
-// AGGREGATE (%) — a2ahub's internal floor (spec 04-lint-coverage.md AC3;
-// go-conventions.md testing rails).
+// AGGREGATE (%) — a2ahub's internal floor (spec 04-lint-coverage.md AC3).
 const Global = 70.0
 
 // Thresholds are per-package minimums (%), keyed by the path suffix after

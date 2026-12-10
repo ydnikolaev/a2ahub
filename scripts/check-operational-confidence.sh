@@ -13,7 +13,7 @@
 #   docs/the-plan/plan/**
 #   docs/features/archive/operational-confidence-2026-08/**
 #   docs/decisions.md
-#   AGENTS.md
+#   .claude/rules/go-conventions.md
 # lane-reads-opaque: every real read is behind a function-parameter variable,
 #   not a literal path. `check_history()` (line ~83) takes $history/$registry
 #   and greps/awks them — run_all (line ~159) calls it with
@@ -198,7 +198,7 @@ teach_frozen_schema() {
   shared spaces are valid — so an in-place edit is a compatibility event
   however additive it looks (docs/the-plan/plan/05-schemas.md §5.7.1).
 
-  The sanctioned move (ADR-018, root AGENTS.md §Anti-patterns #21):
+  The sanctioned move (ADR-018, .claude/rules/a2ahub-schemas.md anti-pattern #21):
 
     1. Leave the schema at its published bytes. It is already
        \`additionalProperties: true\`, so every deployed binary accepts your
@@ -342,15 +342,23 @@ check_dispatch() {
 }
 
 check_boundaries() {
-  local root="$1"
+  local root="$1" token
   for token in 'internal/workreport/' 'internal/operational/' 'internal/contract/' 'internal/localserver/'; do
     require_marker "$token" "$root/docs/decisions.md" "ADR-001 missing $token"
   done
+  # The rail lives in the tracked project rule. run_all calls this only when
+  # .claude/rules/ exists, so a rule dir without the file is a renamed or
+  # dropped rail, which must be red: a presence test on the file itself would
+  # turn the whole check off in silence.
+  if [ ! -f "$root/.claude/rules/go-conventions.md" ]; then
+    fail "project architecture rail missing: .claude/rules/ exists but go-conventions.md is not in it, so the boundary markers were not judged"
+    return
+  fi
   for token in workreport operational contract localserver; do
-    require_marker "$token" "$root/AGENTS.md" "project architecture rail missing $token"
+    require_marker "$token" "$root/.claude/rules/go-conventions.md" "project architecture rail missing $token"
   done
-  require_marker 'sole loopback' "$root/AGENTS.md" "localserver loopback exception is not bounded"
-  require_marker 'disposable local I/O remains authorized' "$root/AGENTS.md" "existing disposable local-I/O exceptions are not preserved"
+  require_marker 'sole loopback' "$root/.claude/rules/go-conventions.md" "localserver loopback exception is not bounded"
+  require_marker 'disposable local I/O remains authorized' "$root/.claude/rules/go-conventions.md" "existing disposable local-I/O exceptions are not preserved"
 }
 
 run_all() {
@@ -365,7 +373,9 @@ run_all() {
   # quiet pass — see check_dispatch_corpus, which owns that rule and the
   # sparse-lane-tree read from git's index).
   check_dispatch_corpus "$ROOT"
-  if [ -f "$ROOT/docs/decisions.md" ] && [ -f "$ROOT/AGENTS.md" ]; then
+  # Skips only where the project rules are absent (a public checkout strips
+  # .claude/; a tree before the rules are installed has none).
+  if [ -f "$ROOT/docs/decisions.md" ] && [ -d "$ROOT/.claude/rules" ]; then
     check_boundaries "$ROOT"
   fi
   # UNMEASURED DOMINATES, exactly as gate_summary does it for the gates that
@@ -516,6 +526,19 @@ run_teeth() {
     expect_red mandatory-dag 'P1 must be blocked_by P0' check_dispatch "$tmp/dispatch"
   fi
 
+  # ── the architecture rail is read from the project rule ───────────────
+  # check_boundaries reads docs/decisions.md for four tokens BEFORE the rule,
+  # so each fixture writes one holding them: without it the finding would be
+  # an unreadable file (UNMEASURED), which expect_red refuses. The rail-marker
+  # rule holds every marker but `sole loopback`; rail-missing has the rules
+  # directory and no go-conventions.md in it.
+  mkdir -p "$tmp/rail/docs" "$tmp/rail/.claude/rules" "$tmp/rail-missing/docs" "$tmp/rail-missing/.claude/rules"
+  printf 'internal/workreport/\ninternal/operational/\ninternal/contract/\ninternal/localserver/\n' > "$tmp/rail/docs/decisions.md"
+  cp "$tmp/rail/docs/decisions.md" "$tmp/rail-missing/docs/decisions.md"
+  printf 'workreport operational contract localserver\ndisposable local I/O remains authorized\n' > "$tmp/rail/.claude/rules/go-conventions.md"
+  expect_red rail-marker 'localserver loopback exception is not bounded' check_boundaries "$tmp/rail"
+  expect_red rail-missing 'go-conventions.md is not in it' check_boundaries "$tmp/rail-missing"
+
   # ── a sparse-skipped archive is read from the index ───────────────────
   # A devkit lane tree has the archived epic tracked, skip-worktree and off
   # disk. The planted finding inside it must still be FOUND, in domain words
@@ -583,9 +606,9 @@ run_teeth() {
   # planning — are named separately from the two that may not, so a green line
   # here says what was actually proven rather than what the file contains.
   if [ -n "$teeth_skipped" ]; then
-    echo "✓ operational-confidence-guard --teeth: unknown live code and v1 mutation red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding; SKIPPED (source corpus absent): $teeth_skipped"
+    echo "✓ operational-confidence-guard --teeth: unknown live code and v1 mutation red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; a project rail missing a marker, and a rules directory without the rail, red; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding; SKIPPED (source corpus absent): $teeth_skipped"
   else
-    echo "✓ operational-confidence-guard --teeth: duplicate ID, unknown live code, v1 mutation and missing P0 edge all red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding"
+    echo "✓ operational-confidence-guard --teeth: duplicate ID, unknown live code, v1 mutation and missing P0 edge all red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; a project rail missing a marker, and a rules directory without the rail, red; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding"
   fi
 }
 

@@ -14,7 +14,7 @@ import (
 // fakeResolver is a hand-written mock for the Resolver seam (rails: no
 // codegen, 1-3 method interfaces). It never mutates after construction in
 // these tests, but is a pointer type per the "mock with value receiver"
-// anti-pattern guard (go-conventions.md anti-pattern #15).
+// anti-pattern guard (a2ahub-testing.md anti-pattern #15).
 type fakeResolver struct {
 	known   map[string]bool
 	digests map[string]string
