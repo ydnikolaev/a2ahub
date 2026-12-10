@@ -7,6 +7,7 @@
 #   Makefile
 #   .github/workflows/**
 #   !scripts/tests/**
+#   !scripts/kit/**
 #
 # WHY, and it is one incident wearing two costumes.
 #
@@ -167,7 +168,7 @@ tool_guard_excuse() { # $1 = repo-relative path; echoes the reason, or returns 1
 tool_guards() { # -> one `path:line` per match
   git -C "$ROOT" ls-files 'scripts/*.sh' 'Makefile' |
     while IFS= read -r f; do
-      case "$f" in scripts/tests/*) continue ;; esac
+      case "$f" in scripts/tests/*|scripts/kit/*) continue ;; esac
       [ -f "$ROOT/$f" ] || continue
       code_of "$ROOT/$f" |
         grep -nE 'command -v' |
@@ -184,6 +185,10 @@ producers() { # -> one repo-relative path per line
       case "$f" in
         *.md|*.txt|*.tsv|*.json|*.Dockerfile) continue ;;
         scripts/tests/*) continue ;;
+        # devkit's managed copies (devkit-adoption-2026-12 C-19): devkit owns
+        # them and reports an unmeasured run its own way (check-select's exit
+        # 3); they are never edited here, so this gate cannot ask them to.
+        scripts/kit/*) continue ;;
       esac
       [ -f "$ROOT/$f" ] || continue
       has_shape "$(code_of "$ROOT/$f")" "$PRODUCER_RE" || continue
