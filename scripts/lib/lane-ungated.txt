@@ -216,6 +216,13 @@ feedback/digest.md
 # closed row's claim is still true, this entry gets deleted rather than kept.
 docs/backlog-archive.md
 
+# devkit's record store (the 26 ADRs of docs/decisions.md, filed as rulings by
+# `devkit migrate records`, RULINGS wave 2 of devkit-adoption-2026-12). No gate
+# inside `make check` reads it at this commit: devkit's own checks (`devkit rec
+# check`) read it, and the wave-4 render brings `make docs-check`, which claims
+# the path. That wave removes this entry in the commit that brings the target.
+docs/rulings/**
+
 # The install contract's human reading surface (built-not-listed-2026-08 P1).
 # Deliberately ungated, and the reason is the same one that demoted it from
 # being an SSOT: it OWNS nothing. Each of the four facts it restates is owned by
