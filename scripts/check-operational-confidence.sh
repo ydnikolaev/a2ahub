@@ -282,6 +282,110 @@ phase_record() {
   ' "$tracker"
 }
 
+# sparse_materialize <root> [pathspec] — read a sparse-skipped tracked path from
+# git's INDEX, never from disk. Its twin lives in check-notify-secrets.sh (same
+# name, same text), because the lane that wrote both was confined to these two
+# files; one home in scripts/lib/gate-lib.sh is the follow-up these two copies ask
+# for.
+#
+# A devkit lane tree is a sparse worktree: docs/features/archive/ stays tracked
+# and carries the skip-worktree bit, but has no file on disk (devkit rule R-307:
+# "the archive's readers ask git objects"). Opening those paths from disk calls
+# the whole epic directory absent and reports UNMEASURED about a tree that is
+# complete in git — a red `make check` in every lane that touched none of it.
+#
+# Every tracked path under <root> whose index entry has the skip-worktree bit
+# (`git ls-files -t` tag `S`) AND that has no file on disk is checked out ONCE
+# into a fresh `mktemp -d` directory with `git checkout-index --prefix` (git
+# refuses a skip-worktree path without --ignore-skip-worktree-bits; the prefix
+# keeps the write out of the working tree), which keeps the repository-relative
+# layout: SPARSE_DIR/<tracked path>. Sets SPARSE_DIR ("" when nothing needed it)
+# and SPARSE_COUNT. Idempotent per (root, pathspec).
+#
+# It must NOT widen into the case this gate exists to catch: a tracked path that
+# is absent WITHOUT the skip-worktree bit is not materialized and stays absent,
+# so the dispatch checks still report UNMEASURED. A non-git root, a failed
+# checkout or a missing git leaves SPARSE_DIR empty for the same reason: this can
+# turn an UNMEASURED into a measurement, never a measurement into a pass. The
+# directory is removed by sparse_cleanup (an EXIT trap on the gate's main path,
+# an explicit call when check_dispatch_corpus is done).
+SPARSE_DIR=""
+SPARSE_COUNT=0
+_SPARSE_BASE=""
+_SPARSE_KEY=""
+sparse_materialize() { # $1 = root, $2 = pathspec (optional)
+  local root="$1" spec="${2:-.}" entry path dest paths=()
+  [ "$_SPARSE_KEY" = "$root|$spec" ] && return 0
+  SPARSE_DIR=""; SPARSE_COUNT=0
+  _SPARSE_KEY="$root|$spec"
+  ( cd "$root" 2>/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ) || return 0
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      "S "*)
+        path="${entry#S }"
+        [ -e "$root/$path" ] || [ -L "$root/$path" ] || paths+=("$path")
+        ;;
+    esac
+  done < <(cd "$root" && git -c core.quotePath=false ls-files -t -z -- "$spec" 2>/dev/null)
+  [ "${#paths[@]}" -gt 0 ] || return 0
+  if [ -z "$_SPARSE_BASE" ]; then
+    _SPARSE_BASE="$(mktemp -d)" || { _SPARSE_BASE=""; return 1; }
+  fi
+  dest="$(mktemp -d "$_SPARSE_BASE/XXXXXX")" || return 1
+  if ( cd "$root" && printf '%s\0' "${paths[@]}" | git checkout-index --ignore-skip-worktree-bits --prefix="$dest/" --stdin -z ) >/dev/null 2>&1; then
+    SPARSE_DIR="$dest"
+    SPARSE_COUNT="${#paths[@]}"
+    return 0
+  fi
+  return 1
+}
+
+sparse_cleanup() {
+  [ -z "$_SPARSE_BASE" ] || rm -rf -- "$_SPARSE_BASE"
+  _SPARSE_BASE=""; _SPARSE_KEY=""; SPARSE_DIR=""; SPARSE_COUNT=0
+}
+
+# check_dispatch_corpus <root> resolves where the archived epic is READ FROM, then
+# judges it. In a working tree that has the directory the root is <root> itself and
+# nothing changes; when the directory is absent and its tracked paths carry the
+# skip-worktree bit (a devkit lane tree), the epic is read from git's index copy
+# and check_dispatch runs unchanged against that root. A directory that is absent
+# with no such bit still reaches the UNMEASURED arm below.
+#
+# A MISSING EPIC IS UNMEASURED, NEVER A QUIET PASS. This was a bare
+# `if [ -f ... ]; then check_dispatch; fi`, so the day that tracker moved —
+# archiving the epic, 2026-08-24 — the whole dispatch check would have
+# stopped running with nothing said. A gate naming a fixed directory going
+# green through the very drift it exists to catch is this repository's
+# oldest recurring defect, and the fix is not to remember the path: it is to
+# refuse when the path is gone.
+#
+# The public projection legitimately has no docs/, so absence there is not a
+# finding — which is why this reports UNMEASURED rather than failing.
+#
+# Through `unmeasured()`, NOT `gate_unmeasured` directly: this script owns its
+# own exit path and counts locally (see the wrapper's own comment). The first
+# version of this arm called the library function, so it PRINTED the
+# annotation and still exited 0 — announcing that it could not measure while
+# reporting a clean verdict, which is the precise failure this gate exists to
+# refuse. Caught by running the mutation instead of trusting the message.
+check_dispatch_corpus() {
+  local root="$1" archive_root="$1" epic="docs/features/archive/operational-confidence-2026-08"
+  if [ ! -d "$root/$epic" ]; then
+    sparse_materialize "$root" "$epic"
+    if [ -n "$SPARSE_DIR" ]; then
+      archive_root="$SPARSE_DIR"
+      echo "operational-confidence-guard: note — $SPARSE_COUNT sparse-skipped path(s) of $epic were read from git's index, not the working tree."
+    fi
+  fi
+  if [ -f "$archive_root/$epic/tracker.yaml" ]; then
+    check_dispatch "$archive_root"
+  elif [ -d "$root/docs/features" ]; then
+    unmeasured "docs/features exists but operational-confidence-2026-08/tracker.yaml is not where this gate looks, so the dispatch checks DID NOT RUN. If the epic moved, repoint this gate; if it was deleted, delete these checks with it."
+  fi
+  sparse_cleanup
+}
+
 check_dispatch() {
   local root="$1" tracker p plan
   tracker="$root/docs/features/archive/operational-confidence-2026-08/tracker.yaml"
@@ -320,28 +424,10 @@ run_all() {
   else
     echo "operational-confidence-guard: note — private normative plan absent; product history/hash checks remain active."
   fi
-  # A MISSING EPIC IS UNMEASURED, NEVER A QUIET PASS. This was a bare
-  # `if [ -f ... ]; then check_dispatch; fi`, so the day that tracker moved —
-  # archiving the epic, 2026-08-24 — the whole dispatch check would have
-  # stopped running with nothing said. A gate naming a fixed directory going
-  # green through the very drift it exists to catch is this repository's
-  # oldest recurring defect, and the fix is not to remember the path: it is to
-  # refuse when the path is gone.
-  #
-  # The public projection legitimately has no docs/, so absence there is not a
-  # finding — which is why this reports UNMEASURED rather than failing.
-  #
-  # Through `unmeasured()`, NOT `gate_unmeasured` directly: this script owns its
-  # own exit path and counts locally (see the wrapper's own comment). The first
-  # version of this arm called the library function, so it PRINTED the
-  # annotation and still exited 0 — announcing that it could not measure while
-  # reporting a clean verdict, which is the precise failure this gate exists to
-  # refuse. Caught by running the mutation instead of trusting the message.
-  if [ -f "$ROOT/docs/features/archive/operational-confidence-2026-08/tracker.yaml" ]; then
-    check_dispatch "$ROOT"
-  elif [ -d "$ROOT/docs/features" ]; then
-    unmeasured "docs/features exists but operational-confidence-2026-08/tracker.yaml is not where this gate looks, so the dispatch checks DID NOT RUN. If the epic moved, repoint this gate; if it was deleted, delete these checks with it."
-  fi
+  # The archived epic's dispatch DAG (a missing epic is UNMEASURED, never a
+  # quiet pass — see check_dispatch_corpus, which owns that rule and the
+  # sparse-lane-tree read from git's index).
+  check_dispatch_corpus "$ROOT"
   if [ -f "$ROOT/docs/decisions.md" ] && [ -f "$ROOT/AGENTS.md" ]; then
     check_boundaries "$ROOT"
   fi
@@ -442,6 +528,26 @@ corpus_present() {
   return 1
 }
 
+# seed_archived_epic builds a throwaway git repo carrying a tiny archived epic
+# whose tracker has one planted finding (P1 is not blocked_by P0), then removes
+# the epic from disk. Mode `skip` marks its index entries skip-worktree first —
+# the shape a devkit lane tree has; mode `plain` leaves them unmarked — the
+# shape of a rename that went through the plain rename command. Nothing is
+# committed: `git add` fills the index and checkout-index reads blobs from it.
+seed_archived_epic() { # $1 = root, $2 = skip|plain
+  local root="$1" mode="$2" epic="docs/features/archive/operational-confidence-2026-08"
+  mkdir -p "$root/docs/features/active" "$root/$epic/plans" || return 1
+  printf 'kept\n' > "$root/docs/features/active/keep.md"
+  printf 'lead owns final wiring\n' > "$root/$epic/plan.md"
+  printf 'reconciled before assigning P1D\n' > "$root/$epic/plans/01-producer-evaluation-receipts.plan.md"
+  printf 'phases:\n  - id: P0\n    blocked_by: []\n  - id: P1\n    blocked_by: []\n    plan: plans/01-producer-evaluation-receipts.plan.md\n  - id: P4\n    blocked_by: [P0]\n' > "$root/$epic/tracker.yaml"
+  ( cd "$root" && git init -q . && git add -A ) >/dev/null 2>&1 || return 1
+  if [ "$mode" = skip ]; then
+    ( cd "$root" && git update-index --skip-worktree -- "$epic/tracker.yaml" "$epic/plan.md" "$epic/plans/01-producer-evaluation-receipts.plan.md" ) >/dev/null 2>&1 || return 1
+  fi
+  rm -rf "${root:?}/$epic"
+}
+
 run_teeth() {
   local tmp path
   tmp="$(mktemp -d)" || exit 1
@@ -472,6 +578,19 @@ run_teeth() {
     sed -i.bak '/- id: P1/,/- id: P2/ s/blocked_by: \[P0\]/blocked_by: []/' "$tmp/dispatch/docs/features/archive/operational-confidence-2026-08/tracker.yaml"
     expect_red mandatory-dag 'P1 must be blocked_by P0' check_dispatch "$tmp/dispatch"
   fi
+
+  # ── a sparse-skipped archive is read from the index ───────────────────
+  # A devkit lane tree has the archived epic tracked, skip-worktree and off
+  # disk. The planted finding inside it must still be FOUND, in domain words
+  # and without the UNMEASURED marker (expect_red enforces both): the content
+  # was measured, from git's copy. The same tree WITHOUT the bit is the
+  # plain-rename case this gate exists to catch and must still refuse.
+  mkdir -p "$tmp/sparse-skip" "$tmp/sparse-plain"
+  if ! seed_archived_epic "$tmp/sparse-skip" skip || ! seed_archived_epic "$tmp/sparse-plain" plain; then
+    echo "operational-confidence-guard --teeth: could not build the archived-epic fixtures (git init/add/update-index failed)"; exit 1
+  fi
+  expect_red sparse-skipped-archive 'P1 must be blocked_by P0' check_dispatch_corpus "$tmp/sparse-skip"
+  expect_unmeasured absent-archive-without-skip-bit 'tracker.yaml is not where this gate looks' check_dispatch_corpus "$tmp/sparse-plain"
 
   # ── the other half: the documents are fine, the reader is not ─────────
   #
@@ -527,9 +646,9 @@ run_teeth() {
   # planning — are named separately from the two that may not, so a green line
   # here says what was actually proven rather than what the file contains.
   if [ -n "$teeth_skipped" ]; then
-    echo "✓ operational-confidence-guard --teeth: unknown live code and v1 mutation red in domain words; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding; SKIPPED (source corpus absent): $teeth_skipped"
+    echo "✓ operational-confidence-guard --teeth: unknown live code and v1 mutation red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding; SKIPPED (source corpus absent): $teeth_skipped"
   else
-    echo "✓ operational-confidence-guard --teeth: duplicate ID, unknown live code, v1 mutation and missing P0 edge all red in domain words; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding"
+    echo "✓ operational-confidence-guard --teeth: duplicate ID, unknown live code, v1 mutation and missing P0 edge all red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding"
   fi
 }
 
@@ -542,7 +661,7 @@ run_teeth() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 
 case "${1:-check}" in
-  check) run_all ;;
+  check) trap sparse_cleanup EXIT; run_all ;;
   --teeth) run_teeth ;;
   *) echo "usage: $0 [check|--teeth]" >&2; exit 2 ;;
 esac

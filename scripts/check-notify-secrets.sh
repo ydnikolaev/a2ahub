@@ -224,6 +224,78 @@ shape_pairs() { # $1 = json
   done
 }
 
+# sparse_materialize <root> [pathspec] — read a sparse-skipped tracked path from
+# git's INDEX, never from disk. Its twin lives in check-operational-confidence.sh
+# (same name, same text), because the lane that wrote both was confined to these
+# two files; one home in scripts/lib/gate-lib.sh is the follow-up these two
+# copies ask for.
+#
+# A devkit lane tree is a sparse worktree: docs/features/archive/ stays tracked
+# and carries the skip-worktree bit, but has no file on disk (devkit rule R-307:
+# "the archive's readers ask git objects"). Opening those paths from disk calls
+# every one of them unreadable and reports UNMEASURED about a tree that is
+# complete in git — a red `make check` in every lane that touched none of it.
+#
+# Every tracked path under <root> whose index entry has the skip-worktree bit
+# (`git ls-files -t` tag `S`) AND that has no file on disk is checked out ONCE
+# into a fresh `mktemp -d` directory with `git checkout-index --prefix` (git
+# refuses a skip-worktree path without --ignore-skip-worktree-bits; the prefix
+# keeps the write out of the working tree), which keeps the repository-relative
+# layout: SPARSE_DIR/<tracked path>. Sets
+# SPARSE_DIR ("" when nothing needed it) and SPARSE_COUNT. Idempotent per
+# (root, pathspec).
+#
+# It must NOT widen into the case this gate exists to catch: a tracked path that
+# is absent WITHOUT the skip-worktree bit — a rename that went through the plain
+# rename command — is not materialized and stays unreadable. A non-git root, a
+# failed checkout or a missing git leaves SPARSE_DIR empty, so the unreadable-path
+# refusal below still fires: this can turn an UNMEASURED into a measurement, never
+# a measurement into a pass. The directory is removed by sparse_cleanup (an EXIT
+# trap on the gate's main path, an explicit call after each --teeth fixture).
+SPARSE_DIR=""
+SPARSE_COUNT=0
+_SPARSE_BASE=""
+_SPARSE_KEY=""
+sparse_materialize() { # $1 = root, $2 = pathspec (optional)
+  local root="$1" spec="${2:-.}" entry path dest paths=()
+  [ "$_SPARSE_KEY" = "$root|$spec" ] && return 0
+  SPARSE_DIR=""; SPARSE_COUNT=0
+  _SPARSE_KEY="$root|$spec"
+  ( cd "$root" 2>/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ) || return 0
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      "S "*)
+        path="${entry#S }"
+        [ -e "$root/$path" ] || [ -L "$root/$path" ] || paths+=("$path")
+        ;;
+    esac
+  done < <(cd "$root" && git -c core.quotePath=false ls-files -t -z -- "$spec" 2>/dev/null)
+  [ "${#paths[@]}" -gt 0 ] || return 0
+  if [ -z "$_SPARSE_BASE" ]; then
+    _SPARSE_BASE="$(mktemp -d)" || { _SPARSE_BASE=""; return 1; }
+  fi
+  dest="$(mktemp -d "$_SPARSE_BASE/XXXXXX")" || return 1
+  if ( cd "$root" && printf '%s\0' "${paths[@]}" | git checkout-index --ignore-skip-worktree-bits --prefix="$dest/" --stdin -z ) >/dev/null 2>&1; then
+    SPARSE_DIR="$dest"
+    SPARSE_COUNT="${#paths[@]}"
+    return 0
+  fi
+  return 1
+}
+
+sparse_cleanup() {
+  [ -z "$_SPARSE_BASE" ] || rm -rf -- "$_SPARSE_BASE"
+  _SPARSE_BASE=""; _SPARSE_KEY=""; SPARSE_DIR=""; SPARSE_COUNT=0
+}
+
+# corpus_rel sets REL to the path of grep's $1 relative to the scanned root $2,
+# whether the file was read from the working tree or from the index copy.
+REL=""
+corpus_rel() { # $1 = file as grep printed it, $2 = root
+  REL="${1#"$2"/}"
+  [ -z "$SPARSE_DIR" ] || REL="${REL#"$SPARSE_DIR"/}"
+}
+
 # readable_corpus fills READABLE_CORPUS with the ABSOLUTE path of every
 # tracked file under $1 that this process can actually open, and refuses —
 # once, as a measurement failure — for the ones it cannot.
@@ -247,8 +319,13 @@ shape_pairs() { # $1 = json
 READABLE_CORPUS=()
 readable_corpus() { # $1 = root, $2 = prose naming what would otherwise be reported
   local root="$1" what="$2" files=() f unreadable=0 first="" dirlinks=0 firstlink="" rootabs
+  local fromindex=0 firstindex=""
   READABLE_CORPUS=()
   rootabs="$(cd "$root" && pwd -P)"
+  # A sparse-skipped tracked path is read from git's index (see
+  # sparse_materialize); one that is absent WITHOUT the skip-worktree bit is not
+  # in SPARSE_DIR and still falls to the unreadable branch below.
+  sparse_materialize "$root" .
   mapfile -t files < <(tracked_files "$root")
   if [ "${#files[@]}" -eq 0 ]; then
     gate_unmeasured "notify-secrets: tracked_files returned zero files under $root — refusing rather than $what and reporting green"
@@ -285,11 +362,18 @@ readable_corpus() { # $1 = root, $2 = prose naming what would otherwise be repor
     fi
     if [ -r "$root/$f" ]; then
       READABLE_CORPUS+=("$root/$f")
+    elif [ -n "$SPARSE_DIR" ] && [ -r "$SPARSE_DIR/$f" ]; then
+      READABLE_CORPUS+=("$SPARSE_DIR/$f")
+      fromindex=$((fromindex + 1))
+      [ -n "$firstindex" ] || firstindex="$f"
     else
       unreadable=$((unreadable + 1))
       [ -n "$first" ] || first="$f"
     fi
   done
+  if [ "$fromindex" -gt 0 ]; then
+    echo "notify-secrets: $fromindex sparse-skipped tracked path(s) were scanned from git's index, not the working tree (first: $firstindex)."
+  fi
   if [ "$unreadable" -gt 0 ]; then
     gate_unmeasured "notify-secrets: $unreadable tracked path(s) are absent from the working tree or unreadable (first: $first) — this run did NOT scan them, and that is a fact about the MEASUREMENT, not about the credential shapes. A tracked path missing from disk usually means a rename that went through the plain rename command instead of git's; restore or re-stage it and run this gate again."
   fi
@@ -345,7 +429,7 @@ scan_secrets() { # $1 = root, $2 = shapes
     while IFS= read -r line; do
       [ -z "$line" ] && continue
       file="${line%%:*}"
-      rel="${file#"$root"/}"
+      corpus_rel "$file" "$root"; rel="$REL"
       if is_exempt "$rel"; then
         continue
       fi
@@ -385,7 +469,7 @@ check_telegram_single_copy() { # $1 = root, $2 = shapes
   while IFS= read -r line; do
     [ -z "$line" ] && continue
     file="${line%%:*}"
-    rel="${file#"$root"/}"
+    corpus_rel "$file" "$root"; rel="$REL"
     case "$rel" in
       internal/sensitive/matcher.go) continue ;;
       "$TELEGRAM_DOC_EXEMPT") continue ;;
@@ -511,6 +595,7 @@ teeth_expect() { # $1 = label, $2 = domain-red|unmeasured-red|green, $3 = needle
       _GATE_ERRORS=0
       _GATE_UNMEASURED=0
       run_check "$root"
+      sparse_cleanup
       gate_summary "notify-secrets-teeth"
     ) 2>&1
   )"
@@ -559,6 +644,14 @@ teeth_expect() { # $1 = label, $2 = domain-red|unmeasured-red|green, $3 = needle
 # production scan meets an argument it cannot open.
 seed_tracked_but_absent() { # $1 = root, $2 = relative path to stage then delete
   ( cd "$1" && git init -q . && git add -A ) >/dev/null 2>&1 || return 1
+  rm -f "$1/$2"
+}
+
+# seed_sparse_skipped builds the lane-tree shape: a path that is IN THE INDEX,
+# carries the skip-worktree bit, and is NOT on disk — what a sparse checkout
+# leaves behind for a path it excludes. Same scratch-repository rules as above.
+seed_sparse_skipped() { # $1 = root, $2 = relative path to stage, mark, then delete
+  ( cd "$1" && git init -q . && git add -A && git update-index --skip-worktree -- "$2" ) >/dev/null 2>&1 || return 1
   rm -f "$1/$2"
 }
 
@@ -671,6 +764,38 @@ run_teeth() {
     "are absent from the working tree or unreadable" "$fixture" "$good_bin" || return 1
   tb_out="$_TEETH_LAST_OUT"
 
+  # A SPARSE-SKIPPED TRACKED PATH is read from the index, not reported as
+  # unreadable (the devkit lane tree leaves docs/features/archive/ off disk).
+  # Three arms, because each has a different remedy. A planted credential shape
+  # in a skipped file is FOUND — red, and without the UNMEASURED marker, which
+  # is the whole point: the content was measured, from git's copy. A clean
+  # skipped file greens, so it is neither counted unreadable nor lost. And the
+  # Tb case above, absent WITHOUT the bit, is still the refusal: the exemption
+  # is the bit, never the absence.
+  fixture="$work/sparse-skipped-hit"; mkdir -p "$fixture/pkg"
+  printf 'package pkg\n\nconst leaked = "%s"\n' "$aws_token" >"$fixture/pkg/leak.go"
+  seed_matcher_go "$fixture" "$tg_token"
+  if ! seed_sparse_skipped "$fixture" pkg/leak.go; then
+    echo "check-notify-secrets --teeth: could not build the sparse-skipped fixture (git init/add/update-index failed)" >&2
+    return 1
+  fi
+  teeth_expect "a sparse-skipped tracked path holding a credential shape" domain-red \
+    "pkg/leak.go matches the 'aws-access-key-id' credential shape" "$fixture" "$good_bin" || return 1
+  if grep -Fq "are absent from the working tree or unreadable" <<<"$_TEETH_LAST_OUT"; then
+    echo "check-notify-secrets --teeth: a sparse-skipped tracked path was still counted unreadable" >&2
+    return 1
+  fi
+
+  fixture="$work/sparse-skipped-clean"; mkdir -p "$fixture/pkg"
+  printf 'package pkg\n\nfunc Hello() string { return "hello" }\n' >"$fixture/pkg/hello.go"
+  seed_matcher_go "$fixture" "$tg_token"
+  if ! seed_sparse_skipped "$fixture" pkg/hello.go; then
+    echo "check-notify-secrets --teeth: could not build the sparse-skipped clean fixture" >&2
+    return 1
+  fi
+  teeth_expect "a sparse-skipped clean tracked path" green \
+    "" "$fixture" "$good_bin" || return 1
+
   # A TRACKED SYMLINK TO A DIRECTORY: green, not an aborted scan. This is the
   # 2026-08-30 defect, where one such link (a plugin's link to the shipped
   # skill tree) made all fourteen shapes report UNMEASURED over the whole
@@ -719,12 +844,13 @@ run_teeth() {
     return 1
   fi
 
-  echo "check-notify-secrets --teeth: PASS — not-executable, zero-shape and no-flag-support binaries, an empty tracked-file set, an uncompilable pattern and a tracked path absent from disk all refuse AS UNMEASURED; an unregistered credential-shaped literal and a duplicated telegram regex source both red as findings WITHOUT that marker; the same shape at a registered path greens; a tracked symlink to a directory inside the tree is SKIPPED and named rather than aborting every shape's scan while one resolving outside the tree refuses; and the two verdicts are asserted to differ rather than merely to be red"
+  echo "check-notify-secrets --teeth: PASS — not-executable, zero-shape and no-flag-support binaries, an empty tracked-file set, an uncompilable pattern and a tracked path absent from disk all refuse AS UNMEASURED; an unregistered credential-shaped literal and a duplicated telegram regex source both red as findings WITHOUT that marker; the same shape at a registered path greens; a sparse-skipped tracked path is read from git's index, so a planted shape in it reds as a finding and a clean one greens while a path absent WITHOUT the skip-worktree bit still refuses; a tracked symlink to a directory inside the tree is SKIPPED and named rather than aborting every shape's scan while one resolving outside the tree refuses; and the two verdicts are asserted to differ rather than merely to be red"
 }
 
 if [ "${1:-}" = "--teeth" ]; then
   run_teeth
 else
+  trap sparse_cleanup EXIT
   describe_exemptions
   run_check "$GATE_ROOT"
   gate_summary "notify-secrets"
