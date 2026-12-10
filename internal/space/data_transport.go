@@ -42,7 +42,7 @@ type spaceGitDriver struct {
 // path. Found by this phase's own audit, which was right to call the promise
 // overstated.
 //
-// It is a sync.OnceValue and not an `init`, deliberately: `.golangci.yml`
+// It is a sync.OnceValue and not an `init`, deliberately: `.golangci.project.yml`
 // bans init functions (gochecknoinits), and the ban is right — implicit
 // ordering with invisible side effects is exactly what a registry populated
 // at import time would be. Lazy registration keeps the same one-line

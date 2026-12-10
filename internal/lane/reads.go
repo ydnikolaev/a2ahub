@@ -1013,7 +1013,7 @@ func lastNonFlagToken(tokens []string) (tok string, ok bool) {
 // would. ok is false for anything this vocabulary does not recognise —
 // the same refuse-rather-than-guess rule candidatePaths' own per-command
 // shapes already follow. go.mod/go.sum (and, for golangci-lint,
-// .golangci.yml) are included because the tool genuinely reads them to
+// .golangci.project.yml) are included because the tool genuinely reads them to
 // resolve the module and its lint config, not because the declaration
 // happens to list them.
 //
@@ -1051,7 +1051,7 @@ func scopeReadingInvocation(line string) (globs []string, ok bool) {
 		case tok == "golangci-lint" && i+1 < len(fields) && fields[i+1] == "run":
 			if arg, aok := lastNonFlagToken(fields[i+2:]); aok {
 				if scope, sok := goPackageScope(arg); sok {
-					return []string{scope, "go.mod", "go.sum", ".golangci.yml"}, true
+					return []string{scope, "go.mod", "go.sum", ".golangci.project.yml"}, true
 				}
 			}
 		}

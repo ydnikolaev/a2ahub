@@ -201,13 +201,15 @@ func TestFunnelReturnsLastProvenBoundaryOnFailure(t *testing.T) {
 			name: "partial open retains PR identity and host merge method",
 			configure: func(fake *host.FakeHost) {
 				fake.OpenPRFunc = func(context.Context, host.OpenPRRequest) (host.PRInfo, error) {
-					return host.PRInfo{
-							Number: 42, URL: "https://example.invalid/pr/42", State: "open",
-							MergeMethod: host.MergeMethodSquash,
-						}, &host.PartialWriteError{
-							Stage: host.PartialWriteStagePRCreated, Operation: host.PartialWriteOperationEnableAutoMerge,
-							Err: partialFailure,
-						}
+					info := host.PRInfo{
+						Number: 42, URL: "https://example.invalid/pr/42", State: "open",
+						MergeMethod: host.MergeMethodSquash,
+					}
+					partial := &host.PartialWriteError{
+						Stage: host.PartialWriteStagePRCreated, Operation: host.PartialWriteOperationEnableAutoMerge,
+						Err: partialFailure,
+					}
+					return info, partial
 				}
 			},
 			wantErr: partialFailure, wantStage: WriteStagePRCreated,
@@ -218,13 +220,15 @@ func TestFunnelReturnsLastProvenBoundaryOnFailure(t *testing.T) {
 			name: "partial open timeout retains PR but marks provider outcome unknown",
 			configure: func(fake *host.FakeHost) {
 				fake.OpenPRFunc = func(context.Context, host.OpenPRRequest) (host.PRInfo, error) {
-					return host.PRInfo{
-							Number: 43, URL: "https://example.invalid/pr/43", State: "open",
-							MergeMethod: host.MergeMethodRebase,
-						}, &host.PartialWriteError{
-							Stage: host.PartialWriteStagePRCreated, Operation: host.PartialWriteOperationEnableAutoMerge,
-							Err: host.ErrTransient,
-						}
+					info := host.PRInfo{
+						Number: 43, URL: "https://example.invalid/pr/43", State: "open",
+						MergeMethod: host.MergeMethodRebase,
+					}
+					partial := &host.PartialWriteError{
+						Stage: host.PartialWriteStagePRCreated, Operation: host.PartialWriteOperationEnableAutoMerge,
+						Err: host.ErrTransient,
+					}
+					return info, partial
 				}
 			},
 			wantErr: host.ErrTransient, wantStage: WriteStagePRCreated,

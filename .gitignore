@@ -48,6 +48,10 @@ node_modules/
 # Agent tool scratch (browser artifacts); local only.
 /.artifacts/
 
+# devkit's golangci cache (kit-go.mk writes it under the main checkout, from every worktree);
+# classify-guard's IGNORE class names it too.
+.cache/
+
 # ── publish boundary: private harness ─────────────────────────────────────────
 # SSOT of this list is scripts/classify-guard.sh; the guard asserts the two
 # agree. The sporo files below are never committed (the guard's DENY class).
@@ -200,7 +204,6 @@ scripts/tests/*
 !scripts/tests/check_harness_roster_test.sh
 !scripts/tests/check_plugin_manifests_test.sh
 !scripts/tests/build_mcpb_test.sh
-!scripts/tests/heavy_queue_shim_test.sh
 !scripts/tests/check_mcp_publish_preconditions_test.sh
 !scripts/releasebody/
 # install.sh's regression net (P40 AC-1002.*). A directory, not a file: `scripts/*`

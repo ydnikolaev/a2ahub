@@ -244,7 +244,7 @@ func TestReusableRefDefaultMatchesTheNewestAuthoredVersion(t *testing.T) {
 					"reports it. v0.7.0 and v0.10.0 both shipped this way for the validator.\n\n"+
 					"Fix: set the a2a-ref default to \"v%s\" BEFORE tagging.\n"+
 					"NB the space-template's pin and min_binary_version do NOT move with it — those name "+
-					"an already-PUBLISHED tag and bump after the release (docs/runbooks/release.md).\n"+
+					"an already-PUBLISHED tag and bump after the release (docs/runbooks/release-public.md).\n"+
 					"If you are cutting a HOTFIX off an older line while newer notes already exist, this "+
 					"gate is asking for the wrong version: fix the ordering, do not weaken the gate.",
 					path, got, cutting, cutting)

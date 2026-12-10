@@ -83,29 +83,44 @@ integrations/vscode/**
 # operational-confidence-guard reads and claims it. A glob that matches no file
 # yet passes.
 #
-# Agent definitions, loaded by the agent runtime. No gate inside `check` reads
-# them.
+# Devkit's light gates read this block in every `make check` (kit-harness,
+# mk/kit-core.mk:9, checks/harness.py), and no project gate claims it: the project
+# lane reads declarations from the root Makefile alone (internal/lane/makefile.go,
+# declaration.go), and devkit's targets are in mk/*.mk, so none can claim a path
+# here.
+#
+# Agent definitions, loaded by the agent runtime.
 .claude/agents/**
 # This project's own rules, loaded by the agent runtime. Scripts and comments
-# cite them by name; no gate inside `check` opens them.
+# cite them by name.
 .claude/rules/a2ahub-*.md
 .claude/rules/check-convention.md
 .claude/rules/commit-convention.md
 .claude/rules/feedback-triage.md
+# The rules and the settings the render wrote (C-9, C-10): devkit's, managed, and read
+# by the agent runtime and by kit-harness, never by a project gate.
+.claude/rules/kit-*.md
+.claude/settings.json
 # sporo's own tree: local and ignored (classify-guard's DENY class), so it is
 # never tracked and no gate inside `check` reads it.
 .sporo/**
 
-# The tracker's rendered status table (docs/status.md). It was claimed only by
-# the retired epic-drift recipe; no gate inside `check` reads it at this commit.
-# Devkit's own checks (`devkit rec check --trackers`, and kit-docs from the
-# wave-4 render) own it. That wave removes this entry in the commit that
-# brings the target.
+# The tracker's rendered status table (docs/status.md). Devkit's light gates read it
+# in every `make check` (docs-check's cross_ref, a CHECK_EXTRA, mk/kit-docs.mk:16) and
+# `devkit rec check --trackers` owns it; no project gate claims it, as the project
+# lane reads declarations from the root Makefile alone (makefile.go:94,
+# declaration.go:138). It stays here for that reason, not for a wave that removes it.
 docs/status.md
 
-# Agent prose, tracked privately and stripped at publish (D-2). No gate inside
-# `check` reads it: classify-guard and strip-set.txt name the path and never open
-# the file.
+# What the render wrote under docs/ (devkit-adoption-2026-12 wave 4): the backlog
+# folder's readme and the legacy feedback seed. Devkit's docs-check reads them
+# (mk/kit-docs.mk); no project gate does.
+docs/backlog/README.md
+docs/devkit-feedback.md
+
+# Agent prose, tracked privately and stripped at publish (D-2). Devkit's light gates
+# read it in every `make check` (kit-harness); no project gate claims it, and
+# classify-guard and strip-set.txt name the path and never open the file.
 CLAUDE.md
 
 # devkit's answers file, tracked privately and stripped at publish (D-2). Devkit's
@@ -229,10 +244,12 @@ feedback/digest.md
 docs/backlog-archive.md
 
 # devkit's record store (the 26 ADRs of docs/decisions.md, filed as rulings by
-# `devkit migrate records`, RULINGS wave 2 of devkit-adoption-2026-12). No gate
-# inside `make check` reads it at this commit: devkit's own checks (`devkit rec
-# check`) read it, and the wave-4 render brings `make docs-check`, which claims
-# the path. That wave removes this entry in the commit that brings the target.
+# `devkit migrate records`, RULINGS wave 2 of devkit-adoption-2026-12). Devkit's
+# light gates read it in every `make check` (docs-check's cross_ref, a CHECK_EXTRA,
+# mk/kit-docs.mk:16) and `devkit rec check` owns it; no project gate claims it, as
+# the project lane reads declarations from the root Makefile alone (makefile.go:94,
+# declaration.go:138), so docs-check's own target cannot claim the path. It stays
+# here for that reason, not for a wave that removes it.
 docs/rulings/**
 
 # The install contract's human reading surface (built-not-listed-2026-08 P1).

@@ -172,6 +172,8 @@ with the same topic id and get the same page.
 | [reference/data-exchange-refusals.md](reference/data-exchange-refusals.md) | Every hard refusal the `a2a data` verbs raise and what to do about each; why a failing verdict is not one of them, and why the verdict is derived, never declared. Hand-maintained prose, not generated. |
 | [reference/actor-identity.md](reference/actor-identity.md) | What lands in `actor` on every artifact and event — why the environment decides which agent acted rather than what you type, `A2A_ACTOR_AGENT` for a vendor with no detector, and the immutable reporter identity a work id pins. Hand-maintained prose, not generated. |
 
+`docs-manifest.json` beside this file is the docs site's page order, read by the binary (skill/manifest.go), not by an agent.
+
 ## The eight artifact types (map)
 
 Full semantics in [loops.md](loops.md); template + fields per type in

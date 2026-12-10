@@ -97,7 +97,7 @@ RUN test -n "${GITLEAKS_VERSION}" || { echo "GITLEAKS_VERSION is empty — deriv
       | tar -xz -C /usr/local/bin gitleaks \
  && gitleaks version
 
-# `make check` refuses outright when .golangci.yml exists and the linter does
+# `make check` refuses outright when .golangci.project.yml exists and the linter does
 # not — "a configured lint gate that silently skips is a hole, not a gate", in
 # its own words. The runner installs it as toolchain provisioning; so does this.
 ARG GOLANGCI_VERSION

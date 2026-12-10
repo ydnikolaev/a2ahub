@@ -67,7 +67,7 @@ expected_marker() {
 # one worktree overwrite the binary another's e2e tests run. And the
 # golangci-lint cache is NOT safe to share: it replays a package's cached
 # issues with the absolute paths of the checkout that first linted it, so the
-# path-anchored exclusions in .golangci.yml stop matching. Shared, it put 76
+# path-anchored exclusions in .golangci.project.yml stop matching. Shared, it put 76
 # excluded gosec findings from /work into the public projection (2026-10-27).
 main_checkout_root() {
   local common
@@ -419,7 +419,7 @@ cheaper_than() { # $1 = mode
   case "$1" in
     full)       echo "make lane-run — it judges what THIS tree's edits can actually reach, and refuses a path no gate claims rather than falling to the ceiling" ;;
     validators) echo "make lane-run — the derivation selects only the repo gates this diff can actually reach" ;;
-    lane-run)   echo "the scoped test for the package you touched: make test PKG=./internal/<pkg>/..." ;;
+    lane-run)   echo "the scoped test for the package you touched: make test-scoped PKG=./internal/<pkg>/..." ;;
     logic-e2e)  echo "ONE path instead of the catalogue: go test -tags=livee2e ./internal/livee2e/ -run '^TestLogicMatrix\$/^paths\$/^group-[0-9]+\$/^<path-id>\$' (local host: ^local-group-[0-9]+\$; one family group: '^TestLogicMatrix\$/^family-A\$', family-B, family-C)" ;;
     projection) echo "bash scripts/check-projection.sh --template-only — the sub-second half, which rehearses the publisher's template projection alone" ;;
     harness)    echo "the one gate's own --teeth: bash scripts/check-<gate>.sh --teeth" ;;
@@ -434,7 +434,7 @@ cheaper_than() { # $1 = mode
 # seven guarded modes.
 make_target_for() { # $1 = mode
   case "$1" in
-    full)       echo "check" ;;
+    full)       echo "ceiling-check" ;;
     validators) echo "check-validators" ;;
     harness)    echo "harness-check" ;;
     *)          echo "$1" ;;
@@ -568,7 +568,7 @@ check_gofmt() {
 }
 
 check_lint() {
-  if [ ! -f .golangci.yml ]; then
+  if [ ! -f .golangci.project.yml ]; then
     return 0
   fi
   if ! command -v golangci-lint >/dev/null 2>&1; then
@@ -577,7 +577,7 @@ check_lint() {
     # found wanting, when nothing was linted at all. UNMEASURED is both loud and
     # true, and gate_summary already makes it dominate a mixed run
     # (release-cost-2026-08 P3).
-    gate_unmeasured "check: .golangci.yml exists but golangci-lint is not on PATH, so THE CODE WAS NOT LINTED. This is not a clean lint and not a finding. Install it, or remove .golangci.yml if the gate is meant to be gone."
+    gate_unmeasured "check: .golangci.project.yml exists but golangci-lint is not on PATH, so THE CODE WAS NOT LINTED. This is not a clean lint and not a finding. Install it, or remove .golangci.project.yml if the gate is meant to be gone."
     return "$GATE_EXIT_UNMEASURED"
   fi
   # A different linter is a different verdict: its own rules, and the gofmt of
@@ -591,7 +591,7 @@ check_lint() {
       return "$GATE_EXIT_UNMEASURED"
     fi
   fi
-  golangci-lint run ./...
+  golangci-lint run -c .golangci.project.yml ./...
 }
 
 # The golangci-lint version CI installs: the tag in ci.yml's install.sh URL.
@@ -1025,7 +1025,7 @@ run_teeth() {
   local lint_fx rc
   lint_fx="$tmp/lint"
   mkdir -p "$lint_fx/bin"
-  touch "$lint_fx/.golangci.yml"
+  touch "$lint_fx/.golangci.project.yml"
   printf '#!/bin/sh\necho "golangci-lint has version 2.15.0 built with go1.27.2"\n' >"$lint_fx/bin/golangci-lint"
   chmod +x "$lint_fx/bin/golangci-lint"
   rc=0
@@ -1903,16 +1903,16 @@ if [ "$MODE" = lane ] || [ "$MODE" = lane-run ]; then
   # THREE NUMBERS, because one cannot carry the meaning. "$ran green" over a
   # derived set of a different size is the shape that hid the drop.
   if [ "$deferred" -gt 0 ]; then
-    echo "lane: $derived derived, $ran run and green, $deferred deferred to the ship lane (named above). This is NOT the ceiling — a release runs 'make check' (spec 12 J5)."
+    echo "lane: $derived derived, $ran run and green, $deferred deferred to the ship lane (named above). This is NOT the ceiling — a release runs 'make ceiling-check' (spec 12 J5)."
   else
-    echo "lane: $derived derived, all $ran run and green. This is NOT the ceiling — a release runs 'make check' (spec 12 J5)."
+    echo "lane: $derived derived, all $ran run and green. This is NOT the ceiling — a release runs 'make ceiling-check' (spec 12 J5)."
   fi
   exit 0
 fi
 
 if [ "$MODE" = test ]; then
   # lane-inputs: NEVER
-  # lane-reason: parameterised by the caller (`make test PKG=…`). The derivation
+  # lane-reason: parameterised by the caller (`make test-scoped PKG=…`). The derivation
   #   emits `go-test-scoped:<pkg>` from a package's OWN doc.go lane-inputs block;
   #   this bare phase is that mechanism's implementation, never a selectable one.
   run_phase go-test-scoped run_scoped_tests
@@ -2021,7 +2021,7 @@ if [ "$MODE" = projection ]; then
   # "a shipped artifact reads a path the publisher removes" reds here instead
   # of at a published candidate 45 minutes later.
   #
-  # DELIBERATELY NOT INSIDE `full`. This phase runs `make check` and
+  # DELIBERATELY NOT INSIDE `full`. This phase runs `make ceiling-check` and
   # `make harness-check` in the projection, so ceiling membership would mean
   # the ceiling runs the ceiling: roughly double the ~15-minute `check` job
   # plus the ~136-second teeth, on every Go edit, as a COMMIT gate. It is the
@@ -2101,7 +2101,7 @@ if [ "$MODE" = validators ] || [ "$MODE" = full ]; then
   #   **/*.go
   #   go.mod
   #   go.sum
-  #   .golangci.yml
+  #   .golangci.project.yml
   run_phase golangci-lint check_lint
   # shellcheck disable=SC2086 # the gate lists are space-separated names, split on purpose
   run_repo_gates $STATIC_FAST_GATES

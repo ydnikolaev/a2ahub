@@ -138,8 +138,9 @@
 #   releasenotes/**
 # skill/** is claimed on purpose, unlike the four canonical readers below:
 # the skill-tree-directory and credential-sentence CHECKED sides read the
-# shipped skill content, and on the real tree that content is reached
-# through plugins/a2ahub/skills/a2ahub's symlink into skill/a2ahub — a
+# shipped skill content, and on the private tree that content is
+# skill/a2ahub itself, the source the publisher copies into
+# plugins/a2ahub/skills/a2ahub (D-8, plugin_skill_copy_source below) — a
 # git path the plugins/** glob does not cover. An edit to, say, the
 # credential sentence in skill/a2ahub/troubleshooting.md changes this
 # gate's verdict and must select it; without this line that edit would be
@@ -376,6 +377,23 @@ find_plugin_roots() { # $1 = scan_root
   done
 }
 
+# plugin_skill_copy_source: D-8 (devkit-adoption-2026-12). An installed
+# plugin does not follow a link, so the private tree holds no
+# plugins/<canonical>/skills/ entry and docs/runbooks/publish-to-public.sh
+# writes a real copy of skill/<canonical> there in the public candidate.
+# For that one plugin root, when it holds no skills/ entry, prints the
+# copy's source (skill/<canonical> under the same scan root), the tree the
+# plugin will ship. Prints nothing for every other root, and for a root that
+# carries its own skills/ (the public checkout, the teeth fixtures).
+plugin_skill_copy_source() { # $1 = scan_root, $2 = plugin root, $3 = canonical root (may be empty)
+  local scan_root="$1" root="$2" canonical="$3"
+  [ -n "$canonical" ] && [ "$root" = "$scan_root/plugins/$canonical" ] || return 0
+  if [ -e "$root/skills" ] || [ -L "$root/skills" ]; then
+    return 0
+  fi
+  printf '%s\n' "$scan_root/skill/$canonical"
+}
+
 # check_launch_line: for every JSON manifest, every object anywhere in the
 # document carrying a "command" key is a launch-line declaration. Combine
 # command + args (if an array) into a single space-joined line and compare
@@ -467,12 +485,21 @@ check_skill_path() { # $1 = scan_root, $2 = canonical root
 # (find_plugin_roots' own header explains why) — the only host this gate
 # has documented skills-scanning behaviour for; a manifest source with no
 # such documented convention is not held to this requirement.
+#
+# D-8 (devkit-adoption-2026-12): the private tree's plugins/<canonical>
+# holds no skills/ entry, and the publisher writes the copy from
+# skill/<canonical>; for that root the checked side is the copy's source.
 check_skill_tree_directory() { # $1 = scan_root, $2 = canonical root
   local scan_root="$1" canonical="$2" root comparisons=0
   while IFS= read -r root; do
     [ -n "$root" ] || continue
     comparisons=$((comparisons + 1))
-    local entry="$root/skills/$canonical"
+    local entry="$root/skills/$canonical" copy_src
+    copy_src="$(plugin_skill_copy_source "$scan_root" "$root" "$canonical")"
+    if [ -n "$copy_src" ]; then
+      [ -d "$copy_src" ] || gate_fail "$root: no skills/$canonical entry, and no ${copy_src#"$scan_root"/} directory for docs/runbooks/publish-to-public.sh to copy there (D-8) — the plugin would ship no skill"
+      continue
+    fi
     if [ -L "$entry" ] && [ ! -e "$entry" ]; then
       gate_fail "$root: skills/$canonical is a symlink that does not resolve (dangling → $(readlink "$entry")) — the embed root skill/embed.go declares must exist where it points"
     elif [ ! -e "$entry" ]; then
@@ -504,11 +531,13 @@ check_skill_tree_directory() { # $1 = scan_root, $2 = canonical root
 # wrong. Same zero-comparisons-across-the-whole-set rule as the other
 # facts: no file under any plugin's skills/ tree naming the shape at all
 # is UNMEASURED for the credential sentence, not a silent pass.
-check_credential_sentence() { # $1 = scan_root, $2 = canonical prefix
-  local scan_root="$1" prefix="$2" root file comparisons=0
+check_credential_sentence() { # $1 = scan_root, $2 = canonical prefix, $3 = canonical root (may be empty)
+  local scan_root="$1" prefix="$2" canonical="${3:-}" root file comparisons=0
   while IFS= read -r root; do
     [ -n "$root" ] || continue
-    local skills_dir="$root/skills"
+    local skills_dir="$root/skills" copy_src
+    copy_src="$(plugin_skill_copy_source "$scan_root" "$root" "$canonical")"
+    [ -n "$copy_src" ] && skills_dir="$copy_src"
     [ -d "$skills_dir" ] || continue
     while IFS= read -r file; do
       [ -n "$file" ] || continue
@@ -684,7 +713,7 @@ run_check() { # $1 = scan_root (default: $PLUGIN_MANIFESTS_ROOT or $GATE_ROOT)
   fi
 
   [ -n "${launch_line:-}" ] && check_launch_line "$scan_root" "$launch_line"
-  [ -n "${credential_prefix:-}" ] && check_credential_sentence "$scan_root" "$credential_prefix"
+  [ -n "${credential_prefix:-}" ] && check_credential_sentence "$scan_root" "$credential_prefix" "${skill_root:-}"
   if [ -n "${skill_root:-}" ]; then
     check_skill_tree_directory "$scan_root" "$skill_root"
     check_skill_path "$scan_root" "$skill_root"
@@ -869,6 +898,26 @@ JSON
   out="$(PLUGIN_MANIFESTS_ROOT="$tmp/danglingskill" bash "$SCRIPT_ABS" check 2>&1)"; rc=$?
   { [ "$rc" -ne 0 ] && grep -q "dangling" <<<"$out"; } || bad "T7b (dangling skills/a2ahub symlink): wanted a red naming the dangling symlink, got exit $rc: $out"
 
+  # T7c — the private tree's shape (D-8): plugins/a2ahub holds no skills/
+  # entry and skill/a2ahub is the source the publisher copies there. Green,
+  # and the credential sentence is read from that source: altering it there
+  # reds, so the source is the checked side, not a silent skip.
+  mkdir -p "$tmp/privateshape/plugins/a2ahub" "$tmp/privateshape/skill"
+  write_control "$tmp/privateshape/plugins/a2ahub"
+  mv "$tmp/privateshape/plugins/a2ahub/skills/a2ahub" "$tmp/privateshape/skill/a2ahub"
+  rmdir "$tmp/privateshape/plugins/a2ahub/skills"
+  out="$(PLUGIN_MANIFESTS_ROOT="$tmp/privateshape" bash "$SCRIPT_ABS" check 2>&1)"; rc=$?
+  [ "$rc" -eq 0 ] || bad "T7c (private shape: no plugin skills/ entry, skill/a2ahub as the copy's source): wanted exit 0, got $rc: $out"
+  sed -i.bak 's/A2A_TOKEN_<SPACE>/A2A_SPACE_TOKEN_<SPACE>/' "$tmp/privateshape/skill/a2ahub/troubleshooting.md"
+  out="$(PLUGIN_MANIFESTS_ROOT="$tmp/privateshape" bash "$SCRIPT_ABS" check 2>&1)"; rc=$?
+  { [ "$rc" -ne 0 ] && grep -q "credential sentence present but altered" <<<"$out"; } || bad "T7c (private shape, credential altered in skill/a2ahub): wanted a red naming the altered sentence, got exit $rc: $out"
+
+  # T7d — the same shape with no skill/a2ahub to copy: the plugin would ship
+  # no skill, so the directory check reds naming the missing source.
+  rm -rf "$tmp/privateshape/skill"
+  out="$(PLUGIN_MANIFESTS_ROOT="$tmp/privateshape" bash "$SCRIPT_ABS" check 2>&1)"; rc=$?
+  { [ "$rc" -ne 0 ] && grep -q "for docs/runbooks/publish-to-public.sh to copy" <<<"$out"; } || bad "T7d (private shape, no skill/a2ahub source): wanted a red naming the missing copy source, got exit $rc: $out"
+
   # T8 — description drift.
   mkdir -p "$tmp/baddesc"
   write_control "$tmp/baddesc"
@@ -976,7 +1025,7 @@ JSON
     echo "check-plugin-manifests --teeth: $failures assertion(s) failed"
     exit 1
   fi
-  echo "✓ check-plugin-manifests --teeth: T1 (empty set UNMEASURED) T2 (control green) T3 (invented verb) T4 (real verb, wrong args) T5 (credential present-but-altered in shipped skill content, <SPACE> spelling) T6 (credential absent from one plugin root, present on another, stays green) T6b (catalogue-only set: zero plugin roots is UNMEASURED for both credential and skill-tree-directory) T7 (skill-path drift, manifest key, additional) T7b (dangling skills symlink, authoritative directory check) T8 (description drift) T9 (unparseable JSON UNMEASURED) T10 (asymmetry: scan-root mutation of credential.go cannot redirect the canonical side) T11 (workflow absent, not checked) T12 (workflow missing substitution) T13 (workflow correct) T14 (version drift reds naming the stale value) T15 (server.json's publish-time placeholder is exempt BY NAME and the exemption is printed) T16 (no versioned manifest is UNMEASURED, not green) — all as wanted"
+  echo "✓ check-plugin-manifests --teeth: T1 (empty set UNMEASURED) T2 (control green) T3 (invented verb) T4 (real verb, wrong args) T5 (credential present-but-altered in shipped skill content, <SPACE> spelling) T6 (credential absent from one plugin root, present on another, stays green) T6b (catalogue-only set: zero plugin roots is UNMEASURED for both credential and skill-tree-directory) T7 (skill-path drift, manifest key, additional) T7b (dangling skills symlink, authoritative directory check) T7c (D-8 private shape: skill/a2ahub is the checked copy source) T7d (D-8 private shape with no source reds) T8 (description drift) T9 (unparseable JSON UNMEASURED) T10 (asymmetry: scan-root mutation of credential.go cannot redirect the canonical side) T11 (workflow absent, not checked) T12 (workflow missing substitution) T13 (workflow correct) T14 (version drift reds naming the stale value) T15 (server.json's publish-time placeholder is exempt BY NAME and the exemption is printed) T16 (no versioned manifest is UNMEASURED, not green) — all as wanted"
   exit 0
 }
 

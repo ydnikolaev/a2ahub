@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -162,11 +161,9 @@ func testListRequested(args []string) bool {
 // repoRoot resolves the product repo root from this source file's own
 // location (internal/e2e/main_test.go -> ../.. is the repo root).
 func repoRoot() (string, error) {
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		return "", fmt.Errorf("runtime.Caller failed")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	root := filepath.Join("..", "..")
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return "", err

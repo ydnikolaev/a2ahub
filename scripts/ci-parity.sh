@@ -6,7 +6,7 @@
 #   its own execution list; any workflow edit can change its verdict, and it
 #   claims no path of its own.
 # lane-claims:
-#   docs/runbooks/release.md
+#   docs/runbooks/release-public.md
 #   scripts/lib/gate-lib.sh
 # lane-reads-opaque: the dogfood EXECUTES step and tooth T1 both `cat "$report"`,
 #   a file this script CREATES with mktemp and deletes — it is the validator's
@@ -185,7 +185,7 @@ excused_reason() { # $1 = command
 
     # Group 3b — publish-mcp.yml, the MCP Registry listing. DELIBERATELY NOT
     # ARMED: `workflow_dispatch` only, no tag trigger, so it does not run even
-    # in CI unless a person starts it (docs/runbooks/release.md step 17a says
+    # in CI unless a person starts it (docs/runbooks/release-public.md step 17a says
     # why — a listing widens who runs a write-capable MCP surface against their
     # own credential, and that is an operator decision).
     #
@@ -870,7 +870,7 @@ audit() {
 # liability, not coverage.
 audit_composed() {
   audit "${1:-}" || return $?
-  # A PRIVATE path: a public checkout has no docs/runbooks/release.md (docs/ is
+  # A PRIVATE path: a public checkout has no docs/runbooks/release-public.md (docs/ is
   # stripped at publish), and audit_runbook reports gate_unmeasured on a missing
   # file rather than a clean pass — right for a gate, wrong for a public
   # checkout that legitimately does not carry the input. So the presence check
@@ -990,7 +990,7 @@ suite_members() {
   run_step "bash scripts/ci-changes.sh"                bash scripts/ci-changes.sh
   run_step "bash scripts/ci-skill-drift.sh"            bash scripts/ci-skill-drift.sh
   run_step "bash scripts/dashboard-template-drift.sh"  bash scripts/dashboard-template-drift.sh
-  run_step "make check"                                env A2A_FEEDBACK_CORPUS_ROOT="$(git rev-parse --show-toplevel)" make check
+  run_step "make ceiling-check"                        env A2A_FEEDBACK_CORPUS_ROOT="$(git rev-parse --show-toplevel)" make ceiling-check
   run_step "make harness-check"                        make harness-check
   # A root, shallow or merge HEAD makes `git diff HEAD~1` empty, the derivation
   # then judges NOTHING, and the step greens. verify.sh already implements the
@@ -1361,7 +1361,7 @@ telemetry_report() { # $1 = cutoff recorded before the run (telemetry_cutoff); $
 
 # --- AC3's teeth: the runbook may not name a command nothing runs -------
 #
-# AC3 says release.md's three ceiling steps collapse to one and that the
+# AC3 says release-public.md's three ceiling steps collapse to one and that the
 # convention names it. That is a DOCS criterion guarding against accretion —
 # and accretion is exactly how steps 5, 5a and 5b arrived, each added by
 # somebody who had read the document first. Prose cannot refuse. This can.
@@ -1377,7 +1377,7 @@ telemetry_report() { # $1 = cutoff recorded before the run (telemetry_cutoff); $
 # The `### Deferring the provider tier` subsection is deliberately outside the
 # scan: its numbered list is a set of CONDITIONS, not release steps, and its
 # numbering restarts at 1.
-RELEASE_RUNBOOK="docs/runbooks/release.md"
+RELEASE_RUNBOOK="docs/runbooks/release-public.md"
 
 # release_step_commands prints one command per line, as named in a step opener.
 release_step_commands() { # $1 = runbook path
@@ -1502,7 +1502,7 @@ audit_runbook() { # $1 = runbook path (default: the release runbook)
 #     actually publishes — where the host judges a working tree with generated,
 #     gitignored files present. That difference has already shipped a live
 #     defect (ci.yml's web job, first clean-runner run).
-#   * release.md's own amendment ALREADY tells the operator to run the container
+#   * release-public.md's own amendment ALREADY tells the operator to run the container
 #     and treat the host runs as satisfied by it. The draft's savings table was
 #     computed against a three-run baseline nobody is told to run any more.
 #
@@ -1676,7 +1676,7 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
   local root="${1:-$ROOT}" version rc=0
   version="$(fast_pass_version "$root")"
   if [ -z "$version" ]; then
-    gate_fail "release fast pass: $root/releasenotes carries no semver <version>.yaml, so the version being cut cannot be named and no member below can be asked. Satisfied by: docs/runbooks/release.md Phase 1 step 1."
+    gate_fail "release fast pass: $root/releasenotes carries no semver <version>.yaml, so the version being cut cannot be named and no member below can be asked. Satisfied by: docs/runbooks/release-public.md Phase 1 step 1."
     return 1
   fi
   printf '\n=== ci-parity: fast pass — the cut commit for v%s ===\n' "$version"
@@ -1714,7 +1714,7 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
     assert_floor_not_ahead     "$root" "v$version" || prc=1
     exit "$prc"
   ); then
-    gate_fail "release fast pass: a static release-preflight assertion refused — see the lines above. Satisfied by: docs/runbooks/release.md Phase 1 step 1 (the released: date), step 2 (the a2a-ref defaults) and step 4 (leave the template floor and pins alone). All three are pure local reads borrowed from step 6's gate, so none of this needed the network — and meeting them at step 6 instead costs the whole composed run again."
+    gate_fail "release fast pass: a static release-preflight assertion refused — see the lines above. Satisfied by: docs/runbooks/release-public.md Phase 1 step 1 (the released: date), step 2 (the a2a-ref defaults) and step 4 (leave the template floor and pins alone). All three are pure local reads borrowed from step 6's gate, so none of this needed the network — and meeting them at step 6 instead costs the whole composed run again."
     printf 'ci-parity: FAST PASS REFUSED — the four remaining members were NOT asked: this tree has not finished Phase 1, so there is no release candidate for them to judge. The container was never started and no receipt was written for %s.\n' \
       "$(git -C "$root" rev-parse HEAD 2>/dev/null || echo 'this tree')" >&2
     return 1
@@ -1728,11 +1728,11 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
   # them one at a time is the same impatience this epic was cut against, one
   # order of magnitude down.
   fast_pass_step "the release record and the world agree" \
-    "docs/runbooks/release.md Phase 1 steps 1-4 (the released: date, the a2a-ref default, the untouched template floor and pins)" \
+    "docs/runbooks/release-public.md Phase 1 steps 1-4 (the released: date, the a2a-ref default, the untouched template floor and pins)" \
     _fp_run "$root" bash "$ROOT/scripts/check-release-record.sh" || rc=1
 
   fast_pass_step "the notes corpus covers every product commit after it" \
-    "docs/runbooks/release.md Phase 1 step 1 (author releasenotes/$version.yaml)" \
+    "docs/runbooks/release-public.md Phase 1 step 1 (author releasenotes/$version.yaml)" \
     _fp_run "$root" env ROOT="$root" bash "$ROOT/scripts/check-release-notes-freshness.sh" || rc=1
 
   # The 2026-08-22 loss, by name. The golden embeds the release-notes corpus,
@@ -1740,7 +1740,7 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
   # again when `released:` stops being provisional. Regenerating after only
   # the first leaves a drift nothing local catches, and the container found it.
   fast_pass_step "the demo-JSON golden matches the notes corpus it embeds" \
-    "docs/runbooks/release.md Phase 1 step 1, its LAST edit (regenerate the golden AFTER stamping the date)" \
+    "docs/runbooks/release-public.md Phase 1 step 1, its LAST edit (regenerate the golden AFTER stamping the date)" \
     _fp_run "$root" go test ./internal/cli/ -count=1 \
       -run 'TestHtmlCommandDemoJSONMatchesIndentedCompatibilityGolden' || rc=1
 
@@ -1749,7 +1749,7 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
   # a release cut without a signed deferral record is refused by `make check`
   # inside the container anyway, twenty-four minutes later.
   fast_pass_step "a provider-tier deferral record covers v$version, or live evidence does" \
-    "docs/runbooks/release.md §\"Deferring the provider tier\", condition 1" \
+    "docs/runbooks/release-public.md §\"Deferring the provider tier\", condition 1" \
     _fp_run "$root" bash "$ROOT/scripts/check-provider-tier-deferral.sh" || rc=1
 
   if [ "$rc" -ne 0 ]; then
@@ -2649,7 +2649,7 @@ EOF
   cat > "$d13/runbook.md" <<'EOF'
 ### Phase 1 — prepare
 
-1. **`make check`** — a real member, must be accepted.
+1. **`make ceiling-check`** — a real member, must be accepted.
 2. **`make teeth-marker-t13-accreted`** — a fourth suite nobody composed.
 
 ### Phase 4 — after the tag
@@ -2945,7 +2945,7 @@ EOF
   out22="$(bash "$ROOT/scripts/ci-parity.sh" --fast-pass "$fpd" 2>&1)" || rc22=$?
   if [ "$rc22" -eq 0 ] \
     || ! grep -qF "released: unreleased" <<<"$out22" \
-    || ! grep -qF "docs/runbooks/release.md Phase 1 step 1" <<<"$out22" \
+    || ! grep -qF "docs/runbooks/release-public.md Phase 1 step 1" <<<"$out22" \
     || ! grep -qiF "the container was never started" <<<"$out22"; then
     printf 'ci-parity --teeth: FAIL — T22: a tree carrying the pre-tag sentinel must be refused by the fast pass, naming the runbook step and saying the container never ran; got rc=%s\n%s\n' "$rc22" "$out22" >&2
     teeth_fail=1

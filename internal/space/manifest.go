@@ -111,7 +111,7 @@ type Participant struct {
 // everywhere past this boundary, so a Go-side typo comparing p.Status
 // against a bare string literal fails to compile instead of silently
 // missing a member. internal/fold stays free of a yaml.v3 import (it is
-// pure — no I/O, `.golangci.yml`'s internal-fold depguard block allows only
+// pure — no I/O, `.golangci.project.yml`'s internal-fold depguard block allows only
 // $gostd + internal/artifact); the wire↔domain translation lives here
 // instead, the same place ParseManifest's own leniency (D-011, structural
 // decode only) already lives. An unrecognized status string decodes to

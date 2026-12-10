@@ -41,7 +41,7 @@ import (
 // TestRenderLedgerSurfaceDump), which never touches this registry or
 // cmd/a2a/catalog.go at all.
 // NOT an `init`, and the reason is the same one internal/space's
-// registerSpaceGit already carries: `.golangci.yml` bans init functions
+// registerSpaceGit already carries: `.golangci.project.yml` bans init functions
 // (gochecknoinits) and the ban is right — implicit ordering with invisible
 // side effects is exactly what a registry populated at import time would be.
 // Lazy, idempotent registration keeps the property that matters ("a --json

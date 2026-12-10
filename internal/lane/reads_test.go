@@ -820,7 +820,7 @@ func TestScopeReadingInvocationRecognisesTheFourToolShapes(t *testing.T) {
 		{"go test whole tree", "go test ./... -race -covermode=atomic -coverprofile=coverage.out -count=1", []string{"**/*.go", "go.mod", "go.sum"}},
 		{"go vet with a flag before the package arg", "go vet -tags=livee2e ./...", []string{"**/*.go", "go.mod", "go.sum"}},
 		{"gofmt directory arg", "gofmt -l .", []string{"**/*.go"}},
-		{"golangci-lint run", "golangci-lint run ./...", []string{"**/*.go", "go.mod", "go.sum", ".golangci.yml"}},
+		{"golangci-lint run", "golangci-lint run ./...", []string{"**/*.go", "go.mod", "go.sum", ".golangci.project.yml"}},
 		{"go test narrowed to one package", "go test ./internal/lane/...", []string{"internal/lane/**/*.go", "go.mod", "go.sum"}},
 	}
 	for _, c := range cases {

@@ -224,9 +224,9 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 		t.Errorf("live-e2e is in REPO_GATES: %q", gates)
 	}
 
-	// (d) …and neither `check` nor `check-validators` may reach it by any
+	// (d) …and neither `ceiling-check` nor `check-validators` may reach it by any
 	// other route: not as a prerequisite, not from inside the recipe.
-	for _, target := range []string{"check", "check-validators"} {
+	for _, target := range []string{"ceiling-check", "check-validators"} {
 		prereqs, recipe, found := targetRecipe(lines, target)
 		if !found {
 			t.Fatalf("no `%s` target in the Makefile", target)
