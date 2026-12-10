@@ -32,11 +32,9 @@ import (
 // internal/cli).
 func updateRepoRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root, err := filepath.Abs(filepath.Join(filepath.Dir(thisFile), "..", ".."))
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}

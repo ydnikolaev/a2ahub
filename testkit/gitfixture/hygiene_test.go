@@ -49,7 +49,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -278,11 +277,9 @@ func r2Missing(pkgHasGitSite, pkgHasTestMain, pkgHasHook map[string]bool, extras
 // than assuming the test's cwd.
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("hygiene: runtime.Caller failed")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	root := filepath.Join("..", "..")
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		t.Fatalf("hygiene: resolve repo root: %v", err)

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -95,11 +94,9 @@ func privateReleaseControlRail(repoRoot string) string {
 
 func TestCandidateRunbookEmitsParserMarkersWhenReleaseControlIsPresent(t *testing.T) {
 	t.Parallel()
-	_, sourceFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	repoRoot := filepath.Join(filepath.Dir(sourceFile), "..", "..")
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	repoRoot := filepath.Join("..", "..")
 	runbook := filepath.Join(repoRoot, "docs", "runbooks", "live-e2e", "candidate.sh")
 	raw, err := os.ReadFile(runbook)
 	if err != nil {

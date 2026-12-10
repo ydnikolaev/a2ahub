@@ -38,7 +38,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -119,11 +118,9 @@ var mcpExcludedVerbs = map[string]bool{
 // carries it.
 func TestMCPExcludedVerbsCarriesNoTemporaryRow(t *testing.T) {
 	t.Parallel()
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate this test's own source file")
-	}
-	raw, err := os.ReadFile(filename)
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	raw, err := os.ReadFile("mcp_parity_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
