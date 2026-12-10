@@ -72,7 +72,7 @@ CHECK_DOCKER :=   # check-docker: the container parity suite; empty on purpose, 
 # kit-e2e reads E2E_DIR: web/ holds package.json and the one tracked playwright.config.mjs (LR-21).
 # No trailing comment on the value line: make would keep the spaces before it in the path.
 E2E_DIR := web
-# `make check-release` (docs/runbooks/release.md step 2) runs `check` plus these: the ship gate.
+# The ship gate, the second of the six steps in docs/runbooks/release.md: `make check-release` runs `check` plus these.
 KIT_CRITICAL += release-check
 -include mk/*.mk
 
