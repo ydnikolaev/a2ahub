@@ -67,7 +67,7 @@ GITLEAKS_VERSION="$(grep -oE 'GITLEAKS_VERSION:[[:space:]]*[0-9]+(\.[0-9]+)*' .g
 
 GOLANGCI_VERSION="$(grep -hoE 'golangci-lint/v[0-9]+(\.[0-9]+)*/install\.sh' .github/workflows/*.yml \
   | sed -E 's#golangci-lint/(v[0-9.]+)/install\.sh#\1#' | sort -u)"
-[ -n "$GOLANGCI_VERSION" ] || die "no workflow installs golangci-lint — \`make check\` refuses without it, so the image needs the version CI uses."
+[ -n "$GOLANGCI_VERSION" ] || die "no workflow installs golangci-lint — \`make ceiling-check\` refuses without it, so the image needs the version CI uses."
 [ "$(printf '%s\n' "$GOLANGCI_VERSION" | wc -l | tr -d ' ')" = 1 ] \
   || die "workflows disagree on the golangci-lint version ($(printf '%s' "$GOLANGCI_VERSION" | tr '\n' ' '))."
 

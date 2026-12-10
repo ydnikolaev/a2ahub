@@ -13,7 +13,7 @@ import (
 // one exec.Command call in the LINTED package live HERE, and nowhere else
 // — so a gosec G304 ("file included via variable") or G204 ("subprocess
 // launched with variable") finding lands on exactly this file, and the
-// .golangci.yml allowlist (an exact-file list, not a package-wide
+// .golangci.project.yml allowlist (an exact-file list, not a package-wide
 // suppression — see the comment above the G204/G304 rules there) needs
 // exactly one internal/lane entry instead of six. (lanecheck.go's own
 // os.Open is a separate case: `//go:build ignore` + `package main` keeps it

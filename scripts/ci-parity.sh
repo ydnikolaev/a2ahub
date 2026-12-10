@@ -990,7 +990,7 @@ suite_members() {
   run_step "bash scripts/ci-changes.sh"                bash scripts/ci-changes.sh
   run_step "bash scripts/ci-skill-drift.sh"            bash scripts/ci-skill-drift.sh
   run_step "bash scripts/dashboard-template-drift.sh"  bash scripts/dashboard-template-drift.sh
-  run_step "make check"                                env A2A_FEEDBACK_CORPUS_ROOT="$(git rev-parse --show-toplevel)" make check
+  run_step "make ceiling-check"                        env A2A_FEEDBACK_CORPUS_ROOT="$(git rev-parse --show-toplevel)" make ceiling-check
   run_step "make harness-check"                        make harness-check
   # A root, shallow or merge HEAD makes `git diff HEAD~1` empty, the derivation
   # then judges NOTHING, and the step greens. verify.sh already implements the
@@ -2649,7 +2649,7 @@ EOF
   cat > "$d13/runbook.md" <<'EOF'
 ### Phase 1 — prepare
 
-1. **`make check`** — a real member, must be accepted.
+1. **`make ceiling-check`** — a real member, must be accepted.
 2. **`make teeth-marker-t13-accreted`** — a fourth suite nobody composed.
 
 ### Phase 4 — after the tag

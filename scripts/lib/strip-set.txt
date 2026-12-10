@@ -53,6 +53,10 @@ CLAUDE.md
 # directories, PRIVATE_ONLY_FILES for the file).
 .devkit/
 .copier-answers.devkit.yml
+# The managed queue shim and the managed lint config (LR-10): rendered, not the product's.
+# The public checkout lints with .golangci.project.yml (LR-4), which ships.
+GNUmakefile
+.golangci.yml
 config/
 mk/
 scripts/kit/
@@ -127,7 +131,7 @@ scripts/check-projection.sh
 # WHAT THE PUBLIC TREE LOSES, and why it is acceptable: only the ADR-row half
 # structurally cannot run there. The allow-entry half DOES measure publicly
 # (116 entries, in the same projection run) and the cross-layer ceiling would
-# too. Both concern THIS repository's own .golangci.yml hygiene, which a public
+# too. Both concern THIS repository's own .golangci.project.yml hygiene, which a public
 # checkout does not edit. The BOUNDARY itself is untouched — depguard enforces
 # it in every checkout, which is what README AC-4's own Verification paragraph
 # and spec 02 §T5 name as the verdict-producer for a tree with no docs/.

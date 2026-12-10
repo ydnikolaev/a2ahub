@@ -143,9 +143,9 @@ func TestCandidateRunbookEmitsParserMarkersWhenReleaseControlIsPresent(t *testin
 	}
 	install := strings.Index(text, "npm --prefix web ci --ignore-scripts")
 	marker := strings.Index(text, `echo "WEB_DEPS_READY=true"`)
-	check := strings.Index(text, "make check")
+	check := strings.Index(text, "make ceiling-check")
 	if !strings.Contains(text, "set +e\n  (\n    set -e") || install < 0 || marker < install || check < marker {
-		t.Fatalf("candidate runbook must fail fast in npm ci before marking dependencies ready and running make check")
+		t.Fatalf("candidate runbook must fail fast in npm ci before marking dependencies ready and running make ceiling-check")
 	}
 
 	detached := filepath.Join(repoRoot, "docs", "runbooks", "live-e2e", "detached.sh")

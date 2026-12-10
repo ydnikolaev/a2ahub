@@ -25,7 +25,7 @@
 # Telemetry is read from the MAIN checkout only (spec 01 §11): a worktree is
 # refused outright, so its records never matter and a rebase cannot fake them.
 # Both of its sinks count: the host's, and the parity container's, which a
-# `make lane-run-docker` or `make check-docker` writes. The identity is a hash
+# `make lane-run-docker` or `make container-check` writes. The identity is a hash
 # of git objects, so it names the same bytes on either side, and a container
 # pass is what a release receipt already rests on (R-1).
 #
@@ -374,7 +374,7 @@ for i in "${!CHAIN[@]}"; do
   fi
 done
 if [ "$ANCHOR_IDX" -lt 0 ]; then
-  refuse "no commit within the last ${#CHAIN[@]} on main is fully proven (no release receipt, no clean-tree make check pass, no delivered build)" "run make check on this clean HEAD (it then anchors the chain), then make deliver"
+  refuse "no commit within the last ${#CHAIN[@]} on main is fully proven (no release receipt, no clean-tree make ceiling-check pass, no delivered build)" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver"
 fi
 
 # Walk forward from the anchor (oldest first). proven[] is index-aligned to CHAIN.
@@ -414,7 +414,7 @@ if [ "${PROVEN[0]:-0}" != 1 ]; then
   # Name the first unproven commit (oldest), its subject and the build inputs it changes.
   bad="${CHAIN[$FIRST_UNPROVEN]}"
   inputs="$(changed_inputs "${CHAIN[$((FIRST_UNPROVEN + 1))]}" "$bad" | sed -n '1,5p' | tr '\n' ' ')"
-  refuse "commit $(sha12 "$bad") ($(g log -1 --format=%s "$bad")) has no passing record; build inputs it changes: ${inputs:-none (but the chain above it is unproven)}" "run make check on this clean HEAD (it then anchors the chain), then make deliver"
+  refuse "commit $(sha12 "$bad") ($(g log -1 --format=%s "$bad")) has no passing record; build inputs it changes: ${inputs:-none (but the chain above it is unproven)}" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver"
 fi
 LINKS=$((ANCHOR_IDX))
 
