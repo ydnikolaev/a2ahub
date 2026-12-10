@@ -43,7 +43,7 @@ func runWithSparseFixture(m *testing.M) int {
 func buildSparseFixture(root string) error {
 	for _, rel := range []string{"present.md", "skipped.md", "renamed.md"} {
 		if err := os.WriteFile(filepath.Join(root, rel), []byte("x\n"), 0o644); err != nil {
-			return err
+			return fmt.Errorf("seed %s: %w", rel, err)
 		}
 	}
 	for _, args := range [][]string{
@@ -58,7 +58,7 @@ func buildSparseFixture(root string) error {
 	}
 	for _, rel := range []string{"skipped.md", "renamed.md"} {
 		if err := os.Remove(filepath.Join(root, rel)); err != nil {
-			return err
+			return fmt.Errorf("take %s off disk: %w", rel, err)
 		}
 	}
 	return nil
