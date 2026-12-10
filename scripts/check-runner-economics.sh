@@ -113,8 +113,8 @@
 #   line.
 # lane-reads-opaque: the workflow walk is `find "$wf_dir" -maxdepth 1 -type f
 #   -name '*.yml'`, where $wf_dir is the root seam --teeth rebinds to a fixture
-#   tree (the same LANE_ROOT / FEATURES_DIR idiom check-lane-declarations.sh
-#   and epic_docs_drift.sh use). The classifier resolves literals, not a
+#   tree (the same LANE_ROOT / README_PATH idiom check-lane-declarations.sh
+#   and check-readme.sh use). The classifier resolves literals, not a
 #   variable, so the read is declared above as `.github/workflows/**` — which
 #   is what it resolves to in every non-fixture invocation.
 set -euo pipefail

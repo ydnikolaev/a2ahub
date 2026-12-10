@@ -76,20 +76,32 @@ docs/features/**/epic-backlog.md
 integrations/macos-notifier/**
 integrations/vscode/**
 
-# The harness the agents LOAD — skills, rules, doctrines, lock files, provider
-# surfaces. .claude/** is tracked in the private repo and stripped at publish
-# (D-2, devkit-adoption-2026-12); no gate inside `check` reads it —
-# scripts/lib/gate-lib.sh writes .claude/.telemetry/, which is local state, and
-# reads nothing there. The rest is delivered by `mate fleet pull`, never
-# committed here (see .gitignore's DENY block), and no gate inside `check` reads
-# it either. .agents/scripts/** is the exception and is claimed by harness-teeth.
-.claude/**
-.mate/**
-.codex/**
+# The harness the agents LOAD. .claude/ is tracked in the private repo and
+# stripped at publish (D-2, devkit-adoption-2026-12), and only the parts below
+# are ungated: scripts/lib/gate-lib.sh writes .claude/.telemetry/, which is
+# local state, and reads nothing there. The rule go-conventions.md is NOT here:
+# operational-confidence-guard reads and claims it. A glob that matches no file
+# yet passes.
+#
+# Agent definitions, loaded by the agent runtime. No gate inside `check` reads
+# them.
+.claude/agents/**
+# This project's own rules, loaded by the agent runtime. Scripts and comments
+# cite them by name; no gate inside `check` opens them.
+.claude/rules/a2ahub-*.md
+.claude/rules/check-convention.md
+.claude/rules/commit-convention.md
+.claude/rules/feedback-triage.md
+# sporo's own tree: local and ignored (classify-guard's DENY class), so it is
+# never tracked and no gate inside `check` reads it.
 .sporo/**
-.agents/skills/**
-.agents/rules/**
-.agents/doctrine/**
+
+# The tracker's rendered status table (docs/status.md). It was claimed only by
+# the retired epic-drift recipe; no gate inside `check` reads it at this commit.
+# Devkit's own checks (`devkit rec check --trackers`, and kit-docs from the
+# wave-4 render) own it. That wave removes this entry in the commit that
+# brings the target.
+docs/status.md
 
 # Agent prose, tracked privately and stripped at publish (D-2). No gate inside
 # `check` reads it: classify-guard and strip-set.txt name the path and never open

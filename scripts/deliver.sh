@@ -158,14 +158,14 @@ fi
 # IT NEVER REFUSES AND NEVER CHANGES THE EXIT STATUS. D-040 decides what deliver
 # refuses (a dirty tree, a HEAD with no evidence chain); a notes-freshness red
 # says nothing about the bytes being installed, so making it a refusal would
-# amend D-040. The same four gates are tier 1 of verify.sh's static block, so
+# amend D-040. The same three gates are tier 1 of verify.sh's static block, so
 # the ceiling still refuses on them.
 warn_bookkeeping() {
   local gate reds=""
   local -a cmd
   # shellcheck disable=SC2206 # the seam is a command prefix, split on purpose
   cmd=(${A2A_DELIVER_GATE_CMD:-make --no-print-directory -s})
-  for gate in release-notes-freshness release-note-detect epic-drift feature-lint; do
+  for gate in release-notes-freshness release-note-detect feature-lint; do
     if ! (cd "$ROOT" && "${cmd[@]}" "$gate") >/dev/null 2>&1; then
       reds="${reds:+$reds, }$gate"
     fi

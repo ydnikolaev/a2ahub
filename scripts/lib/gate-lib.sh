@@ -4,10 +4,9 @@
 # Source it from a script in scripts/:
 #     source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 #
-# Deliberately a NEW lib under scripts/lib/ rather than reusing
-# .agents/scripts/lib/common.sh — live `check` gates must NOT depend on the
-# `.agents/` tree the pipeline epic is deprecating (removal hazard / dependency
-# direction). NOT auto-exec — source only.
+# Deliberately a lib under scripts/lib/ that is part of this repository — live
+# `check` gates must NOT depend on a tree this repository does not track (removal
+# hazard / dependency direction). NOT auto-exec — source only.
 #
 # Adopted by ALL 15 scripts/check-*.sh (migration completed 2026-06-20, done in
 # verified batches — never a big-bang rewrite, since a bug here would fail every gate

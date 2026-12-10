@@ -87,15 +87,14 @@ git -C "$tree" add -f AGENTS.md
 git -C "$tree" commit -qm "track a private path"
 expect_red "$tree" "tracked but NOT public: AGENTS.md" "check 1: a DENY file is tracked"
 
-# A private path buried inside an ALLOW dir is the same class one level down —
-# `.claude/` is a DENY dir, but a tracked file under an allowed tree is caught
-# by the top-level classification of its own first segment.
+# A file under a DENY dir is the same class one level down: it is caught by
+# the top-level classification of its own first segment.
 tree="$(seed tracked-private-dir)"
-mkdir -p "$tree/.mate"
-printf 'x\n' > "$tree/.mate/config.yaml"
-git -C "$tree" add -f .mate/config.yaml
+mkdir -p "$tree/.sporo"
+printf 'x\n' > "$tree/.sporo/config.yaml"
+git -C "$tree" add -f .sporo/config.yaml
 git -C "$tree" commit -qm "track a private dir"
-expect_red "$tree" "tracked but NOT public: .mate/config.yaml" "check 1: a DENY dir is tracked"
+expect_red "$tree" "tracked but NOT public: .sporo/config.yaml" "check 1: a DENY dir is tracked"
 
 # ── check 2: an UNCLASSIFIED top-level entry ─────────────────────────────────
 # Untracked on purpose: check 2 judges what is PRESENT, which is what makes it
@@ -114,15 +113,35 @@ mkdir -p "$tree/new thing"
 printf 'x\n' > "$tree/new thing/file.txt"
 expect_red "$tree" "UNCLASSIFIED top-level entry: new thing" "check 2: a top-level name containing whitespace"
 
+# ── D-1: a former harness tree (HISTORY_DIRS) ────────────────────────────────
+# Published history still holds files under three directories, so the strip set
+# keeps them for good; no checkout may hold them. They are neither DENY (private,
+# present, ignored) nor PRIVATE_TRACKED (tracked here, stripped at publish): the
+# fixture's strip set names one, and the gate must still refuse it both ways.
+history_root=.mate
+tree="$(seed history-root-present)"
+mkdir -p "$tree/scripts/lib" "$tree/$history_root"
+printf '%s/\n' "$history_root" > "$tree/scripts/lib/strip-set.txt"
+printf 'x\n' > "$tree/$history_root/config.yaml"
+expect_red "$tree" "UNCLASSIFIED top-level entry: .mate" "D-1: a former harness tree on disk is unclassified"
+
+tree="$(seed history-root-tracked)"
+mkdir -p "$tree/scripts/lib" "$tree/$history_root"
+printf '%s/\n' "$history_root" > "$tree/scripts/lib/strip-set.txt"
+printf '{}\n' > "$tree/$history_root/lock.json"
+git -C "$tree" add -f "$history_root/lock.json"
+git -C "$tree" commit -qm "track a file under a history root"
+expect_red "$tree" "tracked but NOT public: .mate/" "D-1: a tracked file under a history root is flagged"
+
 # ── check 3: a DENY path .gitignore does not actually hide ───────────────────
 # The manifest and the ignore file are two statements of one boundary. When
 # they disagree, the manifest is the one people read and the ignore file is the
 # one git obeys.
 tree="$(seed deny-not-ignored)"
-grep -v '^\.mate/$' "$tree/.gitignore" > "$tree/.gitignore.new"
+grep -v '^\.sporo/$' "$tree/.gitignore" > "$tree/.gitignore.new"
 mv "$tree/.gitignore.new" "$tree/.gitignore"
-grep -q '^\.mate/$' "$tree/.gitignore" && fail "could not remove the .mate/ ignore rule from the fixture"
-expect_red "$tree" "DENY dir not ignored: .mate/" "check 3: a DENY dir missing from .gitignore"
+grep -q '^\.sporo/$' "$tree/.gitignore" && fail "could not remove the .sporo/ ignore rule from the fixture"
+expect_red "$tree" "DENY dir not ignored: .sporo/" "check 3: a DENY dir missing from .gitignore"
 
 # The inverse direction: a path the gate insists must stay PUBLIC, silently
 # ignored. `scripts/*` is ignored wholesale with an `!` allowlist, so dropping
@@ -257,4 +276,4 @@ git -C "$tree" add -f scripts/lib/strip-set.txt
 git -C "$tree" commit -qm "strip-set.txt gains a row"
 expect_red "$tree" "schemas/envelope/v2/contract.schema.json:2 names internal-planning/roadmap.md" "check 5b: a strip-set.txt row alone brings a previously-green schema under the check"
 
-echo "classify_guard_test: ok — real tree green, baseline fixture green, and 13 seeded violations (tracked DENY file, tracked DENY dir, unclassified entry, whitespace name, DENY missing from .gitignore, public script losing its ! exception, publisher stripping a PUBLIC file by name and by directory, an unreadable STRIP block, a public gate sourcing a private file, an unresolvable source form, a shipped schema naming a stripped path, a strip-set.txt row bringing a previously-green schema under check 5b) all red as designed, alongside 2 seeded schema fixtures (a SHIPPED path, a not-yet-stripped path) proven green"
+echo "classify_guard_test: ok — real tree green, baseline fixture green, and 15 seeded violations (tracked DENY file, tracked DENY dir, unclassified entry, whitespace name, a former harness tree on disk, a tracked file under one, DENY missing from .gitignore, public script losing its ! exception, publisher stripping a PUBLIC file by name and by directory, an unreadable STRIP block, a public gate sourcing a private file, an unresolvable source form, a shipped schema naming a stripped path, a strip-set.txt row bringing a previously-green schema under check 5b) all red as designed, alongside 2 seeded schema fixtures (a SHIPPED path, a not-yet-stripped path) proven green"

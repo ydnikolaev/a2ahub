@@ -33,8 +33,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # run_check runs `go run internal/lane/lanecheck.go --verify` against
 # LANE_ROOT (default: this repo). LANE_ROOT is the root seam --teeth uses
 # to point the SAME command at a fixture tree — README_PATH
-# (check-readme.sh) and FEATURES_DIR (epic_docs_drift.sh) are the same
-# idiom. `go run`'s module path only resolves from the repo root, so this
+# (check-readme.sh) is the same idiom. `go run`'s module path only resolves from the repo root, so this
 # always `cd`s there first, independent of where LANE_ROOT points.
 run_check() {
   local target="${LANE_ROOT:-$ROOT}"

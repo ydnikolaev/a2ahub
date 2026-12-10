@@ -32,8 +32,8 @@ import "fmt"
 // ceiling bounds the hatch; the predicate does not have to.
 //
 // Excluding it was measured and it failed: 176 declared globs across six
-// phases (feedback-corpus, frozen-allowlist, feature-lint, epic-drift,
-// card-content, operational-confidence-guard) reported unbacked, and every
+// phases (feedback-corpus, frozen-allowlist, feature-lint, card-content,
+// operational-confidence-guard and one gate since retired) reported unbacked, and every
 // one hand-checked was a phase that ALREADY carried an honest directive
 // naming the exact variable-built read the extractor cannot resolve. The
 // refusal below even tells them to add the directive they already have.
@@ -69,7 +69,7 @@ func unbackedRefusal(path string, d Declaration, pattern string) Refusal {
 // Coverage checks that every path in universe is claimed AND BACKED by at
 // least one KindScoped declaration's Inputs, a KindAlways declaration's
 // Claims (D-10 — a gate that is universal for one reason and scoped for
-// another, e.g. epic-drift/docs/status.md), or is explicitly listed in
+// another, e.g. notify-secrets/internal/sensitive/**), or is explicitly listed in
 // ungated (D-3). A KindAlways declaration with no Claims and every
 // KindNever declaration still claim nothing — a universal gate running on
 // every path does not mean every path has been JUDGED by something that

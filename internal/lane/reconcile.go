@@ -73,7 +73,7 @@ func Reconcile(decls []Declaration, corpus []Phase) []Refusal {
 // It exists because the alternative is a second copy of the convention living
 // in a rule file somebody has to know to read — which is the exact failure
 // this phase was built to remove. A new gate is authored through
-// `/mate-validator new`, a shared skill that has never heard of lane-inputs;
+// a shared skill that has never heard of lane-inputs;
 // the only surface guaranteed to reach its author is the refusal they get the
 // first time they run `make check`. So the refusal teaches, and there is
 // nothing to keep in step.

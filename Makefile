@@ -19,8 +19,6 @@
 # make readme-lint       README stays compact, current, and linked to deeper docs.
 # make feature-lint      docs/features/<slug>/ conforms to the canonical template
 #                        (private harness gate — skips cleanly if absent).
-# make epic-drift        an epic's committed docs match its reality
-#                        (private harness gate — skips cleanly if absent).
 # make operational-confidence-guard
 #                        P0 stable IDs/history/DAG/v1-bytes/package-boundary ratchet.
 # make skill-citations   every `a2a <verb>` / error code the shipped skill PROSE
@@ -77,18 +75,17 @@ export GOTOOLCHAIN := go$(A2A_GO_VERSION)
 endif
 endif
 
-.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan check ceiling-check check-docker lane-run-docker test check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint epic-drift operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan check ceiling-check check-docker lane-run-docker test check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
 
 # ONE list, consumed by both `check` (the ceiling) and `check-validators` (the
 # static lane). Two hand-kept copies of a gate list drift, and the drift is
 # invisible: a copy quietly stops running a gate while still printing green.
 #
 # classify-guard + workflow-lint are PRODUCT gates (always run, committed public).
-# feature-lint/epic-drift are PRIVATE harness gates: their scripts live under
-# the mate-managed harness (scripts/check-feature-lint.sh, .agents/scripts/
-# epic_docs_drift.sh) and are absent on a public checkout — each target below
-# presence-gates itself so `make check` never hard-fails on their absence.
-REPO_GATES := ci-parity-audit frozen-allowlist lane-declarations classify-guard workflow-lint gosec-scope readme-lint dashboard-cards dashboard-derivation feature-lint epic-drift operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations dashboard-props notify-workflow notify-secrets mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster release-notes-freshness release-record roadmap-release-decisions runner-economics space-template-baseline-check unmeasured-reach import-rule-coverage verdict-exit-mapping harness-roster plugin-manifests view-vocabulary card-content provider-tier-deferral spec-verify-refs error-codes notify-selector-coverage feedback-corpus prose-coverage cross-layer-test-import-ceiling pendency-uniqueness
+# feature-lint is a PRIVATE harness gate: its script (scripts/check-feature-lint.sh)
+# is stripped at publish and absent on a public checkout — its target below
+# presence-gates itself so `make check` never hard-fails on its absence.
+REPO_GATES := ci-parity-audit frozen-allowlist lane-declarations classify-guard workflow-lint gosec-scope readme-lint dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations dashboard-props notify-workflow notify-secrets mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster release-notes-freshness release-record roadmap-release-decisions runner-economics space-template-baseline-check unmeasured-reach import-rule-coverage verdict-exit-mapping harness-roster plugin-manifests view-vocabulary card-content provider-tier-deferral spec-verify-refs error-codes notify-selector-coverage feedback-corpus prose-coverage cross-layer-test-import-ceiling pendency-uniqueness
 # REPO_GATES_SLOW is a COST list, not a membership list (release-speed P2, spec
 # 02 T1): the ten gates whose host medians sum to ~370 s of the static block's
 # ~450 s. They sit at the tail of REPO_GATES and run as the static block's second
@@ -709,23 +706,6 @@ space-template-baseline-check: ## The space template's write floor and its workf
 space-template-baseline: ## Move the space template's floor AND workflow pins to the release just tagged, from one derived version. Refuses an unpublished tag.
 	@bash scripts/bump-space-template.sh
 
-# The claim lives HERE, on the tracked recipe, for the same reason the
-# feedback-corpus block above gives at length: this gate is untracked AND
-# stripped, so a claim written inside it is invisible to CI, to a public
-# checkout and to the release candidate. Only the opaque-read note stays
-# with the script, since the constructs it describes are there.
-# lane-inputs: ALWAYS
-# lane-reason: check A runs `git log --no-merges --format=...` with NO pathspec and judges commit SUBJECT LINES, not the files a commit touched — any commit anywhere in history can flip the verdict regardless of which paths it changed
-# lane-claims:
-#   docs/status.md
-#   docs/features/**/tracker.yaml
-epic-drift: ## An epic's committed docs (status.md stamp, receipts) must match its tracker (private harness gate, presence-gated).
-	@if [ -f .agents/scripts/epic_docs_drift.sh ]; then \
-	  bash .agents/scripts/epic_docs_drift.sh; \
-	else \
-	  echo "epic-drift: skip — .agents/scripts/epic_docs_drift.sh absent (public checkout)."; \
-	fi
-
 operational-confidence-guard: ## P0 IDs/history/DAG/v1-byte/boundary invariants.
 	@bash scripts/check-operational-confidence.sh
 
@@ -930,7 +910,6 @@ HARNESS_TEETH := \
   scripts/check-feedback-corpus.sh \
   scripts/check-spec-verify-refs.sh \
   scripts/check-feature-lint.sh \
-  .agents/scripts/epic_docs_drift.sh \
   scripts/check-skill-citations.sh \
   scripts/check-cross-surface-citations.sh \
   scripts/check-operational-confidence.sh \
