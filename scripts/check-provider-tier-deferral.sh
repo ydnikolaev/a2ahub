@@ -42,7 +42,12 @@
 #   … -name 'live-e2e-*'`. That expression MIXES exclusion with selection, and
 #   the classifier will not guess which arms select — the two globs above are
 #   what it can actually return, verified by reading the invocation.
+# lane-reads-opaque: `source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"`
+#   self-locates the shared helper through command substitution.
 set -euo pipefail
+
+# shellcheck source=scripts/lib/gate-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 
 # The override a third-or-later consecutive deferral must carry to ship.
 #
@@ -195,8 +200,44 @@ find_release_versions() {
     done
 }
 
+# A devkit lane tree is sparse: docs/features/archive/ stays tracked with the
+# skip-worktree bit and has no file on disk, so a disk walk alone reads the
+# archive's records and live-e2e evidence as absent and calls every old release
+# recordless. The records are checked out from git's index into SPARSE_DIR by
+# check_provider_tier_deferral (gate-lib's sparse_materialize) and walked there
+# beside the disk; a record absent WITHOUT the skip-worktree bit is in neither,
+# and still reads as missing.
+DEFERRAL_RECORD_SPEC=':(glob)docs/features/**/audits/**/*-provider-tier-deferral.md'
 find_deferral_records() {
-  find docs/features -path '*/audits/*' -type f -name '*-provider-tier-deferral.md' 2>/dev/null | sort
+  {
+    find docs/features -path '*/audits/*' -type f -name '*-provider-tier-deferral.md' 2>/dev/null
+    if [ -n "${SPARSE_DIR:-}" ]; then
+      ( cd "$SPARSE_DIR" && find docs/features -path '*/audits/*' -type f -name '*-provider-tier-deferral.md' 2>/dev/null ) |
+        sed "s#^#$SPARSE_DIR/#"
+    fi
+  } | sort
+}
+
+# The live-e2e evidence a sparse tree lists but does not hold: names only,
+# because the gate asks git when each was added and reads its name, never its
+# content. An evidence directory is named by its own path, as `find` names it
+# on disk, so a tracked file inside live-e2e-*/ yields that directory.
+sparse_live_e2e_artifacts() {
+  local path rest acc comp seen
+  while IFS= read -r -d '' path; do
+    case "$path" in */audits/*) ;; *) continue ;; esac
+    rest="$path"; acc=""; seen=0
+    while [ -n "$rest" ]; do
+      comp="${rest%%/*}"
+      if [ "$comp" = "$rest" ]; then rest=""; else rest="${rest#*/}"; fi
+      acc="${acc:+$acc/}$comp"
+      if [ "$seen" = 1 ]; then
+        case "$comp" in live-e2e-*) printf '%s\n' "$acc" ;; esac
+      fi
+      [ "$comp" = audits ] && seen=1
+    done
+  done < <(sparse_skipped_paths . .)
+  return 0
 }
 
 # "any audits/ directory" — not just docs/features/**/audits/ — since a
@@ -204,9 +245,12 @@ find_deferral_records() {
 # under a differently rooted audits/ tree; .git and node_modules are pruned
 # so the walk stays cheap and irrelevant vendored trees never match.
 find_live_e2e_artifacts() {
-  find . \( -path './.git' -o -name node_modules \) -prune -o \
-    -path '*/audits/*' \( -type f -o -type d \) -name 'live-e2e-*' -print \
-    2>/dev/null | sed 's#^\./##' | sort
+  {
+    find . \( -path './.git' -o -name node_modules \) -prune -o \
+      -path '*/audits/*' \( -type f -o -type d \) -name 'live-e2e-*' -print \
+      2>/dev/null | sed 's#^\./##'
+    sparse_live_e2e_artifacts
+  } | sort -u
 }
 
 # The deferral record whose filename names this exact release, matched
@@ -570,6 +614,14 @@ check_provider_tier_deferral() {
     fi
   done <<<"$(find_live_e2e_artifacts)"
 
+  # Records a sparse tree lists but does not hold are read from git's index.
+  # Called here, in this shell, never inside the `$(find_deferral_records)`
+  # below: a command substitution would drop SPARSE_DIR and leak the directory.
+  sparse_materialize . "$DEFERRAL_RECORD_SPEC" || true
+  if [ -n "$SPARSE_DIR" ]; then
+    echo "provider-tier-deferral: $SPARSE_COUNT sparse-skipped deferral record(s) were read from git's index, not the working tree."
+  fi
+
   # Hoist the deferral-record walk once; deferral_record_for_version() is
   # called once per release below and a fresh `find docs/features` per call
   # would re-walk the same tree N times for no reason.
@@ -817,8 +869,8 @@ teeth() {
   # under a comment demanding they be in both — so every `make harness-check`
   # leaked three more temp git repos. Listed now, along with the cases below.
   tmp1="" tmp2="" tmp3="" tmp4="" tmp5="" tmp6="" tmp7="" tmp8="" tmp9="" tmp11=""
-  tmp12="" tmp13="" tmp14="" tmp15=""
-  trap 'rm -rf "${tmp1:-}" "${tmp2:-}" "${tmp3:-}" "${tmp4:-}" "${tmp5:-}" "${tmp6:-}" "${tmp7:-}" "${tmp8:-}" "${tmp9:-}" "${tmp11:-}" "${tmp12:-}" "${tmp13:-}" "${tmp14:-}" "${tmp15:-}"' EXIT
+  tmp12="" tmp13="" tmp14="" tmp15="" tmp16="" tmp17=""
+  trap 'rm -rf "${tmp1:-}" "${tmp2:-}" "${tmp3:-}" "${tmp4:-}" "${tmp5:-}" "${tmp6:-}" "${tmp7:-}" "${tmp8:-}" "${tmp9:-}" "${tmp11:-}" "${tmp12:-}" "${tmp13:-}" "${tmp14:-}" "${tmp15:-}" "${tmp16:-}" "${tmp17:-}"; sparse_cleanup' EXIT
 
   init_repo() {
     local dir="$1"
@@ -889,6 +941,21 @@ teeth() {
     } >"$file"
   }
 
+  # A tracked file marked skip-worktree and removed from disk: what a devkit
+  # lane tree leaves of docs/features/archive/. The check runs in the same
+  # subshell as its cleanup, because a case's $(...) hides the temp directory
+  # the gate makes from the script's own exit trap.
+  sparse_skip() { # $1 = repo, $2 = relative path
+    ( cd "$1" && git update-index --skip-worktree -- "$2" ) >/dev/null 2>&1 || return 1
+    rm -f "$1/$2"
+  }
+  check_cleaning() {
+    local rc=0
+    check_provider_tier_deferral || rc=$?
+    sparse_cleanup
+    return "$rc"
+  }
+
   # Case 1: 3 releases, each carrying a matching deferral record, no live-e2e
   # artifact at all → RED, naming each record. The release note and its
   # record are committed TOGETHER, mirroring how this repo actually cuts a
@@ -916,6 +983,78 @@ teeth() {
       exit 1
     }
   done
+
+  # Case 1s: the same three releases and records, but the records are sparse-
+  # skipped (tracked, skip-worktree, no file). They are read from git's index:
+  # the red names each record, and it is the 3-streak red, not the
+  # "no deferral record" red a disk-only walk would give for all three.
+  tmp16="$(mktemp -d)"
+  init_repo "$tmp16"
+  local spv
+  for spv in 1 2 3; do
+    echo "r$spv" >"$tmp16/docs/features/x/audits/v0.$spv.0-provider-tier-deferral.md"
+    echo "version: \"0.$spv.0\"" >"$tmp16/releasenotes/0.$spv.0.yaml"
+    commit_at "$tmp16" "$((spv * 100))" "add v0.$spv.0 deferral"
+  done
+  record_covering "$tmp16/docs/features/x/audits/v0.3.0-provider-tier-deferral.md" "fix-a, fix-b"
+  notes_with_ids "$tmp16/releasenotes/0.3.0.yaml" 0.3.0 fix-a fix-b
+  commit_at "$tmp16" 300 "cover v0.3.0"
+  for spv in 1 2 3; do
+    sparse_skip "$tmp16" "docs/features/x/audits/v0.$spv.0-provider-tier-deferral.md" || {
+      echo "provider-tier-deferral --teeth: could not build the sparse-skipped records fixture" >&2
+      exit 1
+    }
+  done
+  if out="$(cd "$tmp16" && check_cleaning 2>&1)"; then
+    echo "provider-tier-deferral --teeth: FAILED — 3 sparse-skipped uncleared releases stayed green" >&2
+    exit 1
+  fi
+  for name in v0.1.0-provider-tier-deferral.md v0.2.0-provider-tier-deferral.md v0.3.0-provider-tier-deferral.md; do
+    grep -q "$name" <<<"$out" || {
+      echo "provider-tier-deferral --teeth: FAILED — sparse-skipped records were not read from the index; red did not name $name:" >&2
+      echo "$out" >&2
+      exit 1
+    }
+  done
+  if grep -q 'no deferral record' <<<"$out"; then
+    echo "provider-tier-deferral --teeth: FAILED — a sparse-skipped record was read as missing:" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+
+  # Case 1t: a record that is absent WITHOUT the skip-worktree bit is not read
+  # from the index: the release reads as recordless, the refusal the bit does
+  # not exempt.
+  tmp17="$(mktemp -d)"
+  init_repo "$tmp17"
+  echo r1 >"$tmp17/docs/features/x/audits/v0.1.0-provider-tier-deferral.md"
+  notes_with_ids "$tmp17/releasenotes/0.1.0.yaml" 0.1.0 fix-a
+  commit_at "$tmp17" 100 "add v0.1.0 deferral"
+  rm -f "$tmp17/docs/features/x/audits/v0.1.0-provider-tier-deferral.md"
+  if out="$(cd "$tmp17" && check_cleaning 2>&1)"; then
+    echo "provider-tier-deferral --teeth: FAILED — a record absent without the skip-worktree bit stayed green" >&2
+    exit 1
+  fi
+  grep -q 'no deferral record' <<<"$out" || {
+    echo "provider-tier-deferral --teeth: FAILED — a record absent without the bit was not refused as missing:" >&2
+    echo "$out" >&2
+    exit 1
+  }
+
+  # Case 1e: live-e2e evidence that is sparse-skipped still clears the streak:
+  # an artifact committed after the oldest release, skip-worktree, no file.
+  # (tmp16 holds the same three releases; the artifact is added to it.)
+  echo evidence >"$tmp16/docs/features/x/audits/live-e2e-2020-01-01-sparse.txt"
+  commit_at "$tmp16" 150 "add live-e2e evidence"
+  sparse_skip "$tmp16" "docs/features/x/audits/live-e2e-2020-01-01-sparse.txt" || {
+    echo "provider-tier-deferral --teeth: could not build the sparse-skipped evidence fixture" >&2
+    exit 1
+  }
+  if ! out="$(cd "$tmp16" && check_cleaning 2>&1)"; then
+    echo "provider-tier-deferral --teeth: FAILED — sparse-skipped live-e2e evidence did not clear the streak:" >&2
+    echo "$out" >&2
+    exit 1
+  fi
 
   # Case 2: exactly 2 uncleared releases (both recorded) → GREEN.
   tmp2="$(mktemp -d)"
@@ -1748,8 +1887,10 @@ teeth() {
     exit 1
   }
 
-  echo "provider-tier-deferral --teeth: a pre-tag sentinel is not a release while the same file dated and recordless still reds; 3 uncleared releases red and names them; 2 uncleared greens; a live-e2e run after the oldest of 3 clears it to 2 and greens by git history, not mtime or filename; an untracked 3rd release reds too; an acknowledged 3rd ships; a 4th does NOT inherit the 3rd's signature; a recordless release reds unconditionally, even a lone one; a backfill of older records leaves the signature in the NEWEST RELEASE's record; a <placeholder> example is not a signature; a stripped public checkout declines instead of answering. The record also NAMES what it signs for: ${tb_summary}; a release that grows an entry after signing reds until re-signed; an older record without the field is not judged; a missing covers-notes: prints the template; an inclusive range resolves, refuses when short, inverted or unresolvable, and works on v0.9.0's non-modern id padding; a prose tail, a second line and a <placeholder> all refuse; candidate-sha: is required by presence and its shape is not judged; an unreadable or entry-less notes file refuses as a failed MEASUREMENT, never as a verdict."
+  echo "provider-tier-deferral --teeth: a pre-tag sentinel is not a release while the same file dated and recordless still reds; 3 uncleared releases red and names them; 2 uncleared greens; a live-e2e run after the oldest of 3 clears it to 2 and greens by git history, not mtime or filename; an untracked 3rd release reds too; an acknowledged 3rd ships; a 4th does NOT inherit the 3rd's signature; a recordless release reds unconditionally, even a lone one; a backfill of older records leaves the signature in the NEWEST RELEASE's record; a <placeholder> example is not a signature; a stripped public checkout declines instead of answering; sparse-skipped records and live-e2e evidence are read from git's index while a record absent without the skip-worktree bit still reads as missing. The record also NAMES what it signs for: ${tb_summary}; a release that grows an entry after signing reds until re-signed; an older record without the field is not judged; a missing covers-notes: prints the template; an inclusive range resolves, refuses when short, inverted or unresolvable, and works on v0.9.0's non-modern id padding; a prose tail, a second line and a <placeholder> all refuse; candidate-sha: is required by presence and its shape is not judged; an unreadable or entry-less notes file refuses as a failed MEASUREMENT, never as a verdict."
 }
 
 if [ "${1:-}" = "--teeth" ]; then teeth; exit 0; fi
+# The sparse index copy is a temp directory; the main path removes it on exit.
+trap sparse_cleanup EXIT
 check_provider_tier_deferral

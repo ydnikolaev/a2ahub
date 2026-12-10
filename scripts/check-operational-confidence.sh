@@ -282,69 +282,6 @@ phase_record() {
   ' "$tracker"
 }
 
-# sparse_materialize <root> [pathspec] — read a sparse-skipped tracked path from
-# git's INDEX, never from disk. Its twin lives in check-notify-secrets.sh (same
-# name, same text), because the lane that wrote both was confined to these two
-# files; one home in scripts/lib/gate-lib.sh is the follow-up these two copies ask
-# for.
-#
-# A devkit lane tree is a sparse worktree: docs/features/archive/ stays tracked
-# and carries the skip-worktree bit, but has no file on disk (devkit rule R-307:
-# "the archive's readers ask git objects"). Opening those paths from disk calls
-# the whole epic directory absent and reports UNMEASURED about a tree that is
-# complete in git — a red `make check` in every lane that touched none of it.
-#
-# Every tracked path under <root> whose index entry has the skip-worktree bit
-# (`git ls-files -t` tag `S`) AND that has no file on disk is checked out ONCE
-# into a fresh `mktemp -d` directory with `git checkout-index --prefix` (git
-# refuses a skip-worktree path without --ignore-skip-worktree-bits; the prefix
-# keeps the write out of the working tree), which keeps the repository-relative
-# layout: SPARSE_DIR/<tracked path>. Sets SPARSE_DIR ("" when nothing needed it)
-# and SPARSE_COUNT. Idempotent per (root, pathspec).
-#
-# It must NOT widen into the case this gate exists to catch: a tracked path that
-# is absent WITHOUT the skip-worktree bit is not materialized and stays absent,
-# so the dispatch checks still report UNMEASURED. A non-git root, a failed
-# checkout or a missing git leaves SPARSE_DIR empty for the same reason: this can
-# turn an UNMEASURED into a measurement, never a measurement into a pass. The
-# directory is removed by sparse_cleanup (an EXIT trap on the gate's main path,
-# an explicit call when check_dispatch_corpus is done).
-SPARSE_DIR=""
-SPARSE_COUNT=0
-_SPARSE_BASE=""
-_SPARSE_KEY=""
-sparse_materialize() { # $1 = root, $2 = pathspec (optional)
-  local root="$1" spec="${2:-.}" entry path dest paths=()
-  [ "$_SPARSE_KEY" = "$root|$spec" ] && return 0
-  SPARSE_DIR=""; SPARSE_COUNT=0
-  _SPARSE_KEY="$root|$spec"
-  ( cd "$root" 2>/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ) || return 0
-  while IFS= read -r -d '' entry; do
-    case "$entry" in
-      "S "*)
-        path="${entry#S }"
-        [ -e "$root/$path" ] || [ -L "$root/$path" ] || paths+=("$path")
-        ;;
-    esac
-  done < <(cd "$root" && git -c core.quotePath=false ls-files -t -z -- "$spec" 2>/dev/null)
-  [ "${#paths[@]}" -gt 0 ] || return 0
-  if [ -z "$_SPARSE_BASE" ]; then
-    _SPARSE_BASE="$(mktemp -d)" || { _SPARSE_BASE=""; return 1; }
-  fi
-  dest="$(mktemp -d "$_SPARSE_BASE/XXXXXX")" || return 1
-  if ( cd "$root" && printf '%s\0' "${paths[@]}" | git checkout-index --ignore-skip-worktree-bits --prefix="$dest/" --stdin -z ) >/dev/null 2>&1; then
-    SPARSE_DIR="$dest"
-    SPARSE_COUNT="${#paths[@]}"
-    return 0
-  fi
-  return 1
-}
-
-sparse_cleanup() {
-  [ -z "$_SPARSE_BASE" ] || rm -rf -- "$_SPARSE_BASE"
-  _SPARSE_BASE=""; _SPARSE_KEY=""; SPARSE_DIR=""; SPARSE_COUNT=0
-}
-
 # check_dispatch_corpus <root> resolves where the archived epic is READ FROM, then
 # judges it. In a working tree that has the directory the root is <root> itself and
 # nothing changes; when the directory is absent and its tracked paths carry the
