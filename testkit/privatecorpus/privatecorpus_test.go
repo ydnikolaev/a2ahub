@@ -2,9 +2,12 @@ package privatecorpus
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 // TestSkipWithoutPrivateCorpusSkipsWhenAbsent is the public-checkout arm:
@@ -110,5 +113,47 @@ func TestSkipWithoutPrivateCorpusOnlyExaminesTheGivenPath(t *testing.T) {
 
 	if sub.Skipped() {
 		t.Fatalf("SkipWithoutPrivateCorpus skipped for a present-but-empty directory — it must judge only os.Stat(path), never the directory's contents")
+	}
+}
+
+// TestExistsOrSparseSkipped proves the three states a tracked path can be in
+// and the one that is not tracked: on disk, skip-worktree and off disk (the
+// devkit lane tree), off disk WITHOUT the bit (a rename git never saw), and
+// not in the index at all. Only the second is new: the bit is the exemption,
+// never the absence.
+func TestExistsOrSparseSkipped(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{"present.md", "skipped.md", "renamed.md"} {
+		if err := os.WriteFile(filepath.Join(root, rel), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", gitfixture.Args(append([]string{"-C", root}, args...)...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("add", "present.md", "skipped.md", "renamed.md")
+	git("update-index", "--skip-worktree", "--", "skipped.md")
+	for _, rel := range []string{"skipped.md", "renamed.md"} {
+		if err := os.Remove(filepath.Join(root, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := ExistsOrSparseSkipped(root, "present.md"); err != nil {
+		t.Errorf("a file on disk was refused: %v", err)
+	}
+	if err := ExistsOrSparseSkipped(root, "skipped.md"); err != nil {
+		t.Errorf("a tracked skip-worktree path with no file was refused: %v", err)
+	}
+	if err := ExistsOrSparseSkipped(root, "renamed.md"); !os.IsNotExist(err) {
+		t.Errorf("a tracked path absent WITHOUT the skip-worktree bit must still be missing, got %v", err)
+	}
+	if err := ExistsOrSparseSkipped(root, "never-tracked.md"); !os.IsNotExist(err) {
+		t.Errorf("an untracked absent path must be missing, got %v", err)
 	}
 }
