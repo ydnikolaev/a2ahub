@@ -235,7 +235,16 @@ PUBLIC_VALIDATOR_FILES=(
   scripts/tests/check_pipefail_early_exit_test.sh
 )
 ALLOW_FILES=( server.json .gitignore .golangci.yml .goreleaser.yaml .gitleaks.toml .govulncheck-allow.txt Makefile GNUmakefile SECURITY.md README.md LICENSE NOTICE go.mod go.sum cc-coverage.yaml scripts/install.sh scripts/dev-install.sh scripts/deliver.sh scripts/lib/tree-identity.sh scripts/lib/harness-run.sh scripts/lib/projection-tree.sh scripts/e2e-authoring-smoke.sh scripts/classify-guard.sh scripts/release-preflight.sh scripts/check-release-notes-freshness.sh scripts/check-flaky-tests.sh scripts/lib/flaky-tests.txt scripts/check-roadmap-release-decisions.sh scripts/check-provider-tier-deferral.sh scripts/check-unmeasured-reach.sh scripts/bump-space-template.sh scripts/check-gosec-scope.sh scripts/check-readme.sh scripts/dashboard-template-drift.sh scripts/check-view-vocabulary.sh scripts/check-pendency-uniqueness.sh scripts/check-loop-coverage.sh scripts/check-human-gates.sh scripts/check-loop-reachability.sh scripts/check-prose-roster.sh scripts/check-prose-coverage.sh scripts/check-operational-confidence.sh scripts/check-error-codes.sh scripts/verify.sh scripts/build-release-cohort.sh scripts/build-mcpb.sh scripts/lib/mcpb-manifest.template.json scripts/rewrite-server-json.sh scripts/release-postflight.sh scripts/lib/strip-set.txt "${PUBLIC_VALIDATOR_FILES[@]}" )
-DENY_DIRS=( .agents .codex .mate .sporo )   # scripts/ handled below (install.sh + e2e-authoring-smoke.sh are the public exceptions)
+# scripts/ is handled below (install.sh + e2e-authoring-smoke.sh are the public exceptions).
+DENY_DIRS=( .sporo )
+# HISTORY_DIRS: strip-set directories that published history still holds files
+# under (commits 727309b7 to b3e531f7) but no checkout may hold. Unlike DENY they
+# are never present and never ignored, so a tree that reappears is an UNCLASSIFIED
+# top-level entry (check 2) and a tracked file under one is flagged by check 1's
+# generic branch. The strip set keeps them for good: the publisher strips every
+# commit. The three directories are the next line; nothing else reads it but the
+# derivation loop below, which skips it as it skips DENY_DIRS.
+HISTORY_DIRS=( .agents .codex .mate )
 DENY_FILES=( AGENTS.md )
 PENDING_DIRS=( docs )   # deferred to P6 — tracked today, tolerated by check 1, classified by check 2, exempt from check 3.
 # LOCAL_STATE: machine-local state. NEVER tracked, and .gitignore MUST hide it.
@@ -245,8 +254,9 @@ PENDING_DIRS=( docs )   # deferred to P6 — tracked today, tolerated by check 1
 # before PRIVATE_TRACKED's note. A trailing "/" is a directory: the exact path
 # and everything under it (a2a creates `.claude/skills/a2ahub` as a symlink,
 # internal/surface/link.go). LOCAL_STATE_GLOB is the basename class `*.local.*`,
-# anywhere in the tree (devkit-adoption LR-2).
-LOCAL_STATE=( .claude/settings.local.json .claude/.telemetry/ .claude/launch.json .claude/worktrees/ .claude/skills/a2ahub/ )
+# anywhere in the tree (devkit-adoption LR-2). The two sporo skills are `sporo
+# update`'s: untracked, and since `.claude/` is tracked they must be ignored.
+LOCAL_STATE=( .claude/settings.local.json .claude/.telemetry/ .claude/launch.json .claude/worktrees/ .claude/skills/a2ahub/ .claude/skills/sporo-recipe/ .claude/skills/sporo-seed/ )
 LOCAL_STATE_GLOB='*.local.*'   # read by is_local_state below (as a literal case pattern) and named in check 3
 LOCAL_STATE_GLOB_PROBE=config/_probe.local.env   # a path the class matches, for check 3
 # PRIVATE_ONLY_FILES: tracked HERE, deliberately stripped at publish. Same
@@ -278,7 +288,7 @@ if [ -n "$STRIP_PATHS" ]; then
     [ -n "$entry" ] || continue
     case "$entry" in
       */)
-        in_list "${entry%/}" "${DENY_DIRS[@]}" "${PENDING_DIRS[@]}" && continue
+        in_list "${entry%/}" "${DENY_DIRS[@]}" "${HISTORY_DIRS[@]}" "${PENDING_DIRS[@]}" && continue
         PRIVATE_TRACKED+=("${entry%/}") ;;
       *)
         in_list "$entry" "${DENY_FILES[@]}" && continue

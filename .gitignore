@@ -47,15 +47,15 @@ node_modules/
 
 # ── publish boundary: private harness ─────────────────────────────────────────
 # SSOT of this list is scripts/classify-guard.sh; the guard asserts the two
-# agree. The mate harness below is delivered by `mate fleet pull`, never
-# committed (the guard's DENY class). .claude/ and CLAUDE.md are NOT here: they
+# agree. The sporo files below are never committed (the guard's DENY class).
+# .claude/ and CLAUDE.md are NOT here: they
 # are tracked in the private repo and stripped at publish since D-2 (the guard's
 # PRIVATE_TRACKED and PRIVATE_ONLY_FILES classes), so check 3 requires them NOT
 # ignored. docs/ (planning) is deferred to P6 — not yet added here (still
-# tracked, PENDING).
-.agents/
-.codex/
-.mate/
+# tracked, PENDING). The two sporo skills inside .claude/ are `sporo update`'s
+# and local (the guard's LOCAL_STATE class).
+.claude/skills/sporo-recipe/
+.claude/skills/sporo-seed/
 .sporo/
 AGENTS.md
 scripts/*

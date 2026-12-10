@@ -1988,7 +1988,6 @@ if [ "$MODE" = harness ]; then
   # not exist yet judges nothing, and no later commit has to remember to move it.
   # lane-inputs:
   #   scripts/**
-  #   .agents/scripts/**
   #   Makefile
   #   GNUmakefile
   #   mk/**

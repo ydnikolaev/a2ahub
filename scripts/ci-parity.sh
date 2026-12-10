@@ -2075,7 +2075,7 @@ release_logged() {
 # git tree of a commit minus the strip set THAT commit lists, equal to the
 # receipted ancestor's. And it re-runs, on HEAD, every question the private delta
 # can move: all repo gates (`make check-validators`, which holds the history
-# readers - release-notes-freshness, release-note-detect, epic-drift,
+# readers - release-notes-freshness, release-note-detect,
 # feature-lint - that a tree comparison cannot see), the raced Go suite with the
 # private files present, the gates' own teeth, both secret scans and the dogfood
 # validate. NOT re-run: the projection, the logic tier and the macOS and web
@@ -3250,14 +3250,14 @@ EOF
   [ "$rnrc31" -ne 0 ] || ok36=0
   grep -qF 'fix(widget): close visible defect' <<<"$rn31" || ok36=0
   grep -qxF 'make check-validators' <<<"$(carry_members)" || ok36=0
-  for g31 in release-notes-freshness release-note-detect epic-drift feature-lint; do
+  for g31 in release-notes-freshness release-note-detect feature-lint; do
     grep -qxF "$g31" <<<"$(tr ' ' '\n' <<<"$gates31")" || ok36=0
   done
   if [ "$ok36" -ne 1 ]; then
-    printf 'ci-parity --teeth: FAIL - T32: an identical tree behind a post-notes fix: commit must pass the identity plan (rc %s), RED release-notes-freshness naming the commit (rc %s), and the carry must run make check-validators with the four history gates in REPO_GATES\n%s\n%s\n' "$rc31" "$rnrc31" "$out31" "$rn31" >&2
+    printf 'ci-parity --teeth: FAIL - T32: an identical tree behind a post-notes fix: commit must pass the identity plan (rc %s), RED release-notes-freshness naming the commit (rc %s), and the carry must run make check-validators with the three history gates in REPO_GATES\n%s\n%s\n' "$rc31" "$rnrc31" "$out31" "$rn31" >&2
     teeth_fail=1
   else
-    printf 'ci-parity --teeth: T32 - a post-notes fix: behind an identical tree passes the identity but reds release-notes-freshness, and the carry runs check-validators, which holds the four history gates\n'
+    printf 'ci-parity --teeth: T32 - a post-notes fix: behind an identical tree passes the identity but reds release-notes-freshness, and the carry runs check-validators, which holds the three history gates\n'
   fi
 
   # T33 - the nearest receipt is a carry: the walk passes over it.

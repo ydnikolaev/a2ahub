@@ -96,4 +96,10 @@
 # worktree, a clone and the container have no gitignored .agents/ harness, whose
 # epic_docs_drift.sh counts here, so they read 58 while the main checkout's host
 # run read 59. Only a host gate in the main checkout can see the ceiling's edge.
-59
+#
+# ---- 2026-12-10: LOWERED 59 -> 58 (devkit-adoption-2026-12, MATE-OUT) ----
+# -1  epic-drift was retired with its script (ruling LR-13), so the one phase
+#     whose directive lived in an untracked tree is gone. The count is now the
+#     same in every checkout: `make lane-declarations` printed 58 in a worktree
+#     before this change and prints 58 in the main checkout after it.
+58

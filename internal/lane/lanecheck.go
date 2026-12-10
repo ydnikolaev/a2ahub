@@ -13,8 +13,7 @@
 //	git diff --name-only main... | go run internal/lane/lanecheck.go --derive
 //
 // LANE_ROOT overrides the tree acted on (default "."), the same seam
-// check-readme.sh's README_PATH and epic_docs_drift.sh's FEATURES_DIR
-// already use — scripts/check-lane-declarations.sh --teeth points it at a
+// check-readme.sh's README_PATH already uses — scripts/check-lane-declarations.sh --teeth points it at a
 // fixture under internal/lane/testdata/ so its receipts never touch the
 // live repo.
 //
@@ -52,7 +51,7 @@ const opaqueCeilingPath = "scripts/lib/lane-opaque-ceiling.txt"
 // laneRoot resolves the tree --verify/--derive act on: LANE_ROOT when set
 // (scripts/check-lane-declarations.sh --teeth points this at a fixture
 // under internal/lane/testdata/, the same seam check-readme.sh's own
-// README_PATH and epic_docs_drift.sh's FEATURES_DIR already use), "."
+// README_PATH already uses), "."
 // otherwise — the real repo root when run from there directly.
 func laneRoot() string {
 	if r := os.Getenv("LANE_ROOT"); r != "" {

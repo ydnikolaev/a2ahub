@@ -110,7 +110,7 @@ out="$(mk check web-quality 2>&1)" || fail "make check web-quality exited non-ze
 has "$out" "--label multi-2:check --cores" || fail "two goals were not labelled as the set: $out"
 # A sweep of light goals with one pattern-heavy member is labelled as the
 # sweep, never as that member (it once ran 7 min under a ~0 s estimate).
-out="$(mk feature-lint epic-drift space-template-baseline-check 2>&1)" \
+out="$(mk feature-lint readme-lint space-template-baseline-check 2>&1)" \
   || fail "a mixed sweep exited non-zero: $out"
 has "$out" "--label multi-3:feature-lint --cores" \
   || fail "a mixed sweep borrowed one member's label: $out"

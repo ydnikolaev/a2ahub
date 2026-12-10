@@ -33,8 +33,12 @@
 # a projection identical to its source, which proves nothing while looking
 # green.
 
-# The harness trees. .agents/ .codex/ .mate/ and AGENTS.md are delivered by
-# `mate fleet pull` and stay untracked and ignored (classify-guard's DENY class).
+# The harness trees. The three directory entries below are a former harness's
+# trees: no checkout tracks or holds them any more, but history still does (commits
+# 727309b7 to b3e531f7 add and remove files under them) and the publisher strips
+# every commit, so they stay for good while any commit names them
+# (classify-guard's HISTORY_DIRS: never tracked, never present). AGENTS.md is the
+# sporo file, untracked and ignored (classify-guard's DENY class).
 # .claude/ and CLAUDE.md are tracked here since D-2 (devkit-adoption-2026-12) and
 # stripped at publish: never part of the product.
 .agents/
