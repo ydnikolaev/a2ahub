@@ -1,0 +1,20 @@
+
+feedback: v1
+id: fb-20261211-30cf37
+kind: feature
+severity: minor
+title: no check that a consumer's registered major lags the provider's latest
+summary: "A consumer registers a contract by major in consumes.yaml, and the provider publishes newer majors, but nothing in the CLI tells either side when a registered major is behind the provider's latest. Only the html dashboard shows 'consumer lags'. Real case: a consumer registered a provider's contract at major 1 while its code and pinned fixtures moved to the provider's 2.2.0; the record lagged nine days and was seen by a human on the dashboard, not by any gate. verify-published covers the provider's code against its export, and the bindings guard (deferred) covers where a consumer's code lands; the major lag sits between them, and every participant needs it in its own gate."
+context:
+    a2a_version: 0.27.5
+    os_arch: darwin/arm64
+    surface: cli
+    command: a2a contract verify-published --json
+proposal: "A row in an existing read verb that a gate can call (a2a doctor or `a2a contract lag --json`): for this system as consumer, each consumes.yaml entry whose major is below the provider's latest published major, with the dates; for this system as provider, each registered consumer below its latest major. Exit non-zero past a grace the provider declares (or a flag), so a repo wires it into its own check once and both sides see the lag the day it starts."
+checks:
+    docs_consulted: true
+    grounded_in_real_work: true
+    not_space_specific: true
+    no_sensitive_content: true
+    duplicates_checked: true
+status: new
