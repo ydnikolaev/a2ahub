@@ -32,7 +32,9 @@ WORK=${PARITY_WORK:-/work}
 # measuring itself. Its own volume, so the copy stays byte-faithful to /src.
 STATE=${PARITY_STATE:-/parity-state}
 
-[ -d "$SRC/.git" ] || { echo "parity: $SRC is not a git checkout — the host repo must be mounted read-only there." >&2; exit 1; }
+# `-e`, not `-d`: a linked worktree's `.git` is a file whose gitdir pointer resolves because
+# ci-parity-docker.sh mounts the common git dir read-only at the same absolute host path.
+[ -e "$SRC/.git" ] || { echo "parity: $SRC is not a git checkout — the host repo must be mounted read-only there." >&2; exit 1; }
 
 excludes=$(mktemp)
 trap 'rm -f "$excludes"' EXIT
