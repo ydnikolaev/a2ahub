@@ -97,7 +97,7 @@ RUN test -n "${GITLEAKS_VERSION}" || { echo "GITLEAKS_VERSION is empty — deriv
       | tar -xz -C /usr/local/bin gitleaks \
  && gitleaks version
 
-# `make check` refuses outright when .golangci.project.yml exists and the linter does
+# `make ceiling-check` refuses outright when .golangci.project.yml exists and the linter does
 # not — "a configured lint gate that silently skips is a hole, not a gate", in
 # its own words. The runner installs it as toolchain provisioning; so does this.
 ARG GOLANGCI_VERSION
@@ -147,6 +147,13 @@ ENV CI=true
 ENV GITHUB_ACTIONS=true
 ENV GITHUB_WORKSPACE=/work
 ENV GOCACHE=/work/.cache/ci-go-build
+# Workaround for devkit FB-1566 (LR-28, LR-32): mk/kit-go.mk's `export GOCACHE :=` and
+# `export GOMODCACHE :=` override this image's caches in every recipe, so make would build
+# into the kit's paths and not into the volumes ci-parity-docker.sh mounts. A command-line
+# variable, which MAKEFLAGS hands to every make and sub-make, wins over that assignment.
+# Remove both lines when devkit honours a runner's own caches. T44 of ci-parity.sh --teeth guards them.
+ENV GOMODCACHE=/root/go/pkg/mod
+ENV MAKEFLAGS="GOCACHE=${GOCACHE} GOMODCACHE=${GOMODCACHE}"
 
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/parity-entrypoint"]
