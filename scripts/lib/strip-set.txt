@@ -87,6 +87,10 @@ docs/
 # stayed green.
 scripts/check-feature-lint.sh
 scripts/check-feedback-corpus.sh
+# The feedback-hub wake source's poll (config/ is stripped, so is its toml): it
+# sources docs/runbooks/feedback-sync.sh, which is stripped too, and its teeth.
+scripts/feedback-hub-pending.sh
+scripts/tests/feedback_hub_pending_test.sh
 scripts/check-skill-citations.sh
 # ...and its own teeth, for the reason the header above already gives about
 # gate-lib.sh: a PUBLIC file that reads a STRIPPED one is the v0.19.9 defect.
