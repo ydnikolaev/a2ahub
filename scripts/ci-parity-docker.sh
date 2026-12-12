@@ -21,6 +21,28 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
+# A LINKED WORKTREE'S `.git` IS A FILE: `gitdir: <main>/.git/worktrees/<name>`, an absolute
+# HOST path. Mounting only $ROOT at /src leaves that pointer dangling in the container, so
+# git there sees no repository. Prints the common git dir when it lies outside $ROOT (the
+# linked-worktree case) so it can be mounted read-only at the SAME absolute path, which is
+# what makes the pointer resolve; prints nothing for a main checkout (its .git is inside
+# $ROOT, already mounted). Class: any checkout whose git data lives outside its top level.
+parity_git_common_dir() {
+  local common
+  common="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+  case "$common/" in
+    "$ROOT"/*) ;;
+    *) printf '%s\n' "$common" ;;
+  esac
+}
+# Teeth seam (scripts/tests/ci_parity_docker_worktree_test.sh): name the extra mount and
+# stop, before docker or the SSOT derivations below are reached.
+if [ "${PARITY_PRINT_GIT_MOUNT:-}" = 1 ]; then
+  parity_git_common_dir
+  exit 0
+fi
+GIT_COMMON_DIR="$(parity_git_common_dir)"
+
 # shellcheck source=lib/gate-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 
@@ -210,9 +232,10 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # this run. Outside the queue (HEAVY_RUN_CORES unset) the container is
 # unbounded, as before. The owner labels are what a cleanup may delete by.
 #
-# Twin runs are not possible here by construction, not by the queue: a
-# worktree's `.git` is a file, so the entrypoint refuses anything but the main
-# checkout, and the shared work volume above allows one container at a time.
+# Twin runs are not possible here by construction, not by the queue: the shared
+# work volume above allows one container at a time. A linked worktree is run
+# from too (its common git dir is mounted read-only at its host path, see
+# parity_git_common_dir), so the merged tree to judge need not be the main checkout.
 # The volumes carry the owner label from creation, so a cleanup can find them
 # by label and never by name pattern. `dev` volumes are warm caches worth
 # keeping; `test` ones hold a run's tree and state. Docker cannot label an
@@ -259,6 +282,7 @@ exec docker run --rm -i --shm-size=2g \
   ${LANE_FILES:+-e LANE_FILES} \
   ${PARITY_TTY:+-t} \
   -v "$ROOT:/src:ro" \
+  ${GIT_COMMON_DIR:+-v "$GIT_COMMON_DIR:$GIT_COMMON_DIR:ro"} \
   -v "$WORK_VOLUME":/work \
   -v "$ROOT/.a2a/cache/parity-container:/work/.a2a/cache/verify" \
   -v /work/.a2a/cache/verify/golangci-lint \
