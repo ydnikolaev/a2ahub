@@ -112,10 +112,18 @@ integrations/vscode/**
 # declaration.go:138). It stays here for that reason, not for a wave that removes it.
 docs/status.md
 
-# What the render wrote under docs/ (devkit-adoption-2026-12 wave 4): the backlog
-# folder's readme and the legacy feedback seed. Devkit's docs-check reads them
-# (mk/kit-docs.mk); no project gate does.
-docs/backlog/README.md
+# devkit's backlog store (the render wrote its readme in wave 4; the open rows of
+# docs/backlog.md and docs/validator-backlog.md are filed there by `devkit migrate
+# records`, INTAKE wave 6 of devkit-adoption-2026-12). Devkit's light gates read it in
+# every `make check` (docs-check's cross_ref, a CHECK_EXTRA, mk/kit-docs.mk:16) and
+# `devkit rec check` owns it; no project gate claims it, as the project lane reads
+# declarations from the root Makefile alone (makefile.go:94, declaration.go:138), so
+# docs-check's own target cannot claim the path. It stays here for that reason, not
+# for a wave that removes it.
+docs/backlog/**
+
+# What the render wrote under docs/ (devkit-adoption-2026-12 wave 4): the legacy
+# feedback seed. Devkit's docs-check reads it (mk/kit-docs.mk); no project gate does.
 docs/devkit-feedback.md
 
 # Agent prose, tracked privately and stripped at publish (D-2). Devkit's light gates
