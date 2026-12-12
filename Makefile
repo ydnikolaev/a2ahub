@@ -72,6 +72,11 @@ CHECK_DOCKER :=   # check-docker: the container parity suite; empty on purpose, 
 # kit-e2e reads E2E_DIR: web/ holds package.json and the one tracked playwright.config.mjs (LR-21).
 # No trailing comment on the value line: make would keep the spaces before it in the path.
 E2E_DIR := web
+# What the browser specs' app under test is made of (standards/speed.md#e2e-inputs): the Go tree the spec
+# builds and runs (`go build ./cmd/a2a`, `a2a html --demo`) with everything it embeds, and the site the preview
+# serves, from the scripts and sources web/scripts/generate-content.mjs reads. Space-separated git glob pathspecs;
+# `export` is what makes it reach scripts/kit/e2e.sh. Wider is safe, narrower is a missed rerun.
+export KIT_E2E_INPUTS := go.mod go.sum cmd/** internal/** schemas/** skill/** space-template/** releasenotes/** ui/** SECURITY.md scripts/install.sh web/astro.config.mjs web/package.json web/package-lock.json web/playwright.config.mjs web/content/** web/design-source/** web/public/** web/scripts/** web/src/** web/tests/**
 # The ship gate, the second of the six steps in docs/runbooks/release.md: `make check-release` runs `check` plus these.
 KIT_CRITICAL += release-check
 -include mk/*.mk
