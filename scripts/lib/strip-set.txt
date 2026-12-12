@@ -116,6 +116,8 @@ scripts/check-cross-surface-citations.sh
 # question" — there is nothing for it to do in a public checkout, and its
 # absence there is what keeps the shipped suite from re-entering it.
 scripts/check-projection.sh
+# Its litter tooth: it runs the gate, so it goes with it.
+scripts/tests/check_projection_logs_test.sh
 
 # computed-not-listed-2026-08 P2's two import-boundary gates, PRIVATE for the
 # reason the header above gives about evidence rather than about the gate.
