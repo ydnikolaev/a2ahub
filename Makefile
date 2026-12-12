@@ -64,7 +64,7 @@
 # kit fragments. The fragments set the Go caches (LR-20), so this file pins none; a checkout
 # with no mk/ (the public projection) includes nothing.
 .DEFAULT_GOAL := help
-CHECK_EXTRA :=    # every tier runs these; devkit fragments append
+CHECK_EXTRA := harness-present    # every tier runs these; devkit fragments append
 CHECK_FULL :=     # check-full only: whole-tree suites no path selects
 LINT_ALL :=       # `make lint`: your own lint goals (static analysis only, no test)
 FMT_ALL :=        # `make fmt`: your own format-in-place goals
@@ -95,7 +95,7 @@ endif
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F':.*## ' '{printf "  %-20s %s\n", $$1, $$2}'
 
-.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check check-close container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check check-close harness-present projection-contractcontainer-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
 
 # ONE list, consumed by both `ceiling-check` (the ceiling) and `check-validators` (the
 # static lane). Two hand-kept copies of a gate list drift, and the drift is
@@ -160,6 +160,20 @@ ceiling-check: ## THE CEILING — project-owned cache + one CLI artifact + stati
 # else `make check`; it stays the ceiling while the light tier is red (devkit-adoption-2026-12
 # LR-15; wave 6 decides whether it goes). The empty recipe stops the kit's `check-clos%` pattern rule.
 check-close: ceiling-check ;
+
+# A kit-less `make check` must refuse, never pass. This Makefile is public and `help` lists `check`, but
+# devkit's light tier lives in mk/, which the public projection strips: without it the seed's `check:` has
+# no recipe and no prerequisite, and `make check` prints "Nothing to be done" and exits 0, a green that ran
+# nothing. CHECK_EXTRA is the seed's list of what every tier runs, so `check` and `check-full` (and
+# `check-docker` through it) reach this goal and the verbs keep their seed shape. The test is at run time,
+# in a recipe, and not an `ifeq` on mk/: no branch is hidden from `make -pRrq`. In the private tree the
+# file exists and the goal does nothing. check-projection.sh proves the refusal in its projection.
+harness-present:
+	@if [ ! -f mk/kit-core.mk ]; then \
+	  echo "make check is devkit's light tier, and this checkout has no devkit (mk/kit-core.mk is absent, as in the public repository)."; \
+	  echo "The gate of a public checkout is the ceiling: run make ceiling-check, the one public CI runs."; \
+	  exit 2; \
+	fi
 
 test-scoped: ## Scoped race test through the owned environment. PKG=./internal/cache/... Optional: A2A_VERIFY_TEST_RUN=Regex A2A_VERIFY_TEST_COUNT=N A2A_VERIFY_TEST_VERBOSE=1 (adds -v) A2A_VERIFY_TEST_TAGS=livee2e (one tagged path).
 	@test -n "$(PKG)" || { echo "test-scoped: set PKG, e.g. make test-scoped PKG=./internal/cache/..."; exit 2; }
@@ -561,6 +575,18 @@ projection: ## Judge the SHIPPED suite against a faithful public projection (rel
 	  bash scripts/check-projection.sh; \
 	else \
 	  echo "projection: skip — scripts/check-projection.sh absent (public checkout); there is nothing to project inside a projection."; \
+	fi
+
+# The projection's command-set contract against ci.yml's `check` job, text only (a second). `projection` reads it
+# first, but it runs only in `release-check`: a ci.yml edit would stale the block with no red until the next
+# release. config/check-map selects this goal from a `.github/workflows` edit (and from an edit of the script
+# that holds the block), so `make check` in the lane that makes the edit sees the red. It is no lane phase: a
+# lane-inputs declaration would make internal/lane read the whole script as this phase's reads.
+projection-contract: ## Read the projection's command-set contract against ci.yml's `check` job (text only, presence-gated; a `.github/workflows/ci.yml` edit selects it).
+	@if [ -f scripts/check-projection.sh ]; then \
+	  bash scripts/check-projection.sh --contract-only; \
+	else \
+	  echo "projection-contract: skip — scripts/check-projection.sh absent (public checkout); there is no contract to read."; \
 	fi
 
 # THE TWO UNMEASURED PATHS BELOW GO THROUGH gate-lib, and until 2026-08-23 they
