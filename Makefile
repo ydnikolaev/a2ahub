@@ -81,6 +81,16 @@ export KIT_E2E_INPUTS := go.mod go.sum cmd/** internal/** schemas/** skill/** sp
 KIT_CRITICAL += release-check
 -include mk/*.mk
 
+# The pinned Playwright image has no go, and the visual-contract spec runs the a2a CLI (`a2a html --demo`). Before the kit's
+# e2e goals, the host builds a linux binary for the image's arch (docker's server arch: the image runs native) into the
+# mounted repo; web/playwright.config.mjs hands it to the specs as A2A_VERIFY_BINARY (the container's env list is the
+# kit's, so the config is the project-side way in). `.artifacts/` is ignored; `linux-cli` is not named e2e* on purpose
+# (e2e% types as a heavy goal).
+E2E_LINUX_CLI := .artifacts/e2e/a2a-linux
+e2e kit-e2e-test: linux-cli
+linux-cli: ## Build the a2a CLI for the browser image (linux, docker's arch) into .artifacts/e2e/ (needs docker, go)
+	@arch="$$(docker version --format '{{.Server.Arch}}')" && test -n "$$arch" && CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -buildvcs=false -o $(E2E_LINUX_CLI) ./cmd/a2a
+
 ifneq ($(GITHUB_ACTIONS),true)
 A2A_MAIN_CHECKOUT := $(patsubst %/.git,%,$(filter %/.git,$(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)))
 ifneq ($(A2A_MAIN_CHECKOUT),)
@@ -95,7 +105,7 @@ endif
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F':.*## ' '{printf "  %-20s %s\n", $$1, $$2}'
 
-.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+.PHONY: linux-cli web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
 
 # ONE list, consumed by both `ceiling-check` (the ceiling) and `check-validators` (the
 # static lane). Two hand-kept copies of a gate list drift, and the drift is
