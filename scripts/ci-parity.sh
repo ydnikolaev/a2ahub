@@ -21,9 +21,9 @@
 # theoretical:
 #
 #   - `make harness-check` — the gates' own --teeth — is reached by NO local
-#     flow. `make check`'s own comment says it does not reach the teeth;
+#     flow. `make ceiling-check`'s own comment says it does not reach the teeth;
 #     `make lane` selects harness-check only when a gate script changes; the
-#     release runbook's step 5 is `make check`. So the card-content tooth went
+#     release runbook's step 5 is `make ceiling-check`. So the card-content tooth went
 #     FALSE GREEN on 2026-08-13 and nobody saw it for a week.
 #   - `gitleaks` has no local runner at all — its only executor is a workflow.
 #     A fabricated credential fixture added on 2026-08-18 was invisible locally
@@ -60,8 +60,8 @@ cd "$ROOT"
 
 # A COMPOSITION IS NEVER AN ITERATING HUMAN (release-cost-2026-08 P2).
 # verify.sh refuses to re-run a mode over a byte-identical tree that already
-# passed — the right answer for somebody typing `make check` twice, and the
-# wrong one for a ship gate, which runs `make check` inside a container whose
+# passed — the right answer for somebody typing `make ceiling-check` twice, and the
+# wrong one for a ship gate, which runs `make ceiling-check` inside a container whose
 # work volume PERSISTS BETWEEN RUNS. Two ship gates over the same clean tree
 # would otherwise meet the guard in there and report the ceiling as exit 1.
 # Exported once, at the entry to every ci-parity path, rather than sprinkled
@@ -85,14 +85,14 @@ export VERIFY_AGAIN=1
 # than a tracked path has this shape, and this is the one that had it.
 #
 # Forced to the tree for the whole composed run, because that is what the
-# runner has. Local `make check` keeps the hub-first behaviour deliberately:
+# runner has. Local `make ceiling-check` keeps the hub-first behaviour deliberately:
 # reading the published corpus is a real, different question, and the answer
 # to it is a publish-pending WARNING rather than a refusal.
 # NOT exported globally, and the first attempt was: `make harness-check` runs
 # every gate's --teeth against SYNTHETIC fixture trees, and this variable is the
 # FIRST thing resolve_corpus_root honours, so a global export pointed the teeth
 # at the real repository and 30 of them failed at once. Set on the one step that
-# needs it — the `make check` below, which is the step a runner's `check` job
+# needs it — the `make ceiling-check` below, which is the step a runner's `check` job
 # actually is.
 
 # gate_unmeasured, and the exit code that separates "I measured it and it is
@@ -101,7 +101,7 @@ export VERIFY_AGAIN=1
 # broken" are opposite instructions to the operator, and only one of them is a
 # statement about shippability. Sourced, never executed (the lib guards its own
 # --teeth on BASH_SOURCE), and tracked + unstripped, so the projection's
-# `make check` reaches it the same way every other gate's does.
+# `make ceiling-check` reaches it the same way every other gate's does.
 # shellcheck source=lib/gate-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 # shellcheck source=lib/projection-tree.sh
@@ -299,10 +299,10 @@ excused_reason() { # $1 = command
     | "exit 1" | "exit 2" | 'exit "$status"')
       echo "shell scaffolding, not a check" ;;
 
-    # ci.yml's own ripgrep provisioning for `make check` (job `check`) and
+    # ci.yml's own ripgrep provisioning for `make ceiling-check` (job `check`) and
     # `make lane-run-strict` (job `lane`) — same rationale as the `go
     # install`/`npm ci` case above: a dev machine already has (or lacks, same
-    # as the runner would) ripgrep; `make check`/`make lane-run-strict` below
+    # as the runner would) ripgrep; `make ceiling-check`/`make lane-run-strict` below
     # are the actual checks. NOT one of the lead's seven named groups —
     # ADDED here because the audit cannot reach 0 uncovered without it and
     # the rationale is identical to the existing provisioning case just
@@ -851,7 +851,7 @@ audit() {
 # audit_composed — the workflow half plus AC3's half.
 #
 # AC3's half is reached by `--audit`, so `ci-parity-audit` runs it: that target
-# is a REPO_GATES member, which means `make check`, the derived lane AND the
+# is a REPO_GATES member, which means `make ceiling-check`, the derived lane AND the
 # projection each execute it. A gate nothing runs is this epic's own subject —
 # `make harness-check` was reached by no local flow for a week and a tooth
 # stopped biting. `--audit-runbook` exists beside it for iterating on this half
@@ -1226,7 +1226,7 @@ macos_jobs() { # $1 = workflow dir
 
 # --- phase accounting: COUNT PHASES, NOT BANNERS ------------------------
 #
-# AC1 as drafted counts `make check` banners in a transcript. That measures the
+# AC1 as drafted counts `make ceiling-check` banners in a transcript. That measures the
 # wrong quantity and would have reported the old composition clean: the strict
 # lane re-ran the ceiling's phases WITHOUT printing a banner, which is exactly
 # how a whole duplicate ceiling hid inside a suite for weeks.
@@ -1346,7 +1346,7 @@ telemetry_report() { # $1 = cutoff recorded before the run (telemetry_cutoff); $
   # The exclusion is derived from the MODE, never from a list of gate names, and
   # it disappears the day telemetry records the target: at that point the pairs
   # differ on their own and no rule is needed. Every other mode stays in — the
-  # composition's whole reason to exist is that `make check` is not paid twice.
+  # composition's whole reason to exist is that `make ceiling-check` is not paid twice.
   dupes="$(printf '%s\n' "$new" \
     | grep -v '"mode":"test"' \
     | sed -n 's/.*"gate":"\([^"]*\)".*"mode":"\([^"]*\)".*/\2 \1/p' \
@@ -1571,7 +1571,7 @@ _list_run_steps() {
 # under a second, while Tier A's four independent findings are collected
 # together rather than one twenty-second round trip at a time.
 #
-#   TIER A — already inside the container's own `make check`, moved earlier.
+#   TIER A — already inside the container's own `make ceiling-check`, moved earlier.
 #     Zero new refusals. Skipping this pass cannot make such a member green; it
 #     only means paying ~24 minutes for the identical finding. That is what
 #     makes a Tier A member safe by construction, and it is the answer to
@@ -1746,7 +1746,7 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
 
   # LAST because it is the only expensive member: ~15s, almost all of it one
   # repo-wide `find` for live-e2e evidence directories. Worth its price here —
-  # a release cut without a signed deferral record is refused by `make check`
+  # a release cut without a signed deferral record is refused by `make ceiling-check`
   # inside the container anyway, twenty-four minutes later.
   fast_pass_step "a provider-tier deferral record covers v$version, or live evidence does" \
     "docs/runbooks/release-public.md §\"Deferring the provider tier\", condition 1" \
@@ -2702,7 +2702,7 @@ EOF
   rm -rf "$d13"
 
   # T16 — PHASES ARE COUNTED, AND A PHASE PAID FOR TWICE IS REFUSED BY NAME.
-  # AC1 as drafted counted `make check` BANNERS; the strict lane re-ran the
+  # AC1 as drafted counted `make ceiling-check` BANNERS; the strict lane re-ran the
   # ceiling's phases without printing one, which is how a whole duplicate
   # ceiling hid inside a suite. The invariant is not "the ceiling ran exactly
   # once" — a future member could legitimately change that count — it is that
@@ -3593,12 +3593,31 @@ STUB
   fi
   rm -rf "$d41"
 
+  # T44 - THE IMAGE HANDS MAKE ITS OWN GO CACHES (devkit FB-1566, LR-28). mk/kit-go.mk
+  # exports GOCACHE and GOMODCACHE with `:=`, which beats the image's ENV, so a
+  # `make check-full` in the container would build into the kit's paths and leave
+  # the mounted volumes unread. A command-line variable beats that assignment, and
+  # ENV MAKEFLAGS carries one to every make and sub-make. The tooth reads the
+  # Dockerfile and fails when the MAKEFLAGS line is missing, or when it or the
+  # GOMODCACHE line names a cache the run does not mount.
+  local df44="$ROOT/scripts/ci-parity.Dockerfile" ok44=1
+  grep -qxF 'ENV GOCACHE=/work/.cache/ci-go-build' "$df44" || ok44=0
+  grep -qxF 'ENV GOMODCACHE=/root/go/pkg/mod' "$df44" || ok44=0
+  grep -qxF 'ENV MAKEFLAGS="GOCACHE=${GOCACHE} GOMODCACHE=${GOMODCACHE}"' "$df44" || ok44=0
+  grep -qF 'a2ahub-parity-gomod:/root/go/pkg/mod ' "$ROOT/scripts/ci-parity-docker.sh" || ok44=0
+  if [ "$ok44" -ne 1 ]; then
+    printf 'ci-parity --teeth: FAIL — T44: scripts/ci-parity.Dockerfile must set ENV GOMODCACHE=/root/go/pkg/mod (the volume ci-parity-docker.sh mounts) and ENV MAKEFLAGS="GOCACHE=${GOCACHE} GOMODCACHE=${GOMODCACHE}", or mk/kit-go.mk overrides the image'"'"'s caches\n' >&2
+    teeth_fail=1
+  else
+    printf 'ci-parity --teeth: T44 — the image hands make its own Go caches through ENV MAKEFLAGS, which beats mk/kit-go.mk'"'"'s export\n'
+  fi
+
   if [ "$teeth_fail" -ne 0 ]; then
     printf 'ci-parity --teeth: FAIL\n' >&2
     exit 1
   fi
 
-  printf 'ci-parity --teeth: 43 case(s) green.\n'
+  printf 'ci-parity --teeth: 44 case(s) green.\n'
 }
 
 case "${1:---run}" in

@@ -95,7 +95,7 @@ endif
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F':.*## ' '{printf "  %-20s %s\n", $$1, $$2}'
 
-.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check check-close harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
 
 # ONE list, consumed by both `ceiling-check` (the ceiling) and `check-validators` (the
 # static lane). Two hand-kept copies of a gate list drift, and the drift is
@@ -156,11 +156,6 @@ ceiling-check: ## THE CEILING — project-owned cache + one CLI artifact + stati
 	@echo "ceiling-check: THE CEILING (~15 min) — the ship/release gate. Ordinary commit? Run \`make lane-run\`."
 	@bash scripts/verify.sh full
 
-# The close gate. devkit's lane close runs `check-close` when the Makefile defines it,
-# else `make check`; it stays the ceiling while the light tier is red (devkit-adoption-2026-12
-# LR-15; wave 6 decides whether it goes). The empty recipe stops the kit's `check-clos%` pattern rule.
-check-close: ceiling-check ;
-
 # A kit-less `make check` must refuse, never pass. This Makefile is public and `help` lists `check`, but
 # devkit's light tier lives in mk/, which the public projection strips: without it the seed's `check:` has
 # no recipe and no prerequisite, and `make check` prints "Nothing to be done" and exits 0, a green that ran
@@ -197,7 +192,7 @@ web-dist: ## The site built from the skill, with its unit suite and budgets. A s
 	fi; \
 	npm --prefix web run check
 
-# The web lane. Deliberately NOT in REPO_GATES: `make check` stays byte-identical
+# The web lane. Deliberately NOT in REPO_GATES: `make ceiling-check` stays byte-identical
 # (spec 12 J5) and the npm suite keeps its own entry. It exists as a target so the
 # lane the repo already HAS gets one declared home the derivation can find —
 # without it, deleting check-convention.md's hand-maintained table would make this
@@ -823,7 +818,7 @@ container-check: ## `make ceiling-check` in the parity container (release-speed 
 #   It is the SITE PUBLISH's own gate, reached by its own target and by
 #   `publish-to-public.sh --site`, never by a commit lane.
 #   PRESENCE-GATED, and the guard is not decoration: this script is
-#   PRIVATE_ONLY and the publisher strips it, so `make check` inside a public
+#   PRIVATE_ONLY and the publisher strips it, so `make ceiling-check` inside a public
 #   projection reaches a declared phase whose script is gone and the lane
 #   derivation's honesty pass REFUSES THE WHOLE LANE rather than that one gate.
 #   Found by `make projection` inside the v0.25.6 ship gate — the first release
@@ -859,7 +854,7 @@ site-check-teeth: ## site-check's own self-tests. Private harness gate, presence
 
 # The gates' own teeth are reachable from a diff, and until 2026-08-12 they
 # were not. check-convention.md said "`make lane` selects it for you"; it did
-# not, because this recipe carried no declaration at all — and `make check` does
+# not, because this recipe carried no declaration at all — and `make ceiling-check` does
 # not run them either (the ceiling is `verify.sh full`; this is `verify.sh
 # harness`, a different mode). So a change to a gate's OWN logic selected
 # nothing that would exercise it, and the only thing standing between a broken
@@ -901,9 +896,9 @@ harness-check: ## Run the gates' --teeth self-tests (harness gates are private/p
 # after that script's absence had already broken a public checkout.
 # check-dashboard-props.sh and check-card-content.sh are both on the
 # publisher's STRIP list and never got one: v0.24.0's THIRD candidate died in
-# CI with `Error 127` on the first of them, on a tree whose own `make check`
-# was green — because the retired `candidate.sh --check-only` ran only `make check` and CI runs
-# `make check` AND this target.
+# CI with `Error 127` on the first of them, on a tree whose own `make ceiling-check`
+# was green — because the retired `candidate.sh --check-only` ran only `make ceiling-check` and CI runs
+# `make ceiling-check` AND this target.
 #
 # An ABSENT tooth is announced and skipped. A PRESENT tooth that fails still
 # fails. Adding a script to either list below inherits the guard, so the next
