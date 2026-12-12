@@ -50,8 +50,15 @@ trap 'rm -f "$excludes"' EXIT
 # host's build rewrites (astro removes and recreates .astro/). Since P10 that
 # build runs WHILE this sync does, and a file that vanishes mid-transfer makes
 # rsync exit 24; `git clean -ffdx` would drop them from the copy anyway.
+#
+# `.a2a/` is the mixed case: `.a2a/config.yaml` is tracked (the a2a channel config) and the rest
+# of the directory (cache, tools) is not. So the directory is not excluded, its children are,
+# and rsync takes the first rule that matches: the `+` line for the tracked file goes before
+# the `- /.a2a/*` line. A new tracked file under `.a2a/` needs its own `+` line above it; the
+# deleted-files check below refuses the run until it has one.
 cat > "$excludes" <<'EXCL'
-/.a2a/
++ /.a2a/config.yaml
+- /.a2a/*
 /dist/
 /a2a
 /coverage.out
@@ -109,7 +116,8 @@ echo "parity: removing untracked files — CI checks out, it does not inherit a 
 # .cache holds GOCACHE (see the Dockerfile's setup-go contract note). CI arrives
 # with that cache restored by actions/setup-go, so keeping it IS the parity;
 # cleaning it would rebuild the world every run for no fidelity gained. .a2a
-# holds verify.sh's own caches and stays for the same reason.
+# holds verify.sh's own caches and stays for the same reason; its one tracked file,
+# config.yaml, is synced above and is never what `git clean` removes.
 git -C "$WORK" clean -ffdxq -e web/node_modules -e .a2a -e .cache
 # What provisioning below must leave alone. Compared, not asserted empty: a host
 # working tree with edits is a legitimate subject when iterating on a parity red.
