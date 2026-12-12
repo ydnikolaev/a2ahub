@@ -234,7 +234,7 @@ parity_volume() { # $1 name, $2 stack
 # The container above is refused while running, so nothing has the volume open.
 PARITY_WORK_CAP_MB="${PARITY_WORK_CAP_MB:-8192}"
 if [ "$(docker volume inspect --format '{{index .Labels "dev.a2ahub.owner"}}' "$WORK_VOLUME" 2>/dev/null)" = a2ahub ]; then
-  work_mb="$(docker run --rm --entrypoint du -v "$WORK_VOLUME":/w:ro "$IMAGE" -sm /w 2>/dev/null | cut -f1)"
+  work_mb="$(docker run --rm --label dev.a2ahub.owner=a2ahub --label dev.a2ahub.stack=test --label dev.a2ahub.lifecycle=on-demand --entrypoint du -v "$WORK_VOLUME":/w:ro "$IMAGE" -sm /w 2>/dev/null | cut -f1)"
   if [ -n "$work_mb" ] && [ "$work_mb" -gt "$PARITY_WORK_CAP_MB" ]; then
     printf 'ci-parity-docker: %s is %s MB, over its %s MB ceiling; removing it, this run starts cold.\n' \
       "$WORK_VOLUME" "$work_mb" "$PARITY_WORK_CAP_MB" >&2
@@ -254,6 +254,7 @@ exec docker run --rm -i --shm-size=2g \
   --label "heavy.run=${HEAVY_RUN_SLOT:-}" \
   --label dev.a2ahub.owner=a2ahub \
   --label dev.a2ahub.stack=test \
+  --label dev.a2ahub.lifecycle=on-demand \
   ${HEAVY_RUN_CORES:+--cpus "$HEAVY_RUN_CORES" -e "GOMAXPROCS=$HEAVY_RUN_CORES"} \
   ${LANE_FILES:+-e LANE_FILES} \
   ${PARITY_TTY:+-t} \
