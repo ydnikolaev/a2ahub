@@ -154,7 +154,7 @@ expect_red "$tree" "scripts/install.sh must stay PUBLIC" "check 3: a public scri
 # ── check 4: the publisher STRIPS a file this gate calls PUBLIC ──────────────
 # The real incident (2026-08-06): `scripts/lib/lane-ungated.txt` was classified
 # PUBLIC here while the publisher stripped all of `scripts/lib/`, so the public
-# tree shipped a gate without the list it reads and `make check` refused on its
+# tree shipped a gate without the list it reads and `make ceiling-check` refused on its
 # first phase. It cost a full release cycle, because the private tree is green
 # by construction and only a candidate executes the filtered one.
 tree="$(seed publisher-strips-public)"

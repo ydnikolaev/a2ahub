@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check-discard-ceiling.sh — computed-not-listed-2026-08 P8 (spec
 # 08-the-discard-ceiling.md §8): a seeded ceiling on UNDOCUMENTED
-# error-discard sites, so the class AGENTS.md:120 names ("No swallowed
-# errors (`_ =` on a fallible call needs a `// reason:`)") can only shrink.
+# error-discard sites, so the class go-conventions.md's Error flow names (`_ =`
+# on a fallible call needs a `// reason:`) can only shrink.
 #
 # WHY A REGEX UNIVERSE IS SOUND HERE: .golangci.project.yml:18 enables `errcheck`
 # (line 16 is `default: none`, line 17 is `enable:`), and separately Go's own

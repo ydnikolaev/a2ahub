@@ -12,7 +12,7 @@
 # Wired into REPO_GATES in the same commit that adjudicated the coverage
 # residue into scripts/lib/lane-ungated.txt, and not one commit earlier:
 # joining the ceiling with 318 unadjudicated refusals outstanding would have
-# reddened `make check` for every checkout, including a concurrent session's.
+# reddened `make ceiling-check` for every checkout, including a concurrent session's.
 # Its own declaration below had to land in that same commit for the mirror
 # reason — D-2 resolves a script to a phase only once a REPO_GATES target
 # invokes it, so a declaration ahead of the wiring makes Load() refuse the

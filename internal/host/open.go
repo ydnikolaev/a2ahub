@@ -56,7 +56,7 @@ type OpenConfig struct {
 //   - could not tell: an error wrapping ErrSpaceKindUnknown, and no host. A
 //     path that does not exist (a local space that was moved or deleted) also
 //     wraps ErrSpacePathMissing. A failed probe is not a resolved "unmarked"
-//     (AGENTS.md anti-pattern #22): opening it as GitHub would demand a GitHub
+//     (go-conventions.md anti-pattern #22): opening it as GitHub would demand a GitHub
 //     credential for a space that needs none and judge it with GitHub's rules.
 //
 // The environment never participates in the choice.

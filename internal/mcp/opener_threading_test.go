@@ -18,7 +18,7 @@ import (
 // builders would leave the counter at zero.
 //
 // reason: mutates process env through the production credential seam, so
-// t.Parallel() is unavailable (AGENTS.md testing rails).
+// t.Parallel() is unavailable (a2ahub-testing.md rails).
 func TestBuildWriteDepsThreadsTheInjectedOpener(t *testing.T) {
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 

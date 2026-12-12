@@ -133,7 +133,7 @@ func targetRecipe(lines []string, name string) (prereqs string, recipe []string,
 	return "", nil, false
 }
 
-// TestLiveTierIsNotAMergeGate is AC-962.1. `make check` must neither run nor
+// TestLiveTierIsNotAMergeGate is AC-962.1. `make ceiling-check` must neither run nor
 // depend on the live tier: it needs network, two credentials and Actions
 // latency, so a `check` that reached it would be flaky and expensive on every
 // commit.
@@ -401,7 +401,7 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 // exist only as prose: `go test -timeout` must outlast LiveRunCeiling. If it
 // does not, the go-test harness kills the process before the run's own
 // deadline fires, and the report — the entire product of an hours-long matrix
-// against real GitHub — never renders. It runs untagged, under `make check`,
+// against real GitHub — never renders. It runs untagged, under `make ceiling-check`,
 // because a guard that only runs with -tags=livee2e fires at the start of the
 // very run it protects, when the window has already been committed.
 func TestLiveTimeoutCoversTheRunCeiling(t *testing.T) {

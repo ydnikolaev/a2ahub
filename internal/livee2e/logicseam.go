@@ -10,7 +10,7 @@ package livee2e
 // UNTAGGED for the same reason hostseam.go itself is: the RULE — how a local
 // seam's three strings derive from an API root and an origin path — is pure
 // and has no network dependency, so it belongs where the plain `go test
-// ./internal/livee2e/` suite (the one `make check` runs) covers it, not
+// ./internal/livee2e/` suite (the one `make ceiling-check` runs) covers it, not
 // behind the livee2e build tag where only a logic or live run would ever
 // exercise it.
 func NewLocalHostSeam(apiRoot, originDir string) HostSeam {

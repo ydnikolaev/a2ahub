@@ -3,7 +3,7 @@ package livee2e
 // verdictmap.go holds the error->verdict mapping and the sentinels it reads.
 //
 // UNTAGGED on purpose. Every scenario file in this package sits behind
-// `//go:build livee2e`, where `make check` cannot see it — and this mapping is
+// `//go:build livee2e`, where `make ceiling-check` cannot see it — and this mapping is
 // exactly the kind of logic that must not hide there. On 2026-07-26 a red
 // required check was reported as a TIMEOUT, which this tier's own rule reads
 // as "we did not wait long enough" rather than "the product is wrong", and a

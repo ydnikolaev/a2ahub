@@ -74,7 +74,7 @@ func TestUnknownDeclaredFamiliesEmptyWhenAllValid(t *testing.T) {
 // canonical family has at least one row claiming it. A row whose family was
 // declared in catalogue.go but never added to driveFamilies' dispatch table
 // (runner_live_test.go) is exactly the defect this test exists to catch —
-// in milliseconds, in the suite `make check` runs, rather than at the end
+// in milliseconds, in the suite `make ceiling-check` runs, rather than at the end
 // of a fifty-nine-minute live run.
 func TestEveryCatalogueRowDeclaresAKnownFamily(t *testing.T) {
 	t.Parallel()

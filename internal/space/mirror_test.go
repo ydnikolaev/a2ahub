@@ -108,7 +108,7 @@ func TestCloneOrFetchConcurrentWritersNoLostWrite(t *testing.T) {
 	// became a promise the design deliberately does not make: the lock wait is
 	// BOUNDED, so with enough simultaneous contenders — 12 here, which is far
 	// past any real usage — the later ones legitimately exhaust the budget.
-	// Under `make check`'s full parallel load they did, and the test went red
+	// Under `make ceiling-check`'s full parallel load they did, and the test went red
 	// for correct behaviour. A gate that reds on correct behaviour is the
 	// disease this repo's own P40 exists to treat, so the assertion is fixed
 	// rather than the budget widened.

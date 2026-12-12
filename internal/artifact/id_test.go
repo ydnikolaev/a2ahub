@@ -113,7 +113,7 @@ func TestMintExchangeIDAt_rejectsBadInputs(t *testing.T) {
 // mathematically false. The §3.3 suffix is 4 characters of Crockford base32, so
 // the space is 32^4 = 1,048,576 values, and the birthday probability over 200
 // draws is 1 - exp(-200*199/(2*1048576)) ≈ **1.9% per run**. That is roughly one
-// red `make check` in every 53 — for no defect at all. Confirmed empirically
+// red `make ceiling-check` in every 53 — for no defect at all. Confirmed empirically
 // (`-count=400` reproduces it several times), and it is exactly the class P40
 // exists to treat: a gate that fails at random teaches people to re-run it
 // instead of read it, and then a real failure gets re-run too.

@@ -25,7 +25,7 @@ import (
 //
 // checkout.Draft now refuses the same call in microseconds, but a run-time
 // refusal still costs the run that reaches it. This test costs nothing and
-// runs in `make check`, before a candidate is ever published.
+// runs in `make ceiling-check`, before a candidate is ever published.
 //
 // It reads the tier's own source rather than exercising it: the call sites
 // live behind `//go:build livee2e`, and the property under test — "this

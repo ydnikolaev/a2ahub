@@ -82,7 +82,7 @@ docs/
 # used to strip `--path scripts/lib/`, correct only while that directory held
 # gate-lib.sh alone; P12 then added scripts/lib/lane-ungated.txt beside it —
 # a PUBLIC validator file — and the public tree shipped
-# check-lane-declarations.sh without the list it reads, so `make check`
+# check-lane-declarations.sh without the list it reads, so `make ceiling-check`
 # REFUSED on its first phase in every public checkout while the private tree
 # stayed green.
 scripts/check-feature-lint.sh
@@ -123,7 +123,7 @@ scripts/check-projection.sh
 # check-import-rule-coverage.sh compares ADR-001's table against the depguard
 # rules, and that table lives in docs/decisions.md — which this list strips
 # wholesale. `make projection` proved it: the gate reported UNMEASURED in the
-# public projection and reddened `make check` in every public checkout, while
+# public projection and reddened `make ceiling-check` in every public checkout, while
 # this tree stayed green. That is the v0.19.9 shape exactly.
 #
 # It could not be half-fixed. check-cross-layer-test-import-ceiling.sh SOURCES
@@ -146,7 +146,7 @@ scripts/check-cross-layer-test-import-ceiling.sh
 # on --teeth". In a public checkout that set SHRINKS — most of the entries
 # above are stripped — while HARNESS_TEETH ships unstripped and still names
 # them, so every stripped gate would trip the roster's own rostered-absent
-# refusal and redden a public `make check` for a reason spec 11 section 3
+# refusal and redden a public `make ceiling-check` for a reason spec 11 section 3
 # explicitly disclaims. Its Makefile recipe is presence-gated for the same
 # reason. Its teeth and its excuse file follow it: a PUBLIC file reading a
 # STRIPPED one is the v0.19.9 defect this whole list exists to prevent.

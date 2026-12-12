@@ -39,7 +39,7 @@
 # configuration.
 #
 # RE-DERIVE AFTER THE CEILING MOVES. Spec §3.6: once a wave relocates the
-# private repo's `make check` off push-to-main, this table's tail (today
+# private repo's `make ceiling-check` off push-to-main, this table's tail (today
 # dominated by that traffic) will fall, and every timeout sized from it
 # becomes over-generous until it is regenerated against the new window —
 # pass --since/--until explicitly rather than moving this file's default.

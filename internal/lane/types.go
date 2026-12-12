@@ -107,7 +107,7 @@ type Phase struct {
 	// Optional marks a phase that MAY carry a declaration but is not
 	// required to: a real Makefile target outside REPO_GATES, like
 	// web-quality. Those exist so a lane the repo genuinely has can be
-	// declared and derived without being forced into `make check` (spec 12
+	// declared and derived without being forced into `make ceiling-check` (spec 12
 	// J5 keeps the ceiling byte-identical). Required phases — REPO_GATES
 	// entries and verify.sh run_phase sites — are the ones a missing
 	// declaration refuses on.

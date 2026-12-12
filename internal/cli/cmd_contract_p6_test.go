@@ -486,7 +486,7 @@ func TestContractPreflightExitCodeAndGateRender(t *testing.T) {
 }
 
 // TestContractPreflightVerboseEmitsOnStderrStdoutUnchanged is P4 row 9
-// (spec computed-not-listed-2026-08/04 §8 row 9, US-5): AGENTS.md's
+// (spec computed-not-listed-2026-08/04 §8 row 9, US-5): go-conventions.md's
 // Error-flow rule promises "detail behind --verbose" and, before this fix,
 // grep for "verbose" found zero matches tree-wide. --verbose must emit
 // detail on stderr while leaving stdout byte-identical to the non-verbose

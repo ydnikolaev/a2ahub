@@ -38,7 +38,7 @@
 # the `git fetch` of the release remote. Everything after it is a pure local git
 # read of the fetched refs — which is exactly what `--teeth` exercises offline
 # against a fixture repo. Because it needs the network, this is NOT part of
-# `make check`; it is its own target, like `make vulncheck`.
+# `make ceiling-check`; it is its own target, like `make vulncheck`.
 #
 # Usage:
 #   bash scripts/release-preflight.sh v0.6.0        # before cutting v0.6.0
@@ -472,7 +472,7 @@ site_run_query() { # $1 = slug (owner/repo)
 # of them.
 #
 # Nothing noticed, and the reasons are worth naming because each is a separate
-# hole: `make check` does not run the web lane at all (it is a hand-run
+# hole: `make ceiling-check` does not run the web lane at all (it is a hand-run
 # convention), the runbook's post-tag verification looked at the RELEASE —
 # assets, latest, body — and never at the site, and nobody read the Pages run
 # that was failing.

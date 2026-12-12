@@ -173,7 +173,7 @@ tracked_files() { # $1 = root
   # tree that plainly is one — and this function then silently switched to the
   # find-everything fallback meant for a non-git root (an unpacked tarball),
   # walking node_modules, build output and git internals. Found 2026-08-20 by
-  # running `make check` in a worktree to see what a RELEASE would actually
+  # running `make ceiling-check` in a worktree to see what a RELEASE would actually
   # contain: the scan blew past its argument list and the gate refused with
   # grep exit 126, which at least failed loudly. The quieter half is worse —
   # a scanner that changes what it scans depending on how the tree was checked
@@ -203,7 +203,7 @@ sensitive_shapes_json() {
 # per shape, with the pattern's JSON string-escaping undone (the projection
 # encodes a literal backslash as two — `\\b` on the wire is the one-
 # backslash regex source `\b`). No jq dependency (not guaranteed present in
-# `make check`, same reason check-view-vocabulary.sh gives).
+# `make ceiling-check`, same reason check-view-vocabulary.sh gives).
 shape_pairs() { # $1 = json
   printf '%s\n' "$1" | awk '
     /"name"[[:space:]]*:/ {

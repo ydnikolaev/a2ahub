@@ -119,7 +119,7 @@ func TestCandidateRunbookEmitsParserMarkersWhenReleaseControlIsPresent(t *testin
 		t.Fatalf("candidate runbook exists without private release-control rail: %v", err)
 	}
 	// Every assertion below reads the script's CODE, never its prose. A
-	// comment that happens to spell `make check` — and the --check-only flag's
+	// comment that happens to spell `make ceiling-check` — and the --check-only flag's
 	// own doc comment does, because explaining the flag requires naming what
 	// it runs — otherwise lands earlier in the file than the real invocation
 	// and inverts the ordering check below. That is a guard failing on an

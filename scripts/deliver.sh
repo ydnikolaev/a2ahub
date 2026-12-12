@@ -153,7 +153,7 @@ fi
 # The next ceiling judges COMMITTED history, and a lane run before the commit
 # could not see it: a `fix(...)` subject with no newer release note, a tracker
 # row that does not ship with its commit. Say so now, while the commit is the
-# last thing the agent did, instead of 400 s into the next `make check`.
+# last thing the agent did, instead of 400 s into the next `make ceiling-check`.
 #
 # IT NEVER REFUSES AND NEVER CHANGES THE EXIT STATUS. D-040 decides what deliver
 # refuses (a dirty tree, a HEAD with no evidence chain); a notes-freshness red

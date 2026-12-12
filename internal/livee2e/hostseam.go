@@ -24,7 +24,7 @@ import (
 // familyfilter.go's own precedent: the RULE — how a live seam's three
 // strings derive from an org and a repo name, and what makes a seam
 // well-formed — is pure and has no network dependency, so it belongs where
-// the plain `go test ./internal/livee2e/` suite (the one `make check` runs)
+// the plain `go test ./internal/livee2e/` suite (the one `make ceiling-check` runs)
 // covers it, not behind the livee2e build tag where only a 40-minute live
 // run would ever exercise it. The network-touching adapters that CONSUME a
 // HostSeam (WaitForRequiredCheck, the scenario families) stay tagged, same

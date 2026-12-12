@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# classify-guard.sh — the publish-boundary gate (make-ABI: wired into `make check`
+# classify-guard.sh — the publish-boundary gate (make-ABI: wired into `make ceiling-check`
 # and `make check-validators`).
 #
 # Invariant: the a2ahub repo tracks ONLY public (product) paths — plus the
@@ -149,7 +149,7 @@ PUBLIC_VALIDATOR_FILES=(
   # answers-that-hold-2026-08 P4/P13. PUBLIC for the same reason the two above
   # are: their inputs are SHIPPED code (internal/cli/**, releasenotes/**), the
   # Makefile that names them in REPO_GATES is itself public, and a public
-  # checkout's own `make check` therefore has to be able to run them. A gate
+  # checkout's own `make ceiling-check` therefore has to be able to run them. A gate
   # named by a public Makefile whose script is stripped is the v0.19.9 defect
   # this list exists to prevent.
   #
@@ -201,7 +201,7 @@ PUBLIC_VALIDATOR_FILES=(
   # computed-not-listed-2026-08 P4. PUBLIC: every input it reads ships —
   # schemas/verdict-exit-codes.yaml (schemas/ is an ALLOW_DIR), internal/cli/**
   # and cmd/a2a/{wire,catalog}.go. A public Makefile names it in REPO_GATES, so
-  # a public checkout's own `make check` has to be able to run it.
+  # a public checkout's own `make ceiling-check` has to be able to run it.
   scripts/check-verdict-exit-mapping.sh
   scripts/tests/check_verdict_exit_mapping_test.sh
   scripts/tests/check_loop_reachability_test.sh
@@ -215,7 +215,7 @@ PUBLIC_VALIDATOR_FILES=(
   # `__catalog --surfaces --json`, its comparand is schemas/render-ledger.yaml
   # (schemas/ is an ALLOW_DIR, so the budget ships with the gate), and the
   # Makefile that names it in REPO_GATES is public. A public checkout's
-  # `make check` has to be able to run it.
+  # `make ceiling-check` has to be able to run it.
   scripts/check-render-ledger.sh
   scripts/tests/check_render_ledger_test.sh
   # answers-that-hold-2026-08 P8, same argument again: the gate's universe is
@@ -524,7 +524,7 @@ fi
 # classified PUBLIC right here, in PUBLIC_VALIDATOR_FILES — while the
 # publisher went on stripping the whole of `scripts/lib/`. So the public tree
 # shipped `check-lane-declarations.sh` without the list it reads, and
-# `make check` refused on its first phase.
+# `make ceiling-check` refused on its first phase.
 #
 # It cost a full release cycle to find, because it is invisible from here: the
 # private tree is green by construction, and the ONLY thing that executes the
@@ -584,7 +584,7 @@ fi
 # private. On 2026-08-12, seven tracked gates in REPO_GATES sourced
 # `scripts/lib/gate-lib.sh`, which STRIP deleted as part of `scripts/lib/`. Each
 # of them dies in the filtered candidate with "No such file or directory" and
-# then "GATE_ROOT: unbound variable", and `make check` refuses on the first —
+# then "GATE_ROOT: unbound variable", and `make ceiling-check` refuses on the first —
 # while the private tree is green by construction, because the file is right
 # there.
 #

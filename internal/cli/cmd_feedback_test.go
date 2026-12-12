@@ -448,7 +448,7 @@ func TestFeedbackTriageApply_UnknownIDAlsoExitsNonZeroAndIsNamed(t *testing.T) {
 // TestFeedbackTriageApply_BothRefusedAndUnknownIDInOneRun asserts that when
 // a single apply names both an already-triaged id and an unknown id, both
 // are named under their own distinct label, in one non-zero-exit run — the
-// case the split exists for (spec 04 §8 row 3, AGENTS.md anti-pattern row
+// case the split exists for (spec 04 §8 row 3, go-conventions.md anti-pattern row
 // 22: two values cannot carry three states).
 func TestFeedbackTriageApply_BothRefusedAndUnknownIDInOneRun(t *testing.T) {
 	t.Parallel()

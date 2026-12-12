@@ -21,7 +21,7 @@ import (
 // UNTAGGED on purpose, matching branchmatch.go's and familyfilter.go's own
 // precedent: the RULE (foldKindSet, missingCoveredKinds, unknownDeclaredKinds)
 // is pure and unit-tested by the plain `go test ./internal/livee2e/` suite
-// `make check` runs; nothing here touches the network or the livee2e build
+// `make ceiling-check` runs; nothing here touches the network or the livee2e build
 // tag. A completeness gate that only runs during a 40-minute live run is a
 // gate nobody runs.
 //

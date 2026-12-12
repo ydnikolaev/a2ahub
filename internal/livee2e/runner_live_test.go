@@ -34,7 +34,7 @@ const DefaultReportName = "report.txt"
 // run first and the report never renders — the one failure mode that costs a
 // full matrix's Actions latency and returns nothing. The value itself lives in
 // the untagged build (runceiling.go) so TestLiveTimeoutCoversTheRunCeiling can
-// hold that relationship under `make check` instead of under the live run it
+// hold that relationship under `make ceiling-check` instead of under the live run it
 // protects; the 2026-08-05 run is what made writing the gate non-optional.
 //
 // Sized from that run's measured throughput, not guessed. The matrix is
@@ -50,7 +50,7 @@ const liveRunCeiling = LiveRunCeiling
 
 // TestLiveMatrix is the live tier's ONLY entry point, reachable solely
 // through `make live-e2e` (which supplies -tags=livee2e). It exists in the
-// tagged build so that `go test ./...` — what `make check` runs — cannot
+// tagged build so that `go test ./...` — what `make ceiling-check` runs — cannot
 // compile it, let alone execute it (AC-962.1).
 //
 // It is fail-closed end to end (AC-962.2): the matrix is declared before

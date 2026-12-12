@@ -98,7 +98,7 @@ import (
 // later page-split will most likely be a docs-only commit, and `make
 // lane-run`'s derivation will not select internal/e2e's Go tests for a
 // change under skill/a2ahub/ alone, so THIS test — the one built to judge
-// that exact commit — will not run on it except at `make check`, the ceiling
+// that exact commit — will not run on it except at `make ceiling-check`, the ceiling
 // gate. The fix, if the lead wants it, is the same shape check-convention.md
 // already documents for internal/notes ← releasenotes/**: a package-level
 // non-Go lane-inputs declaration naming skill/a2ahub/**/*.md.

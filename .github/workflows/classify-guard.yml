@@ -1,6 +1,6 @@
 # The dumb, unbypassable backstop for the publish boundary. The rich gate
-# (scripts/classify-guard.sh, wired into `make check` / `make check-validators`)
-# already runs in the CI job above via `make check`; this job re-asserts the one
+# (scripts/classify-guard.sh, wired into `make ceiling-check` / `make check-validators`)
+# already runs in the CI job above via `make ceiling-check`; this job re-asserts the one
 # invariant that matters with self-contained bash that does NOT depend on the
 # local script or the Makefile — the repo tracks no private (harness) path. A
 # local `--no-verify` can skip a git hook; it cannot skip CI.

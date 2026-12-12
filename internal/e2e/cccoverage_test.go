@@ -210,7 +210,7 @@ func declaredCornerCases(t *testing.T, root string) map[string]struct{} {
 	//
 	// Introduced 2026-08-11 (8272f590) and never executed in a filtered tree
 	// until 2026-08-12, because no candidate was cut in between. It would have
-	// failed the candidate's own `make check` in the Go tier.
+	// failed the candidate's own `make ceiling-check` in the Go tier.
 	//
 	// The skip is narrow: ONLY a missing file, never a parse failure or an
 	// empty extraction, both of which stay fatal below.

@@ -1,14 +1,14 @@
-# Product-repo CI (spec 01-foundation.md §T5): runs `make check` — the
+# Product-repo CI (spec 01-foundation.md §T5): runs `make ceiling-check` — the
 # gate the root Makefile already defines (gofmt/vet/test once go.mod
 # exists, plus the pre-existing repo gates feature-lint/epic-drift). The
-# only project-specific step is `make check` itself; the Makefile's steps
+# only project-specific step is `make ceiling-check` itself; the Makefile's steps
 # are never reimplemented inline here.
 #
 # golangci-lint provisioning is a toolchain-setup step (like the Go setup
 # above it), not a project step: ADR-002 lists golangci-lint as a tool
 # that never enters go.mod (a binary the gate invokes), and the Makefile's
 # `check` target intentionally fails loudly if .golangci.yml exists but
-# the binary is missing — so CI must provision it or `make check` always
+# the binary is missing — so CI must provision it or `make ceiling-check` always
 # reds once this phase lands.
 name: CI
 
@@ -178,7 +178,7 @@ jobs:
   #
   # `.claude/rules/check-convention.md` has carried the cadence since P12 —
   # the derived lane is the COMMIT gate, the ceiling is the SHIP gate — and
-  # CI obeyed none of it: `make check` ran on every push, on every branch, in
+  # CI obeyed none of it: `make ceiling-check` ran on every push, on every branch, in
   # two repositories, while the derivation that prices it existed, was gated,
   # was measured, and was invoked by hand at a terminal.
   #
@@ -292,7 +292,7 @@ jobs:
       # it. The gate reads it offline through a file:// view of the module
       # cache, which is correct — but nothing was responsible for filling that
       # cache on a runner, and on 2026-08-30 the cached copy aged out and
-      # `make check` went red on every branch at once with nothing in any diff
+      # `make ceiling-check` went red on every branch at once with nothing in any diff
       # to explain it. The gate itself behaved: UNMEASURED, never a false green.
       #
       # It calls the script rather than naming a version, because
@@ -359,7 +359,7 @@ jobs:
     # budget — it can select every phase `check` runs, minus what the diff
     # cannot reach", and copied 28 from `check` on that basis. But the lane is
     # a SUPERSET, not a subset: `web-quality` is deliberately outside
-    # `make check` (see the Makefile's own note) and the derived lane selects
+    # `make ceiling-check` (see the Makefile's own note) and the derived lane selects
     # it whenever web/** or ui/** changes. So can `projection`'s tier.
     #
     # Measured, and stated as the ONE OBSERVATION it is rather than as a p99:
@@ -445,7 +445,7 @@ jobs:
       # it. The gate reads it offline through a file:// view of the module
       # cache, which is correct — but nothing was responsible for filling that
       # cache on a runner, and on 2026-08-30 the cached copy aged out and
-      # `make check` went red on every branch at once with nothing in any diff
+      # `make ceiling-check` went red on every branch at once with nothing in any diff
       # to explain it. The gate itself behaved: UNMEASURED, never a false green.
       #
       # It calls the script rather than naming a version, because

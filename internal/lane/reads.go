@@ -1656,7 +1656,7 @@ func honestyForMakePhase(root string, doc *makefileDoc, d Declaration) (refusals
 			// A PRESENCE-GATED recipe may name a script that is absent here,
 			// and that is not a defect: several private harness gates are
 			// untracked by design (they read paths the publisher STRIPS), and
-			// their recipes guard on `[ -f <script> ]` so `make check` skips
+			// their recipes guard on `[ -f <script> ]` so `make ceiling-check` skips
 			// them cleanly in CI, in a public checkout, and in the filtered
 			// release candidate. A gate that does not run cannot read anything
 			// it failed to declare, so the honesty question has no subject.
@@ -1668,7 +1668,7 @@ func honestyForMakePhase(root string, doc *makefileDoc, d Declaration) (refusals
 			// script and `lane-declarations` reported the paths as unclaimed
 			// everywhere the harness was absent: private CI on `main` was red
 			// on exactly this from 2026-08-09, and the v0.19.10 candidate would
-			// have failed its own `make check` at the first phase.
+			// have failed its own `make ceiling-check` at the first phase.
 			//
 			// The guard is deliberately narrow. An UNGUARDED recipe naming a
 			// missing script still errors, because that one is a real defect —

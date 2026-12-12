@@ -12,7 +12,7 @@ import (
 //
 // This package builds the `a2a` binary its tests exec — but only when
 // A2A_VERIFY_BINARY is unset. Every scripts/verify.sh mode except MODE=test
-// exports that variable, so under `make check` and `make lane-run` the binary
+// exports that variable, so under `make ceiling-check` and `make lane-run` the binary
 // these tests drive is the one verify.sh built, not the one runTestMain would
 // have. Two builds, one test run, and until 2026-08-11 they stamped different
 // versions: this package's own build said 0.1.0 because a literal said so, and

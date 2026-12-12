@@ -358,7 +358,7 @@ case "${1:-}" in
   #
   # It stayed invisible because the gate did the RIGHT thing with a missing
   # input: UNMEASURED, not a false green. On 2026-08-30 the cached copy aged
-  # out and `make check` went red on every branch at once — a release
+  # out and `make ceiling-check` went red on every branch at once — a release
   # candidate, private main, and an unrelated dependabot PR — with nothing in
   # any diff to explain it.
   #

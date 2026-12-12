@@ -264,7 +264,7 @@ func (c *ContractCommand) publishGateNeedsApproval(plan contract.PublicationPlan
 }
 
 // writeContractPreflightVerboseDetail is preflight's --verbose channel
-// (spec computed-not-listed-2026-08 P4 §8 row 9, AGENTS.md's Error-flow
+// (spec computed-not-listed-2026-08 P4 §8 row 9, go-conventions.md's Error-flow
 // rule: "one actionable line + stable exit code on stderr; detail behind
 // --verbose"). It writes ONLY to stderr, never to stdout — stdout is
 // renderContractPublication's own contract (a pipeline reads it, --json

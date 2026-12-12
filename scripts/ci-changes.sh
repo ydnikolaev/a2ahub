@@ -251,7 +251,7 @@ run_report() {
 # COMMIT gate, the ceiling is the SHIP gate.** P13 §3.3 is the decision to
 # make the runner obey it too.
 #
-#   ceiling  — `make check`, the ~15-minute ship gate
+#   ceiling  — `make ceiling-check`, the ~15-minute ship gate
 #   lane     — `make lane-run-strict`, priced off the diff
 #   none     — nothing to verify (the weekly macOS net; see AC2)
 #

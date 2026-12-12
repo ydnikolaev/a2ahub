@@ -42,7 +42,7 @@ func fixValidManifest(t *testing.T, fx *spacefixture.Fixture, system string) {
 
 // reason: mutates process env through the production credential seam.
 func TestProductionDegradedContractSurfaceFailsLegacyWritesClosed(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_FIXTURE_SPACE", "test-token")
 
 	projectRoot := t.TempDir()
@@ -145,7 +145,7 @@ func TestResolvePaths(t *testing.T) {
 
 // reason: mutates process env (t.Setenv) — not run in parallel.
 func TestNewServerFromConfigFullHappyPath(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	fx := spacefixture.New(t, "axon", "beta")
 	fixValidManifest(t, fx, "beta")
 	t.Setenv("A2A_TOKEN_FIXTURE_SPACE", "test-token")
@@ -347,7 +347,7 @@ func TestNewServerFromConfigNoProjectConfig(t *testing.T) {
 //
 // reason: mutates process env through the production credential seam.
 func TestNewServerFromConfigMultipleSpacesRefusesUnconnectedSubmitSpace(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -456,7 +456,7 @@ func TestNewServerFromConfigMultipleSpacesRefusesUnconnectedSubmitSpace(t *testi
 //
 // reason: mutates process env through the production credential seam.
 func TestNewServerFromConfigMultipleSpacesPreCallRefreshesEverySpace(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -517,7 +517,7 @@ func TestNewServerFromConfigMultipleSpacesPreCallRefreshesEverySpace(t *testing.
 // A session that can still tell you what your counterparty sent beats a
 // session that will not open.
 func TestNewServerFromConfigUnreachableSpaceStillServesReads(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_FIXTURE_SPACE", "test-token")
 
 	projectRoot := t.TempDir()
@@ -567,7 +567,7 @@ func TestNewServerFromConfigUnreachableSpaceStillServesReads(t *testing.T) {
 
 // reason: mutates process env through the production credential seam.
 func TestBuildWriteDepsTwoSpacesYieldDistinctMirrorDirsAndResolveSpace(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -727,7 +727,7 @@ func TestBuildWriteDepsForSpaceDerivesNonMainBaseBranch(t *testing.T) {
 //
 // reason: mutates process env through the production credential seam.
 func TestBuildWriteDepsFailingSpaceSurfacesErrorOnlyWhenResolved(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -780,7 +780,7 @@ func TestBuildWriteDepsFailingSpaceSurfacesErrorOnlyWhenResolved(t *testing.T) {
 // this test's own wall-clock cost stays well under a second regardless of
 // the production 30s value.
 func TestBuildWriteDepsSpaceFetchIsBoundedAndNonPrimaryTimeoutStaysStoredNotFatal(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -844,7 +844,7 @@ func TestBuildWriteDepsSpaceFetchIsBoundedAndNonPrimaryTimeoutStaysStoredNotFata
 // resolving ANY space would get a funnel that refuses everything instead of
 // the real one — permanently, for the life of the session.
 func TestBuildWriteDepsResolveSpaceIsNotAliasedByTheAmbiguousFunnelInstall(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -895,7 +895,7 @@ func TestBuildWriteDepsResolveSpaceIsNotAliasedByTheAmbiguousFunnelInstall(t *te
 
 // reason: mutates process env through the production credential seam.
 func TestBuildWriteDepsSpaceOfArtifactsRefusesSplitBatch(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -944,7 +944,7 @@ func TestBuildWriteDepsSpaceOfArtifactsRefusesSplitBatch(t *testing.T) {
 
 // reason: mutates process env through the production credential seam.
 func TestBuildWriteDepsSpaceOfArtifactsRefusesUnknownID(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "test-token-one")
 	t.Setenv("A2A_TOKEN_SPACE_TWO", "test-token-two")
 
@@ -1053,7 +1053,7 @@ func TestResolveProjectRootHonoursTheOverride(t *testing.T) {
 // reason: mutates process env (PATH, HOME, the token variables) so no ambient
 // credential can resolve.
 func TestBuildWriteDepsForSpaceSkipsTheCredentialForAHostThatNeedsNone(t *testing.T) {
-	// reason: t.Setenv below forbids t.Parallel() (AGENTS.md testing rails).
+	// reason: t.Setenv below forbids t.Parallel() (a2ahub-testing.md rails).
 	t.Setenv("A2A_TOKEN_SPACE_ONE", "")
 	origin := mcpWireOriginOnBranch(t, "main")
 	// PATH holds git alone: the mirror clone needs it, and no `gh` on PATH

@@ -60,7 +60,7 @@
 # membership requirement (list 2); all other lists require it like any other
 # hand-maintained page.
 #
-# Parsed with grep/sed, not jq — jq is not a dependency of `make check`
+# Parsed with grep/sed, not jq — jq is not a dependency of `make ceiling-check`
 # (`check-view-vocabulary.sh`'s own precedent); `docs-manifest.json` is one
 # JSON object per physical line, the shape `check-loop-reachability.sh`
 # already relies on.

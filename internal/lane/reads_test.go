@@ -577,7 +577,7 @@ func TestScanLineForReadsPrunedFindIsUnresolvedNotARootRead(t *testing.T) {
 
 // TestHonestyCheckSkipsAnAbsentPresenceGatedScript covers the case that made
 // the private CI red on `main` from 2026-08-09 and would have failed the
-// v0.19.10 release candidate's own `make check` at its first phase.
+// v0.19.10 release candidate's own `make ceiling-check` at its first phase.
 //
 // Several harness gates are untracked BY DESIGN — they read paths the
 // publisher strips, so they cannot function in a public tree — and their

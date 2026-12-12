@@ -344,7 +344,7 @@ func (r Report) Tally() map[Verdict]int {
 // tier (Record already refuses that), so a logic run that reaches every row
 // it declared MUST be able to exit 0 while its provider rows sit at
 // VerdictSkippedProvider — otherwise the logic lane could never be green
-// inside `make check`, which is the whole point of this wave. The tolerance
+// inside `make ceiling-check`, which is the whole point of this wave. The tolerance
 // is narrow on purpose: it fires only when BOTH r.Tier == TierLogic (this
 // report is the logic tier's own) AND the row's OWN declared tier is
 // TierProvider. A live report (r.Tier != TierLogic, which includes its zero

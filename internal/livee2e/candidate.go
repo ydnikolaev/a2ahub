@@ -66,7 +66,7 @@ type CandidateAttestation struct {
 // candidateCheckAttestation parses the retained verification-checkout
 // transcript into an attestation independent of the execution checkout. The
 // transcript is the only durable input describing the checkout that ran
-// make check, so every release-bearing fact has exact-one cardinality.
+// make ceiling-check, so every release-bearing fact has exact-one cardinality.
 func candidateCheckAttestation(raw []byte, checkLog string, want CandidateExpectation) (CandidateAttestation, error) {
 	values := map[string]string{
 		"CHECKOUT_ROOT":     "",

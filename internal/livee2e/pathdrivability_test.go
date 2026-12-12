@@ -10,7 +10,7 @@ import (
 // drivenPathIDs() or undrivablePaths() (with a reason), never both, never
 // neither, and neither list names an id ConformancePaths() does not
 // actually have. Runs untagged, so it is part of the plain
-// `go test ./internal/livee2e/...` suite `make check` already executes —
+// `go test ./internal/livee2e/...` suite `make ceiling-check` already executes —
 // the same "runs on every commit" property pathcoverage_test.go's own
 // TestPathCatalogueCoversEveryTransition has.
 func TestPathDrivabilityCoversEveryPath(t *testing.T) {

@@ -135,7 +135,7 @@ func (e *DataPackageAmbiguousError) Error() string {
 //   - several: *DataPackageAmbiguousError;
 //   - a mirror that could not be read (anything but "does not exist"): that
 //     error, wrapped — a space that could not be judged is not a space that
-//     does not hold the package (AGENTS.md anti-pattern 22).
+//     does not hold the package (go-conventions.md anti-pattern 22).
 //
 // A mirror that was never cloned simply does not exist, so it holds nothing.
 // An id that is not a DP- id is refused rather than joined into a path.

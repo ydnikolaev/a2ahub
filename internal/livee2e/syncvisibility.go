@@ -35,7 +35,7 @@ var ErrSyncVisibilityTimedOut = errors.New("livee2e: merged commit did not becom
 
 // awaitSyncVisibility refreshes a checkout until visible proves the merged
 // commit is actually contained by its base branch. pause is injected so the
-// retry state machine is hermetic under make check; the live adapter supplies
+// retry state machine is hermetic under make ceiling-check; the live adapter supplies
 // the bounded provider-consistency delay.
 func awaitSyncVisibility(
 	ctx context.Context,

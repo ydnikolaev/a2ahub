@@ -559,7 +559,7 @@ check_provider_tier_deferral() {
   # which the v0.20.0 audit had already called out as misleading. Re-keying it
   # to RELEASES turned the same blindness into a candidate-breaking RED:
   # releasenotes/ survives the publish, so every published release would read
-  # as "shipped with no evidence" and `make check` on the candidate would fail
+  # as "shipped with no evidence" and `make ceiling-check` on the candidate would fail
   # for a reason that exists only in the checkout.
   #
   # Neither answer is honest. A gate whose inputs are absent must say so and

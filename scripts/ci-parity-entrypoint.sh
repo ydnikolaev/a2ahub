@@ -5,7 +5,7 @@
 # named volume. That indirection is not caution for its own sake; three
 # collisions make a writable bind mount wrong:
 #
-#   • `make check` builds ./a2a. In the container that is an ELF binary, and it
+#   • `make ceiling-check` builds ./a2a. In the container that is an ELF binary, and it
 #     would overwrite the host's Mach-O one — every subsequent host-side gate
 #     then dies with "exec format error" and blames the wrong thing.
 #   • web/node_modules carries darwin/arm64 native builds. Linux npm would
@@ -144,7 +144,7 @@ if [ -f "$lock" ]; then
 fi
 
 # CI provisions the module cache with `go mod download` before any gate runs;
-# `make check` then sets GOPROXY=off deliberately, so the ceiling is offline.
+# `make ceiling-check` then sets GOPROXY=off deliberately, so the ceiling is offline.
 # Without this the container reached all 37 repo gates green and then died on
 # "module lookup disabled by GOPROXY=off" — a provisioning gap reported as a
 # build failure. The bare form, as CI runs it: `all` added 363 lines to go.sum on

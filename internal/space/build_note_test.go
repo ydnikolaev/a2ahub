@@ -232,7 +232,7 @@ func testRemoteRecoveryPreparedWithBuildAndGates(t *testing.T, build version.Bui
 
 // TestLocalBuildKeepsTheCanonicalVersionForEveryFloorAndStamp: the channel
 // never reaches the version the funnel compares floors with or stamps into
-// event data (produced_by is closed, AGENTS.md anti-pattern 21), so a local
+// event data (produced_by is closed, a2ahub-schemas.md anti-pattern 21), so a local
 // build's events validate under the pinned release validator (T3).
 func TestLocalBuildKeepsTheCanonicalVersionForEveryFloorAndStamp(t *testing.T) {
 	t.Parallel()

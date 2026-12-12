@@ -389,7 +389,7 @@ func TestTemplateMinBinaryVersionRefusesWhatItCannotRead(t *testing.T) {
 //
 // release-preflight already refuses a template PIN that is not a published
 // tag. This test makes the FLOOR inherit that guarantee, offline and on every
-// `make check`, by requiring the two to name the same version. Keeping them
+// `make ceiling-check`, by requiring the two to name the same version. Keeping them
 // equal is also just true: both mean "the release this template targets".
 func TestTemplateFloorMatchesTemplateWorkflowPin(t *testing.T) {
 	t.Parallel()

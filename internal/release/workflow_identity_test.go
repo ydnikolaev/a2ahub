@@ -22,7 +22,7 @@ import (
 // asset". Under cosign there is no such per-version literal — the bundle is
 // fetched per version and the identity does not move per release. What CAN
 // drift is this pair, and that is a static equality check, so it belongs in
-// `make check` where it runs on every commit rather than in a network gate
+// `make ceiling-check` where it runs on every commit rather than in a network gate
 // somebody opts into before a tag.
 func TestSpaceValidationWorkflowPinsThisPackagesCosignIdentity(t *testing.T) {
 	t.Parallel()

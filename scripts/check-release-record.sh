@@ -5,7 +5,7 @@
 #
 # scripts/release-preflight.sh already asserts most of the release-record
 # invariants — but ONLY when someone runs `make release-preflight VERSION=…`,
-# by hand, with the network, and it is explicitly NOT part of `make check`
+# by hand, with the network, and it is explicitly NOT part of `make ceiling-check`
 # (Makefile:254). That gap is B12's whole subject: a tree that never reaches
 # a release ceremony was never checked at all, and two of its own facts have
 # been wrong since the notes were authored (see the AC1 red output this gate
@@ -56,7 +56,7 @@
 #      a backwards move is either an operator error or a bad revert, and
 #      nothing else in this repository would notice one landing on main.
 #      Compared against the WORKING TREE as "current" (not just HEAD), so a
-#      local `make check` catches the regression before it is even
+#      local `make ceiling-check` catches the regression before it is even
 #      committed — that is strictly more useful than HEAD-vs-HEAD~1 and
 #      degrades to exactly that comparison the moment the tree is clean.
 #
@@ -279,7 +279,7 @@ assert_released_dates_match_tags() { # $1 = repo
       # So this gate and release-preflight demanded opposite things of one
       # field and both were right. This gate was authored 2026-08-20, the same
       # day v0.23.0 was cut; v0.24.0 is the FIRST release to meet it, and it
-      # blocked the candidate's own `make check` — which the provider-tier
+      # blocked the candidate's own `make ceiling-check` — which the provider-tier
       # deferral requires as its evidence.
       #
       # TODAY is the discriminator, and it is deliberately self-closing. A cut

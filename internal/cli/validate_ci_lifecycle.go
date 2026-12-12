@@ -210,7 +210,7 @@ func lifecycleCandidate(ctx context.Context, root, base string, manifest space.M
 // successor, `from` is its author, and its state is fold's own fold of its
 // committed history.
 //
-// Absent and failed are different outcomes (AGENTS.md row 22). A ref that
+// Absent and failed are different outcomes (go-conventions.md anti-pattern 22). A ref that
 // names no artifact at base returns nil, D9's "unresolved", which refuses as
 // LFC-005 plus LFC-006. A read that FAILED returns an error, which the caller
 // reports on the event rather than calling the successor absent.

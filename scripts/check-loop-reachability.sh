@@ -40,7 +40,7 @@
 # that drift, and there is none to guard against here.
 #
 # Parsed with grep/sed rather than jq — jq is not a dependency of
-# `make check` (the `check-view-vocabulary.sh` precedent). The manifest is
+# `make ceiling-check` (the `check-view-vocabulary.sh` precedent). The manifest is
 # one JSON object per physical line, the shape docs-manifest.json actually
 # uses.
 #

@@ -12,7 +12,7 @@
 // of that. The live matrix sees all of it and takes 85 minutes against real
 // GitHub, which means it runs once before a tag rather than on every commit.
 //
-// This tier runs in `make check`, in seconds, and exercises the actual
+// This tier runs in `make ceiling-check`, in seconds, and exercises the actual
 // resolution chain a user's invocation takes: resolvePaths ->
 // LoadProjectConfig -> resolveTargetSpaceRef -> ResolveCredential ->
 // ResolveMirrorLocation -> CloneOrFetch -> NewWriteFunnel -> the verb.

@@ -14,7 +14,7 @@
 #
 # Usage:
 #   bash scripts/ci-parity-docker.sh                 # the full parity suite
-#   bash scripts/ci-parity-docker.sh make check      # one gate, same image
+#   bash scripts/ci-parity-docker.sh make ceiling-check      # one gate, same image
 #   bash scripts/ci-parity-docker.sh bash            # a shell, to reproduce a red
 set -euo pipefail
 
@@ -135,7 +135,7 @@ fi
 # it at /work, and the entrypoint opens by running `rsync -a --delete "$SRC/"
 # "$WORK/"` plus `git clean -ffdxq`. So a second container does not merely
 # perturb the first — it rewrites the working directory the first is running
-# `make check` inside, mid-run, and deletes the git worktree registrations the
+# `make ceiling-check` inside, mid-run, and deletes the git worktree registrations the
 # projection depends on. Observed that day: a release gate and a forensics loop
 # ran together, the projection's worktree registration was destroyed under it,
 # `git ls-files` printed `fatal: not a git repository`, and a gate turned that
@@ -169,7 +169,7 @@ fi
 # judges what publishes, while the host judges a working tree carrying
 # generated, gitignored files).
 #
-# An explicit argument still wins, so `bash scripts/ci-parity-docker.sh make check`
+# An explicit argument still wins, so `bash scripts/ci-parity-docker.sh make ceiling-check`
 # and `... bash` keep working exactly as documented above.
 if [ "$#" -eq 0 ]; then
   set -- bash scripts/ci-parity.sh --suite
@@ -190,7 +190,7 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # makes docker create its mountpoint inside the bind before the container runs
 # anything, so on a fresh directory verify.sh met a non-empty root with no marker and
 # refused it. Since that volume landed on 2026-10-27 only a checkout carrying an older
-# marker could run the ship gate; a fresh clone died at `make check` within seconds.
+# marker could run the ship gate; a fresh clone died at `make ceiling-check` within seconds.
 [ -f "$ROOT/.a2a/cache/parity-container/.a2ahub-verify-cache-v1" ] \
   || verify_cache_marker /work >"$ROOT/.a2a/cache/parity-container/.a2ahub-verify-cache-v1"
 

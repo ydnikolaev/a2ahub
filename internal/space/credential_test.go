@@ -171,7 +171,7 @@ func writeCredentialStub(t *testing.T, name, script string) string {
 
 // TestResolveCredentialFailingCommandIsNotUnresolved: a configured `cmd:`
 // reference whose command fails is a broken setting, not "nothing configured"
-// (AGENTS.md anti-pattern #22, local-space-2026-10 spec 08 US-4). It carries its
+// (go-conventions.md anti-pattern #22, local-space-2026-10 spec 08 US-4). It carries its
 // own sentinel, which must not match ErrCredentialUnresolved, and it names the
 // failure without echoing anything the command printed (its stdout may be a
 // secret, and its stderr is not bounded to be safe).

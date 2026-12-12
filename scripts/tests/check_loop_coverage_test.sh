@@ -8,7 +8,7 @@
 # recording: check-loop-coverage.sh is the ELDEST of the three and the one both
 # siblings cite as the shape they copied — check_loop_reachability_test.sh's own
 # header calls itself "the check-loop-coverage.sh / check-human-gates.sh sibling
-# shape". Both siblings got a wrapper. The model did not. `make check` ran the
+# shape". Both siblings got a wrapper. The model did not. `make ceiling-check` ran the
 # gate in plain mode only (Makefile `loop-coverage`), so for eight mutations'
 # worth of self-test, nothing had ever proved the gate bites.
 #

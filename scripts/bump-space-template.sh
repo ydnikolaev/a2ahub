@@ -156,7 +156,7 @@ bump() {
     # requires them to DIFFER for the whole of a release: the note is authored
     # in Phase 1 while the template must keep naming the previous, PUBLISHED
     # release until Phase 4, because a floor naming an unpublished tag is the
-    # 2026-07-26 outage. Asserting equality here reds `make check` from the
+    # 2026-07-26 outage. Asserting equality here reds `make ceiling-check` from the
     # moment a release starts until it ends — which is exactly when the gate is
     # most in the way and least right.
     #
@@ -288,7 +288,7 @@ teeth() {
   # Case 4b: MID-RELEASE is green — the template one release behind the newest
   # AUTHORED note. This is the state the runbook mandates from Phase 1 until
   # Phase 4 (the template must keep naming a PUBLISHED tag), so a --check that
-  # demanded equality would red `make check` for the entire duration of every
+  # demanded equality would red `make ceiling-check` for the entire duration of every
   # release. It did, on the first release after the gate landed; the gate had
   # never been run in the state its subject occupies during a release.
   seed "$tmp" 0.1.0 v0.1.0 0.2.0

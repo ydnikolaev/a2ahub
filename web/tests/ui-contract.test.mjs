@@ -1705,7 +1705,7 @@ test('P12 contract cards preserve exact version packages and honest file bytes',
   // that promises an interface which does not exist yet now says so on the card,
   // between adoption and snapshot. The frozen list was not moved with it, so this
   // assertion has been red on main ever since — invisible because the npm lane is
-  // not inside `make check` and CI has no Node. Moved deliberately, which is the
+  // not inside `make ceiling-check` and CI has no Node. Moved deliberately, which is the
   // only way this list is ever allowed to move.
   const contractDetail = ['identity','condition','lead','description','consumers','dependencies','metadata','versions','adoption','operational','snapshot','technical'];
   const cverDetail = ['identity','condition','lead','publication','description-change','consumers','documents','metadata','history','successor','snapshot','technical'];

@@ -202,7 +202,7 @@ gate_summary() {
 # and carries the skip-worktree bit, but has no file on disk (devkit rule R-307:
 # "the archive's readers ask git objects"). Opening those paths from disk calls
 # every one of them unreadable and reports UNMEASURED about a tree that is
-# complete in git — a red `make check` in every lane that touched none of it.
+# complete in git — a red `make ceiling-check` in every lane that touched none of it.
 #
 # Every tracked path under <root> whose index entry has the skip-worktree bit
 # (`git ls-files -t` tag `S`) AND that has no file on disk is checked out ONCE
@@ -292,7 +292,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   # Line 32 above is `${BASH_SOURCE[0]%/*}`, which dash refuses outright —
   # `/bin/sh: Bad substitution`. On macOS `/bin/sh` IS bash 3.2, so a recipe
   # that sourced this worked here and died on every Linux host: CI's runners,
-  # the parity container, and therefore `make check` and `make release-check`.
+  # the parity container, and therefore `make ceiling-check` and `make release-check`.
   # Three recipes were written that way on 2026-08-23 and reproduced under
   # `/bin/dash` before this entry point existed.
   #

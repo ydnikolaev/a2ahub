@@ -299,7 +299,7 @@ run_phase() {
   # this" precisely so it is distinguishable from "I measured it and it is
   # wrong" — and this runner used to record BOTH as `fail`, which erased the
   # distinction at the only place anything reads it back. Every gate_unmeasured
-  # inside `make check` was being filed as a measured failure.
+  # inside `make ceiling-check` was being filed as a measured failure.
   #
   # NB the caller still cannot see 3 through `make`: GNU Make turns a recipe's
   # exit 3 into its own exit 2. That is a separate, real defect and it is why
@@ -468,7 +468,7 @@ repeat_guard() {
   # last thing CI should ever do. On a hosted runner the cache is empty anyway,
   # so this is belt and braces — but `ci-parity-docker` reuses a NAMED VOLUME
   # between runs, so a second ship gate over an identical clean tree WOULD have
-  # met this guard inside the container and reported `make check` as exit 1.
+  # met this guard inside the container and reported `make ceiling-check` as exit 1.
   # That is a composed gate blocked by an ergonomics feature, which is not a
   # trade this guard is allowed to make. `ci-parity.sh` exports VERIFY_AGAIN=1
   # for the same reason, one layer up, so every composition is covered whether
@@ -1325,7 +1325,7 @@ run_teeth() {
   # down. classify-guard scans every PUBLIC script for a line whose FIRST
   # token is `source` or `.` and refuses one it cannot resolve to a literal
   # path — correctly, because a public gate that reads a stripped file dies on
-  # the candidate's first `make check`. A heredoc body is invisible to that:
+  # the candidate's first `make ceiling-check`. A heredoc body is invisible to that:
   # the sourcing line sat at column zero in THIS file and read as a dependency
   # of the runner, which it is not. The runner does not source that path; it
   # WRITES a fixture that does. printf makes the text stop claiming otherwise,

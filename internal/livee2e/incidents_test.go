@@ -15,7 +15,7 @@ import (
 // against the binary that shipped before their phase"). Untagged
 // deliberately, same reasoning pathdrivability_test.go's own doc comment
 // states for its sibling registry: this runs on the plain
-// `go test ./internal/livee2e/...` suite `make check` already executes,
+// `go test ./internal/livee2e/...` suite `make ceiling-check` already executes,
 // never only under a `-tags=livee2e` run nobody triggers by hand — and
 // none of these checks touch the real or logic binary at all, so there is
 // no reason to gate them behind that tag.

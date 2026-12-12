@@ -1,6 +1,6 @@
 # golangci-lint v2 config — hardened union for a2ahub.
 #
-# `make check` (root Makefile) refuses to run if this file exists but
+# `make ceiling-check` (root Makefile) refuses to run if this file exists but
 # golangci-lint is not installed — a configured gate that silently skips is
 # a hole, not a gate (spec 01-foundation.md §T5).
 #

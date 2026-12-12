@@ -9,7 +9,7 @@ package livee2e
 // Same shape as pathcoverage_test.go's own uncoveredTransitions(): a gap is
 // DECLARED, never silent. This file is deliberately UNTAGGED so the union
 // gate in pathdrivability_test.go runs under the plain
-// `go test ./internal/livee2e/...` suite `make check` already executes on
+// `go test ./internal/livee2e/...` suite `make ceiling-check` already executes on
 // every commit — not only under a 20-minute `-tags=livee2e` run nobody
 // triggers by hand. An untagged file cannot reference the tagged driver's
 // own symbols (same split branchmatch.go/harness_live.go already draws), so
