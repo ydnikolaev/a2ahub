@@ -119,6 +119,10 @@ scripts/check-projection.sh
 # Its litter tooth: it runs the gate, so it goes with it.
 scripts/tests/check_projection_logs_test.sh
 
+# The teeth of config/check-map's scripts/ rows (a lane's new scripts/ file must select classify-guard).
+# PRIVATE with what it reads: config/ and scripts/kit/ are both stripped, so a public checkout has nothing to ask.
+scripts/tests/check_map_scripts_boundary_test.sh
+
 # computed-not-listed-2026-08 P2's two import-boundary gates, PRIVATE for the
 # reason the header above gives about evidence rather than about the gate.
 #
