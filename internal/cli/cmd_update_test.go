@@ -11,12 +11,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -44,8 +42,8 @@ func updateRepoRoot(t *testing.T) string {
 	return root
 }
 
-// updateChildBinOnce/updateChildBinPath/updateChildBinErr build the real
-// `a2a` binary EXACTLY ONCE for this test binary's whole run (spec 04 §11's
+// updateChildBinPath/updateChildBinErr hold the real `a2a` binary TestMain
+// builds EXACTLY ONCE for this test binary's whole run (spec 04 §11's
 // LEAD DECISION: "Build ONCE per test binary, not per case"), novel for
 // package cli — internal/e2e already owns this idiom (main_test.go:108-118)
 // for testscript-driven black-box tests; this package's seams
@@ -57,32 +55,15 @@ func updateRepoRoot(t *testing.T) string {
 // provenance: a PROVENANCE.md stamped "dev" while res.ToVersion is "0.3.0"
 // could only have been written by the child.
 var (
-	updateChildBinOnce sync.Once
 	updateChildBinPath string
 	updateChildBinErr  error
 )
 
-// updateChildBinary returns the path to the once-built child `a2a` binary,
-// failing the calling test (not the whole run) if the build itself failed.
+// updateChildBinary returns the path to the child `a2a` binary TestMain built
+// (main_test.go, buildUpdateChild), failing the calling test (not the whole
+// run) if that build failed.
 func updateChildBinary(t *testing.T) string {
 	t.Helper()
-	root := updateRepoRoot(t)
-	updateChildBinOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "a2a-cli-update-bin-*")
-		if err != nil {
-			updateChildBinErr = err
-			return
-		}
-		bin := filepath.Join(dir, "a2a")
-		cmd := exec.Command("go", "build", "-buildvcs=false", "-o", bin, "./cmd/a2a")
-		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "GOWORK=off")
-		if out, buildErr := cmd.CombinedOutput(); buildErr != nil {
-			updateChildBinErr = fmt.Errorf("go build ./cmd/a2a: %w\n%s", buildErr, out)
-			return
-		}
-		updateChildBinPath = bin
-	})
 	if updateChildBinErr != nil {
 		t.Fatalf("build child a2a binary: %v", updateChildBinErr)
 	}
