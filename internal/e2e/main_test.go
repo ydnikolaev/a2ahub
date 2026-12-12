@@ -104,14 +104,8 @@ func runTestMain(m *testing.M) int {
 	}
 
 	if supplied := os.Getenv("A2A_VERIFY_BINARY"); supplied != "" {
-		info, statErr := os.Stat(supplied)
-		if statErr != nil {
-			fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY:", statErr)
-			return 1
-		}
-		if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
-			fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY is not an executable regular file:", supplied)
-			return 1
+		if code := checkSuppliedBinary(supplied); code != 0 {
+			return code
 		}
 		binDir = filepath.Dir(supplied)
 		if code := buildLocalBinary(root, binDir); code != 0 {
@@ -148,6 +142,21 @@ func runTestMain(m *testing.M) int {
 		return code
 	}
 	return m.Run()
+}
+
+// checkSuppliedBinary validates the shared A2A_VERIFY_BINARY and returns 0, else
+// the exit code TestMain should return.
+func checkSuppliedBinary(supplied string) int {
+	info, statErr := os.Stat(supplied)
+	if statErr != nil {
+		fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY:", statErr)
+		return 1
+	}
+	if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+		fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY is not an executable regular file:", supplied)
+		return 1
+	}
+	return 0
 }
 
 func testListRequested(args []string) bool {
