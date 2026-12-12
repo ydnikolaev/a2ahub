@@ -10,7 +10,7 @@
 # turns into rules. A linter that does not hold an invariant is not a reason
 # to skip writing the gate that does.
 #
-# FOUR RULES, refused independently, over EVERY job in EVERY workflow file:
+# FIVE RULES, refused independently, over EVERY job in EVERY workflow file:
 #
 #   1. a job requests a NON-ubuntu runner (macos-*, windows-*, self-hosted,
 #      …) and is reachable with no job-level path-condition `if:` and no
@@ -66,6 +66,21 @@
 #      multiplier a capped job bills 600 equivalent minutes, survivable
 #      inside the 1500-minute monthly budget; the 360-minute GitHub default
 #      bills 3600, more than the whole month).
+#   5. a job of a workflow that a branch push (a `branches:` filter, or a bare
+#      `push`), a `schedule`, a `pull_request` or a `pull_request_target`
+#      triggers has no `github.repository == 'ydnikolaev/a2ahub'` in its
+#      job-level `if:` (FREE-PUSH, D-5, T-8, LR-24, LR-25). A push to the
+#      private repository, a Dependabot pull request there and a private
+#      schedule then spend no runner minutes: a skipped job takes no runner,
+#      and the public repository evaluates the guard true, so its jobs and
+#      required checks are unchanged. A workflow reached only by a tag push,
+#      `workflow_call`, `workflow_run` or `workflow_dispatch` is exempt. The
+#      guard is one `&&` term of the condition (`always() && <guard>` is the
+#      shape feedback-intake's merge-policy keeps); a `||` anywhere in the
+#      `if:` voids it. The rule is judged by its own extractor, over every
+#      job including a reusable-workflow caller, independently of rules 1-4.
+#      A documented limit: only the block form of `on:` and its inline forms
+#      are read (the hand-rolled state machine below), never a YAML anchor.
 #
 # AN IDENTITY WITH NO ROW IN job-timeouts.tsv — DECIDED, not left implicit.
 # ci.yml's `changes` job is exactly this today: a brand-new identity,
@@ -129,7 +144,7 @@ CAP_MINUTES=60
 # Emits one line per job in the file, fields separated by octal 037 (ASCII
 # Unit Separator — see emit()'s own comment for why not a tab):
 #   workflow_name  job_id  runs_on  has_if  has_timeout  timeout_minutes
-#   has_uses  tag_release_only  has_paths_filter
+#   has_uses  tag_release_only  has_paths_filter  guard_trigger  has_guard
 # `has_if` is 1 only when the job's `if:` references a `needs.` job output —
 # the path-condition mechanism spec 13 §3.1/§3.2 actually mandate — not
 # merely present (an `if: always()` on a non-ubuntu runner must still red).
@@ -181,6 +196,31 @@ extract_jobs() {
       return 0
     }
 
+    # RULE 5: 1 when the workflow has a trigger a private repository would
+    # run: a push that is not tag-only (a `branches:` filter, or no `tags:` at
+    # all, i.e. a bare push), a `schedule`, a `pull_request` or a
+    # `pull_request_target`. A workflow reached only by a tag push,
+    # `workflow_call`, `workflow_run` or `workflow_dispatch` returns 0 (nobody
+    # starts those by accident on a private push). The inline forms of `on:`
+    # (`on: push`, `on: [push, pull_request]`) arrive in `inline` and count by
+    # name, since they carry no filter.
+    function guard_trigger(block, inline,    n, i, lines, key, in_push, push_seen, push_branches, push_tags) {
+      if (inline ~ /(push|pull_request|schedule)/) return 1
+      n = split(block, lines, "\n")
+      in_push = 0; push_seen = 0; push_branches = 0; push_tags = 0
+      for (i = 1; i <= n; i++) {
+        if (lines[i] ~ /^  [A-Za-z_]+:/) {
+          in_push = 0
+          key = lines[i]; sub(/^  /, "", key); sub(/:.*/, "", key)
+          if (key == "push") { push_seen = 1; in_push = 1 }
+          else if (key == "pull_request" || key == "pull_request_target" || key == "schedule") return 1
+        } else if (in_push && lines[i] ~ /^    branches(-ignore)?:/) { push_branches = 1 }
+        else if (in_push && lines[i] ~ /^    tags:/) { push_tags = 1 }
+      }
+      if (push_seen && (push_branches || !push_tags)) return 1
+      return 0
+    }
+
     # Field separator is OCTAL 037 (ASCII Unit Separator), NOT a tab. `read`
     # treats every character in $IFS that is space/tab/newline as "IFS
     # whitespace" and COLLAPSES runs of it, silently eating the empty fields
@@ -193,12 +233,13 @@ extract_jobs() {
     # `read -r ... < <(...)`, IFS set to that one character, preserves empty
     # fields positionally.
     function emit() {
-      printf "%s\037%s\037%s\037%d\037%d\037%s\037%d\037%d\037%d\n", \
+      printf "%s\037%s\037%s\037%d\037%d\037%s\037%d\037%d\037%d\037%d\037%d\n", \
         wfname, job, runs_on, has_if, has_timeout, timeout_val, has_uses, \
-        tag_release_only(on_block), has_paths_filter(on_block)
+        tag_release_only(on_block), has_paths_filter(on_block), \
+        guard_trigger(on_block, on_inline), has_guard
     }
 
-    BEGIN { wfname = ""; in_on = 0; in_jobs = 0; job = ""; on_block = "" }
+    BEGIN { wfname = ""; in_on = 0; in_jobs = 0; job = ""; on_block = ""; on_inline = "" }
 
     !wfname && /^name:[ \t]*/ {
       wfname = $0; sub(/^name:[ \t]*/, "", wfname)
@@ -206,7 +247,11 @@ extract_jobs() {
       next
     }
 
-    /^on:/ { in_on = 1; next }
+    /^on:/ {
+      in_on = 1
+      on_inline = $0; sub(/^on:[ \t]*/, "", on_inline); on_inline = strip_comment(on_inline)
+      next
+    }
     in_on && /^[^ \t#]/ { in_on = 0 }
     in_on { on_block = on_block "\n" $0; next }
 
@@ -215,7 +260,7 @@ extract_jobs() {
     in_jobs && /^  [A-Za-z0-9_.-]+:[ \t]*$/ {
       if (job != "") emit()
       job = $0; sub(/^  /, "", job); sub(/:.*$/, "", job)
-      runs_on = ""; has_if = 0; has_timeout = 0; timeout_val = ""; has_uses = 0
+      runs_on = ""; has_if = 0; has_timeout = 0; timeout_val = ""; has_uses = 0; has_guard = 0
       next
     }
 
@@ -236,7 +281,11 @@ extract_jobs() {
       # else" shape AC3 was written to close one layer up (A5), reproduced
       # here if any `if:` were accepted.
       ifval = $0; sub(/^    if:[ \t]*/, "", ifval)
+      ifval = strip_comment(ifval)
       if (ifval ~ /needs\./) has_if = 1
+      # RULE 5: the public-repository guard. A `||` anywhere voids it: the
+      # guard must be a term every outcome of the condition passes through.
+      if (index(ifval, "github.repository == \047ydnikolaev/a2ahub\047") && ifval !~ /\|\|/) has_guard = 1
       next
     }
     in_jobs && job != "" && /^    timeout-minutes:/ {
@@ -268,14 +317,14 @@ p99_for_identity() {
 # check_runner_economics [target-root]
 #
 # Walks TARGET/.github/workflows (non-recursive — see the .a2a prune-lesson
-# header comment) and asserts all four rules against every job it finds.
+# header comment) and asserts all five rules against every job it finds.
 check_runner_economics() {
   local target="${1:-$ROOT}"
   local wf_dir="$target/.github/workflows"
   local tsv="$target/scripts/lib/job-timeouts.tsv"
   local -a violations=()
   local -a warnings=()
-  local file wfname job runs_on has_if has_timeout timeout_val has_uses tro hp
+  local file wfname job runs_on has_if has_timeout timeout_val has_uses tro hp gt hg
   local identity p99 required_min
 
   if [ ! -d "$wf_dir" ]; then
@@ -301,12 +350,20 @@ check_runner_economics() {
     # NOT a tab. Tab is "IFS whitespace" to `read`, which collapses runs of
     # it and silently eats an empty field (see emit()'s own comment for the
     # exact real-repo row that caught this).
-    while IFS=$'\037' read -r wfname job runs_on has_if has_timeout timeout_val has_uses tro hp; do
+    while IFS=$'\037' read -r wfname job runs_on has_if has_timeout timeout_val has_uses tro hp gt hg; do
       [ -n "$job" ] || continue
       if [ -z "$wfname" ]; then
         wfname="$(basename "$file" .yml)"
       fi
       identity="${wfname}/${job}"
+
+      # RULE 5 — a job a private push, schedule or pull request reaches
+      # carries the public-repository guard in its job-level `if:` (FREE-PUSH,
+      # D-5, LR-25). Judged first and for every job, a reusable-workflow caller
+      # included: a job-level `if:` is allowed beside `uses:`.
+      if [ "$gt" -eq 1 ] && [ "$hg" -eq 0 ]; then
+        violations+=("$identity: no job-level 'if:' with github.repository == 'ydnikolaev/a2ahub', and a branch push, schedule or pull request triggers this workflow; on the private repository the job would spend runner minutes (RULE 5, FREE-PUSH D-5)")
+      fi
 
       # RULE 1 — a non-ubuntu runner needs a path condition or a tag/release
       # trigger. Jobs that call a reusable workflow (`uses:`) have no runner
@@ -386,7 +443,7 @@ check_runner_economics() {
     return 0
   fi
 
-  echo "runner-economics: ok — every job under $wf_dir passes all four rules (non-ubuntu gating, timeout-minutes present, >= 1.5x measured p99, under the ${CAP_MINUTES}-minute cap)."
+  echo "runner-economics: ok — every job under $wf_dir passes all five rules (non-ubuntu gating, timeout-minutes present, >= 1.5x measured p99, under the ${CAP_MINUTES}-minute cap, public-repository guard)."
 }
 
 # --- --teeth ---------------------------------------------------------------
@@ -409,8 +466,8 @@ teeth() {
   # NOT `local`: the cleanup trap fires at PROCESS exit, after this function
   # has already returned — the same reasoning check-provider-tier-deferral.sh
   # states for its own tmp1..tmp7 (its "Case 5, 5b and 6" comment).
-  tmpA="" tmpB="" tmpC="" tmpD="" tmpE=""
-  trap 'rm -rf "${tmpA:-}" "${tmpB:-}" "${tmpC:-}" "${tmpD:-}" "${tmpE:-}"' EXIT
+  tmpA="" tmpB="" tmpC="" tmpD="" tmpE="" tmpF=""
+  trap 'rm -rf "${tmpA:-}" "${tmpB:-}" "${tmpC:-}" "${tmpD:-}" "${tmpE:-}" "${tmpF:-}"' EXIT
 
   expect_red() {
     local dir="$1" needle="$2" label="$3" out rc
@@ -457,6 +514,7 @@ on:
 jobs:
   build-mac:
     timeout-minutes: 5
+    if: github.repository == 'ydnikolaev/a2ahub'
     runs-on: macos-latest
     steps:
       - run: echo hi
@@ -476,7 +534,7 @@ on:
 jobs:
   build-mac:
     timeout-minutes: 5
-    if: always()
+    if: always() && github.repository == 'ydnikolaev/a2ahub'
     runs-on: macos-latest
     steps:
       - run: echo hi
@@ -492,7 +550,7 @@ on:
 jobs:
   build-mac:
     timeout-minutes: 5
-    if: needs.changes.outputs.macos == 'true'
+    if: needs.changes.outputs.macos == 'true' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: macos-latest
     steps:
       - run: echo hi
@@ -509,6 +567,7 @@ on:
     branches: [main]
 jobs:
   build:
+    if: github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     steps:
       - run: echo hi
@@ -522,6 +581,7 @@ on:
     branches: [main]
 jobs:
   build:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -542,6 +602,7 @@ on:
     branches: [main]
 jobs:
   build:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -556,6 +617,7 @@ on:
     branches: [main]
 jobs:
   build:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
@@ -573,6 +635,7 @@ on:
     branches: [main]
 jobs:
   build:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 90
     runs-on: ubuntu-latest
     steps:
@@ -587,6 +650,7 @@ on:
     branches: [main]
 jobs:
   build:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
@@ -607,6 +671,7 @@ on:
     branches: [main]
 jobs:
   changes:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -629,7 +694,103 @@ EOF
   fi
   echo "runner-economics --teeth: case E unmeasured identity — greens with a named warning, not a guessed red"
 
-  echo "runner-economics --teeth: PASS — (A) ungated macos-* reds and the job-level 'if:' repair greens; (B) a timeout-less job reds and adding timeout-minutes greens; (C) an under-1.5x-p99 timeout reds and raising it to the floor greens; (D) an over-60-minute timeout reds and capping it at 60 greens; (E) an identity absent from job-timeouts.tsv greens with a named warning rather than a guessed bound."
+  # --- Case F: the public-repository guard (RULE 5, FREE-PUSH D-5/LR-25) ----
+  # One fixture dir, rewritten per sub-case like A-E. Cases A-E carry the guard
+  # in every fixture, so each of them judges its own rule and never this one.
+  tmpF="$(mktemp -d)"
+  mkdir -p "$tmpF/.github/workflows"
+  local f5_needle="Fixture/build: no job-level 'if:' with github.repository == 'ydnikolaev/a2ahub'"
+
+  # F1: a job a push of main reaches, unguarded -> RED; the guard -> GREEN.
+  cat >"$tmpF/.github/workflows/fixture.yml" <<'EOF'
+name: Fixture
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+EOF
+  expect_red "$tmpF" "$f5_needle" "case F1 unguarded push-triggered job (RULE 5)"
+
+  cat >"$tmpF/.github/workflows/fixture.yml" <<'EOF'
+name: Fixture
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    if: github.repository == 'ydnikolaev/a2ahub'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+EOF
+  expect_green "$tmpF" "case F1 unguarded push-triggered job (RULE 5)"
+
+  # F2: a schedule-only workflow, unguarded -> RED.
+  cat >"$tmpF/.github/workflows/fixture.yml" <<'EOF'
+name: Fixture
+on:
+  schedule:
+    - cron: "0 6 * * *"
+jobs:
+  build:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+EOF
+  expect_red "$tmpF" "$f5_needle" "case F2 unguarded schedule-only job (RULE 5)"
+
+  # F3: a pull_request-only workflow, unguarded -> RED.
+  cat >"$tmpF/.github/workflows/fixture.yml" <<'EOF'
+name: Fixture
+on:
+  pull_request:
+jobs:
+  build:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+EOF
+  expect_red "$tmpF" "$f5_needle" "case F3 unguarded pull_request-only job (RULE 5)"
+
+  # F4: a workflow_dispatch-only workflow is exempt -> GREEN unguarded.
+  cat >"$tmpF/.github/workflows/fixture.yml" <<'EOF'
+name: Fixture
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+EOF
+  expect_green "$tmpF" "case F4 unguarded workflow_dispatch-only job is exempt (RULE 5)"
+
+  # F5: a guard an `||` can bypass is not a guard -> RED.
+  cat >"$tmpF/.github/workflows/fixture.yml" <<'EOF'
+name: Fixture
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    if: github.event_name == 'push' || github.repository == 'ydnikolaev/a2ahub'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+EOF
+  expect_red "$tmpF" "$f5_needle" "case F5 guard joined with || (RULE 5)"
+
+  echo "runner-economics --teeth: PASS — (A) ungated macos-* reds and the job-level 'if:' repair greens; (B) a timeout-less job reds and adding timeout-minutes greens; (C) an under-1.5x-p99 timeout reds and raising it to the floor greens; (D) an over-60-minute timeout reds and capping it at 60 greens; (E) an identity absent from job-timeouts.tsv greens with a named warning rather than a guessed bound; (F) RULE 5: an unguarded push-, schedule- or pull_request-triggered job reds, the public-repository guard greens, a workflow_dispatch-only workflow is exempt, and a guard joined with || reds."
 }
 
 if [ "${1:-}" = "--teeth" ]; then teeth; exit 0; fi

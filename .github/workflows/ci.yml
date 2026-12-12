@@ -102,7 +102,14 @@ jobs:
   # scripts/ci-changes.sh, which has its own --teeth and runs at a terminal;
   # a `${{ }}` expression has neither property, and actionlint was MEASURED
   # on 2026-08-12 saying nothing at all about a job with no path condition.
+  #
+  # EVERY job here carries `github.repository == 'ydnikolaev/a2ahub'` in its
+  # job-level `if:` (FREE-PUSH, D-5): a push, schedule or pull request on the
+  # private repository spends no runner minutes, and this workflow runs in the
+  # public repository as before. check-runner-economics.sh RULE 5 refuses a job
+  # without it.
   changes:
+    if: github.repository == 'ydnikolaev/a2ahub'
     # timeout-minutes: a new job identity, so scripts/lib/job-timeouts.tsv has
     # no measured p99 for it yet and this is the artefact's stated floor. It
     # is one API read and a shell script; the next --p99 regeneration replaces
@@ -143,7 +150,7 @@ jobs:
   web:
     timeout-minutes: 10
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -207,7 +214,7 @@ jobs:
     # otherwise assume drift.
     timeout-minutes: 28
     needs: changes
-    if: needs.changes.outputs.tier == 'ceiling'
+    if: needs.changes.outputs.tier == 'ceiling' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     env:
       # setup-go restores this exact build cache; verify.sh accepts an external
@@ -369,7 +376,7 @@ jobs:
     # over a window containing completed lane runs is what replaces it.
     timeout-minutes: 40
     needs: changes
-    if: needs.changes.outputs.tier == 'lane'
+    if: needs.changes.outputs.tier == 'lane' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     env:
       GOCACHE: ${{ github.workspace }}/.cache/ci-go-build
@@ -528,7 +535,7 @@ jobs:
     # timeout-minutes: measured basis in scripts/lib/job-timeouts.tsv (P13 AC3).
     timeout-minutes: 5
     needs: changes
-    if: needs.changes.outputs.macos == 'true'
+    if: needs.changes.outputs.macos == 'true' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: macos-15
     steps:
       - name: Checkout

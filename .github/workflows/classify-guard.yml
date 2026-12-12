@@ -40,18 +40,17 @@ permissions:
 
 jobs:
   no-private-paths:
+    # This backstop validates the published projection. The private source
+    # repository intentionally tracks private-only dependabot configuration,
+    # and a private push, schedule or pull request spends no runner minutes
+    # (FREE-PUSH, D-5): the job-level guard skips the whole job there.
+    if: github.repository == 'ydnikolaev/a2ahub'
     # timeout-minutes: measured basis in scripts/lib/job-timeouts.tsv (P13 AC3).
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: record private source scope
-        if: github.repository != 'ydnikolaev/a2ahub'
-        run: echo "Private source repository intentionally carries private-only paths; public projection is checked after publication."
       - name: assert no private path is tracked
-        # This backstop validates the published projection. The private source
-        # repository intentionally tracks private-only dependabot configuration.
-        if: github.repository == 'ydnikolaev/a2ahub'
         run: |
           set -euo pipefail
           # scripts/ is matched as a DENY list, not an allow list, and it is
@@ -83,7 +82,7 @@ jobs:
           #
           # release-loop-2026-08 P5 tried to DERIVE this list rather than
           # hand-type it, and could not: this step only ever runs against the
-          # PUBLIC checkout (`if: github.repository == 'ydnikolaev/a2ahub'`,
+          # PUBLIC checkout (the job's `if: github.repository == 'ydnikolaev/a2ahub'`,
           # above), where `docs/runbooks/publish-to-public.sh` — then the one
           # place the private-only script set was declared — does not exist,
           # having been stripped by the very filter this backstop exists to

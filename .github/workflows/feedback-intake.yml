@@ -35,6 +35,9 @@ env:
 
 jobs:
   policy:
+    # Every job here carries the public-repository guard (FREE-PUSH, D-5,
+    # LR-25): a private pull request spends no runner minutes.
+    if: github.repository == 'ydnikolaev/a2ahub'
     # timeout-minutes: measured basis in scripts/lib/job-timeouts.tsv (P13 AC3).
     timeout-minutes: 5
     name: validate-feedback-policy
@@ -172,7 +175,7 @@ jobs:
     timeout-minutes: 5
     name: arm-feedback
     needs: policy
-    if: needs.policy.outputs.is-feedback == 'true'
+    if: needs.policy.outputs.is-feedback == 'true' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -230,7 +233,7 @@ jobs:
     timeout-minutes: 5
     name: merge-policy
     needs: [policy, arm-feedback]
-    if: always()
+    if: always() && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -38,6 +38,10 @@ jobs:
     # this work lives on the reusable workflow's OWN job
     # (a2a-validate-reusable.yml, `validate`), which is where it can be declared and
     # where it actually applies (P13 AC3).
+    #
+    # `if:` is allowed beside `uses:`. The public-repository guard (FREE-PUSH,
+    # D-5, LR-25): a private pull request spends no runner minutes.
+    if: github.repository == 'ydnikolaev/a2ahub'
     uses: ./.github/workflows/a2a-validate-reusable.yml
     with:
       mode: v3-full-repo

@@ -23,14 +23,15 @@
 #   4. its body is the RENDERED release notes, not a commit changelog —
 #      assert a known line from releasenotes/<v>.yaml appears
 #   5. pages.yml's run FOR THE PROMOTED COMMIT concluded success. pages.yml
-#      fires on BOTH the tag push and the promotion's push to main, under
-#      `concurrency: cancel-in-progress: true`, so one run cancels the
-#      other — a cancelled run is NOT a success, and nothing before this
-#      script read the SURVIVING run's conclusion against the promoted
-#      commit. Filtered by `gh run list --commit <sha>`, never "--branch
-#      main --limit 1" (release-preflight.sh's own selector): that reads
-#      the newest run on the branch, which is exactly the wrong side of a
-#      concurrent cancel-in-progress pair to trust.
+#      deploys on the release tag push (or a dispatch, never a push of
+#      main), under `concurrency: cancel-in-progress: true`, so a LATER
+#      pages run — another release's tag run, or a site publish's
+#      dispatch — cancels an earlier one. A cancelled run is NOT a
+#      success, and nothing before this script read the SURVIVING run's
+#      conclusion against the promoted commit. Filtered by
+#      `gh run list --commit <sha>`, never by branch: a tag run's head
+#      branch is its tag, and the newest run of a branch is the wrong run
+#      to trust when runs cancel one another.
 #   6. `curl -fsS https://a2ahub.dev/changelog.md` contains an ANCHORED
 #      `## v<version>` line. Three corrections carried verbatim from the
 #      runbook's own history (corrected 2026-08-07): `-f` (an HTTP error
@@ -142,10 +143,10 @@ judge_pages_for_sha() { # $* = every completed conclusion for the promoted SHA
 
 # judge_all_cancelled: were EVERY one of $* (non-empty) exactly "cancelled"?
 # Split from judge_pages_for_sha so the CANCELLED-vs-FAILURE message can
-# differ, per spec T4 ("RED, distinctly from failure") — pages.yml fires on
-# both the tag push and the promotion push under cancel-in-progress, so an
-# all-cancelled result names that race, while any real failure names the
-# build.
+# differ, per spec T4 ("RED, distinctly from failure") — pages.yml runs under
+# cancel-in-progress, so a later pages run (another release's tag run or a site
+# publish's dispatch) cancels an earlier one: an all-cancelled result names
+# that, while any real failure names the build.
 judge_all_cancelled() { # $* = every completed conclusion for the promoted SHA
   local c
   [ "$#" -eq 0 ] && return 1
@@ -597,9 +598,10 @@ assert_pages_for_promoted_sha() { # $1=slug $2=sha $3=version
 
   if [ "$category" = "cancelled" ]; then
     gate_fail "postflight: every pages.yml run for the promoted commit $sha was CANCELLED — never a build failure.
-    pages.yml fires on BOTH the tag push and the promotion's push to main, under concurrency: cancel-in-progress, so one
-    run cancels the other — and a cancelled run is not evidence the site published.
-    Fix: manually re-run pages.yml for $sha (gh run list --repo $slug --workflow=pages.yml --commit $sha), then re-run this check."
+    pages.yml runs under concurrency: cancel-in-progress, so a later pages run (another release's tag run or a site
+    publish's dispatch) cancels an earlier one — and a cancelled run is not evidence the site published.
+    Fix: dispatch pages.yml on public main (gh workflow run pages.yml --repo $slug --ref main; valid while public main is
+    the promoted commit $sha), watch the run (gh run list --repo $slug --workflow=pages.yml --commit $sha), then re-run this check."
   else
     gate_fail "postflight: pages.yml's run(s) for the promoted commit $sha did not succeed ($(printf '%s' "$conclusions" | tr '\n' ',' | sed 's/,$//')).
     The site that $version's release announces was never actually deployed from this exact commit.
