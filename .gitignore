@@ -196,6 +196,7 @@ scripts/tests/*
 !scripts/tests/check_human_gates_test.sh
 !scripts/tests/check_loop_reachability_test.sh
 !scripts/tests/check_loop_coverage_test.sh
+!scripts/tests/check_projection_logs_test.sh
 !scripts/tests/classify_guard_test.sh
 !scripts/tests/classify_guard_private_tracked_test.sh
 !scripts/tests/check_skill_citations_test.sh
