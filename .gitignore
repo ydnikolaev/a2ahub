@@ -119,6 +119,7 @@ scripts/*
 # way .github/dependabot.yml is.
 !scripts/check-feature-lint.sh
 !scripts/check-feedback-corpus.sh
+!scripts/feedback-hub-pending.sh
 !scripts/check-skill-citations.sh
 !scripts/check-spec-verify-refs.sh
 !scripts/check-pendency-uniqueness.sh
@@ -198,6 +199,7 @@ scripts/tests/*
 !scripts/tests/classify_guard_test.sh
 !scripts/tests/classify_guard_private_tracked_test.sh
 !scripts/tests/check_skill_citations_test.sh
+!scripts/tests/feedback_hub_pending_test.sh
 !scripts/tests/check_render_ledger_test.sh
 !scripts/tests/check_usage_workflow_test.sh
 !scripts/tests/check_verdict_exit_mapping_test.sh
