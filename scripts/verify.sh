@@ -36,7 +36,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/tree-identity.sh"
 
 MODE="${1:-full}"
 SCOPED_PACKAGES=()
-SCOPED_TEST_COUNT="${A2A_VERIFY_TEST_COUNT:-1}"
+# Empty by default: Go's test cache answers an unchanged package. A flake probe
+# asks for a repeat with A2A_VERIFY_TEST_COUNT=N, which adds -count=N.
+SCOPED_TEST_COUNT="${A2A_VERIFY_TEST_COUNT:-}"
 if [ "$MODE" = "test" ]; then
   shift
   SCOPED_PACKAGES=("$@")
@@ -719,13 +721,16 @@ build_cli() {
 }
 
 run_go_tests() {
-  go test ./... -race -covermode=atomic -coverprofile=coverage.out -count=1
+  go test ./... -race -covermode=atomic -coverprofile=coverage.out
 }
 
 # scoped_test_args fills SCOPED_ARGS with the flags run_scoped_tests passes.
 # Unset knobs leave the argv byte-identical to what it was before they existed.
 scoped_test_args() {
-  SCOPED_ARGS=(-race "-count=$SCOPED_TEST_COUNT")
+  SCOPED_ARGS=(-race)
+  if [ -n "$SCOPED_TEST_COUNT" ]; then
+    SCOPED_ARGS+=("-count=$SCOPED_TEST_COUNT")
+  fi
   if [ -n "${A2A_VERIFY_TEST_RUN:-}" ]; then
     SCOPED_ARGS+=(-run "$A2A_VERIFY_TEST_RUN")
   fi
@@ -748,7 +753,8 @@ run_scoped_tests() {
 validate_scoped_packages() {
   local pkg
   case "$SCOPED_TEST_COUNT" in
-    ''|*[!0-9]*|0)
+    '') ;;
+    *[!0-9]*|0)
       fail "A2A_VERIFY_TEST_COUNT must be a positive integer (got $SCOPED_TEST_COUNT)"
       return 1
       ;;
@@ -783,7 +789,10 @@ run_live_tests() {
   # Must stay above liveRunCeiling (runner_live_test.go) — the run's own
   # deadline has to expire first so the report still renders. Guarded by
   # TestLiveTimeoutCoversTheRunCeiling.
-  go test ./internal/livee2e/... -tags=livee2e -count=1 -v -timeout 210m
+  # No -count flag: livee2e.TestFreshRunKey reads A2A_LIVE_E2E_FRESH_RUN, so a fresh
+  # value per run is what keeps Go's test cache from answering a provider-facing tier.
+  export A2A_LIVE_E2E_FRESH_RUN="$$-$(date +%s)"
+  go test ./internal/livee2e/... -tags=livee2e -v -timeout 210m
 }
 
 run_logic_tests() {
@@ -861,8 +870,10 @@ run_logic_tests() {
   # -parallel default is GOMAXPROCS, which the shim sets to the grant, so this
   # changes no value; it makes the binding cap visible where the tier starts.
   # Outside the queue the variable is unset and go test's default stays.
+  # No -count flag: see run_live_tests; a fresh A2A_LIVE_E2E_FRESH_RUN keeps the cache from answering.
+  export A2A_LIVE_E2E_FRESH_RUN="$$-$(date +%s)"
   # shellcheck disable=SC2086 # empty when unset: two words or none, on purpose
-  go test ./internal/livee2e/... -tags=livee2e -race -v -skip '^TestLiveMatrix$' -count=1 -timeout 20m ${HEAVY_RUN_CORES:+-parallel "$HEAVY_RUN_CORES"} | tee "$log" || rc=$?
+  go test ./internal/livee2e/... -tags=livee2e -race -v -skip '^TestLiveMatrix$' -timeout 20m ${HEAVY_RUN_CORES:+-parallel "$HEAVY_RUN_CORES"} | tee "$log" || rc=$?
   logic_stage_rows "$log"
   rm -f "$log"
   return "$rc"
@@ -1529,12 +1540,13 @@ run_teeth() {
   echo "verify --teeth: the repetition guard refuses a byte-identical tree that already passed, clears when a file already in the delta is EDITED (not renamed), announces its own bypass, never blocks a re-run after a red, never meets a runner, can only refuse or dispatch, and does not record its own refusal as a run — so a straight retry does not slip through every other time."
 
   # release-speed P1: scoped knobs, the second sink, and the capture.
-  local sa_def sa_v sa_t sa_bad
-  sa_def="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; SCOPED_TEST_COUNT=1; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
-  sa_v="$( (unset A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_VERBOSE=1 SCOPED_TEST_COUNT=1; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
-  sa_t="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_TAGS=livee2e SCOPED_TEST_COUNT=1; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
-  if [ "$sa_def" != "-race -count=1" ] || [ "$sa_v" != "-race -count=1 -v" ] || [ "$sa_t" != "-race -count=1 -tags=livee2e" ]; then
-    echo "verify --teeth: FAIL — scoped knobs: default [$sa_def] (want '-race -count=1'), VERBOSE [$sa_v], TAGS [$sa_t]." >&2
+  local sa_def sa_v sa_t sa_n sa_bad
+  sa_def="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; SCOPED_TEST_COUNT=; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  sa_v="$( (unset A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_VERBOSE=1 SCOPED_TEST_COUNT=; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  sa_t="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_TAGS=livee2e SCOPED_TEST_COUNT=; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  sa_n="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; SCOPED_TEST_COUNT=3; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  if [ "$sa_def" != "-race" ] || [ "$sa_v" != "-race -v" ] || [ "$sa_t" != "-race -tags=livee2e" ] || [ "$sa_n" != "-race -count=3" ]; then
+    echo "verify --teeth: FAIL — scoped knobs: default [$sa_def] (want '-race', no -count so Go's test cache answers), VERBOSE [$sa_v], TAGS [$sa_t], A2A_VERIFY_TEST_COUNT=3 [$sa_n] (want '-race -count=3')." >&2
     return 1
   fi
   SCOPED_PACKAGES=(./internal/cache/...)
@@ -1544,6 +1556,13 @@ run_teeth() {
   set -e
   if [ "$rc" -eq 0 ] || ! grep -q 'A2A_VERIFY_TEST_TAGS accepts only livee2e' <<<"$sa_bad"; then
     echo "verify --teeth: FAIL — A2A_VERIFY_TEST_TAGS=other must be refused with a named message (rc=$rc): $sa_bad" >&2
+    return 1
+  fi
+
+  # The live and logic tiers stay uncacheable by the test's own env read, not by -count=1.
+  if ! grep -q 'A2A_LIVE_E2E_FRESH_RUN' "$ROOT/internal/livee2e/freshrun_test.go" \
+    || [ "$(grep -c 'A2A_LIVE_E2E_FRESH_RUN=' "$ROOT/scripts/verify.sh")" -lt 2 ]; then
+    echo "verify --teeth: FAIL — the live and the logic tier must each export A2A_LIVE_E2E_FRESH_RUN, and internal/livee2e/freshrun_test.go must read it: without that Go's test cache answers a tier whose verdict is not in its key." >&2
     return 1
   fi
 
@@ -1724,7 +1743,7 @@ run_derived_phase() {
       ;;
     go-test-scoped:*)
       pkg="${1#go-test-scoped:}"
-      run_phase "go-test-scoped $pkg" go test "$pkg" -race -count=1
+      run_phase "go-test-scoped $pkg" go test "$pkg" -race
       ;;
     *)
       # Everything else is a Makefile target: the REPO_GATES entries and the

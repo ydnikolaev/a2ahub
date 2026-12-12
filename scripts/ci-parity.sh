@@ -1741,7 +1741,7 @@ fast_pass() { # $1 = repo root (default $ROOT) -> 0 pass, 1 refuse
   # the first leaves a drift nothing local catches, and the container found it.
   fast_pass_step "the demo-JSON golden matches the notes corpus it embeds" \
     "docs/runbooks/release-public.md Phase 1 step 1, its LAST edit (regenerate the golden AFTER stamping the date)" \
-    _fp_run "$root" go test ./internal/cli/ -count=1 \
+    _fp_run "$root" go test ./internal/cli/ \
       -run 'TestHtmlCommandDemoJSONMatchesIndentedCompatibilityGolden' || rc=1
 
   # LAST because it is the only expensive member: ~15s, almost all of it one

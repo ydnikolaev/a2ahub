@@ -433,7 +433,7 @@ func TestLiveTimeoutCoversTheRunCeiling(t *testing.T) {
 // -tags=livee2e`. A pattern anchored only that far would match whichever of
 // the two invocations happens to appear first in the file — an ordering
 // accident, not a property of which one is the live matrix. Anchoring
-// through the live invocation's exact flag sequence (`-count=1 -v -timeout`,
-// which the -run-filtered logic invocation does not share) makes the match
+// through the live invocation's exact flag sequence (`-tags=livee2e -v -timeout`,
+// which the -skip-filtered logic invocation does not share: it puts -race between) makes the match
 // depend on what the invocation IS, not where it sits in the file.
-var liveTimeoutFlag = regexp.MustCompile(`go test \./internal/livee2e/\.\.\. -tags=livee2e -count=1 -v -timeout (\d+)m`)
+var liveTimeoutFlag = regexp.MustCompile(`go test \./internal/livee2e/\.\.\. -tags=livee2e -v -timeout (\d+)m`)
