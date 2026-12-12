@@ -176,6 +176,9 @@ PUBLIC_VALIDATOR_FILES=(
   scripts/ci-parity-docker.sh
   scripts/ci-parity.Dockerfile
   scripts/ci-parity-entrypoint.sh
+  # PUBLIC with the script it tests: a linked-worktree fixture over the shipped
+  # ci-parity-docker.sh, and a public checkout carries that script.
+  scripts/tests/ci_parity_docker_worktree_test.sh
   scripts/feedback-intake-policy.sh
   scripts/lib/lane-ungated.txt
   scripts/lib/lane-opaque-ceiling.txt
