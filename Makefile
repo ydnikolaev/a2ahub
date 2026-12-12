@@ -301,7 +301,7 @@ workflow-lint: ## Every GitHub Action `uses:` must be SHA-pinned (defeats tag-hi
 	  exit 1; \
 	fi; \
 	echo "workflow-lint: every explicit go-version matches go.mod ($$gomod_go)."
-	@test "$$(grep -Fc "if: github.repository == 'ydnikolaev/a2ahub'" .github/workflows/codeql.yml)" -eq 4 || { echo "workflow-lint: FAIL — all four CodeQL execution steps must remain public-repository-only"; exit 1; }
+	@test "$$(grep -Fxc "    if: github.repository == 'ydnikolaev/a2ahub'" .github/workflows/codeql.yml)" -eq 1 || { echo "workflow-lint: FAIL — the CodeQL job must carry the public-repository guard at job level (it runs no step on the private repository)"; exit 1; }
 # AN ABSENT TOOL IS NEVER A FINDING (release-cost-2026-08 P3). This said FAIL,
 # which claims the workflows were linted and found wanting; what actually
 # happened is that nothing was linted. Same rule the gate next door already
