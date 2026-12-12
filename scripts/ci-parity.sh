@@ -3593,8 +3593,8 @@ STUB
   fi
   rm -rf "$d41"
 
-  # T44 - THE IMAGE HANDS MAKE ITS OWN GO CACHES (devkit FB-1566, LR-28). mk/kit-go.mk
-  # exports GOCACHE and GOMODCACHE with `:=`, which beats the image's ENV, so a
+  # T44 - THE IMAGE HANDS MAKE ITS OWN GO CACHES (devkit FB-1566, LR-28). The kit's
+  # kit-go.mk fragment exports GOCACHE and GOMODCACHE with `:=`, which beats the image's ENV, so a
   # `make check-full` in the container would build into the kit's paths and leave
   # the mounted volumes unread. A command-line variable beats that assignment, and
   # ENV MAKEFLAGS carries one to every make and sub-make. The tooth reads the
