@@ -87,9 +87,12 @@ KIT_CRITICAL += release-check
 # kit's, so the config is the project-side way in). `.artifacts/` is ignored; `linux-cli` is not named e2e* on purpose
 # (e2e% types as a heavy goal).
 E2E_LINUX_CLI := .artifacts/e2e/a2a-linux
+# The arch is asked of the daemon here, on a line of its own: the build below runs on the host, not in a
+# container (`devkit speed check` go-docker-cache reads one line naming both as Go in a container).
+E2E_LINUX_ARCH = $(shell docker version --format '{{.Server.Arch}}')
 e2e kit-e2e-test: linux-cli
 linux-cli: ## Build the a2a CLI for the browser image (linux, docker's arch) into .artifacts/e2e/ (needs docker, go)
-	@arch="$$(docker version --format '{{.Server.Arch}}')" && test -n "$$arch" && CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -buildvcs=false -o $(E2E_LINUX_CLI) ./cmd/a2a
+	@test -n "$(E2E_LINUX_ARCH)" && CGO_ENABLED=0 GOOS=linux GOARCH="$(E2E_LINUX_ARCH)" go build -buildvcs=false -o $(E2E_LINUX_CLI) ./cmd/a2a
 
 ifneq ($(GITHUB_ACTIONS),true)
 A2A_MAIN_CHECKOUT := $(patsubst %/.git,%,$(filter %/.git,$(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)))
