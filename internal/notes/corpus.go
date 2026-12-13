@@ -26,3 +26,19 @@ func Policy() adoption.Policy {
 func Verbs() adoption.Verbs {
 	return adoption.Verbs{Tool: "a2a", Adapt: "a2a adapt", Done: "a2a adapt --done"}
 }
+
+// Current selects what a bare `whatsnew` shows: the build's own release. A
+// local delivery build is stamped with the last released version but carries
+// the notes of the release being built (`released: unreleased`), and a note
+// with scope none reaches a local consumer through no other verb, so it also
+// shows those, version-ascending like the corpus. A released build never
+// does: its corpus is final.
+func Current(all []adoption.Release, binaryVersion string, local bool) []adoption.Release {
+	out := []adoption.Release{}
+	for _, rn := range all {
+		if rn.Version == binaryVersion || (local && rn.Released == adoption.Unreleased) {
+			out = append(out, rn)
+		}
+	}
+	return out
+}

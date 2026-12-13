@@ -188,7 +188,7 @@ func catalogCLICommand(name string) (cli.Command, bool) {
 	case "await":
 		return cli.NewAwaitCommand(nil), true
 	case "whatsnew":
-		return cli.NewWhatsnewCommand(""), true
+		return cli.NewWhatsnewCommand("", false), true
 	case "adapt":
 		// Metadata-only zero value: Name/Synopsis touch neither the binary
 		// version nor the project config.

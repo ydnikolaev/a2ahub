@@ -44,7 +44,7 @@ func whatsnewFixtureCorpus() []adoption.Release {
 }
 
 func whatsnewTestCommand(binaryVersion string, load func() ([]adoption.Release, error)) *WhatsnewCommand {
-	c := NewWhatsnewCommand(binaryVersion)
+	c := NewWhatsnewCommand(binaryVersion, false)
 	c.load = load
 	c.loadCurrentIssues = func() ([]adoption.Change, error) { return nil, nil }
 	return c
@@ -307,11 +307,66 @@ func TestWhatsnewImpactOrderUnknownImpactSortsLast(t *testing.T) {
 
 func TestWhatsnewSynopsisAndName(t *testing.T) {
 	t.Parallel()
-	c := NewWhatsnewCommand("0.4.0")
+	c := NewWhatsnewCommand("0.4.0", false)
 	if c.Name() != "whatsnew" {
 		t.Fatalf("Name() = %q", c.Name())
 	}
 	if c.Synopsis() == "" {
 		t.Fatal("expected a non-empty synopsis")
+	}
+}
+
+// whatsnewUnreleasedCorpus is a released 0.3.0 plus a 0.4.0 note authored
+// ahead of its tag: the corpus a local delivery build (stamped 0.3.0) carries.
+func whatsnewUnreleasedCorpus() ([]adoption.Release, error) {
+	corpus := whatsnewFixtureCorpus()
+	corpus[2].Released = adoption.Unreleased
+	return corpus, nil
+}
+
+func TestWhatsnewNoSinceLocalBuildAlsoShowsUnreleasedNotes(t *testing.T) {
+	t.Parallel()
+	c := whatsnewTestCommand("0.3.0", whatsnewUnreleasedCorpus)
+	c.local = true
+	var out, errOut bytes.Buffer
+	if code := c.Run(context.Background(), nil, IO{Stdout: &out, Stderr: &errOut}); code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q", code, errOut.String())
+	}
+	text := out.String()
+	i4, i3 := strings.Index(text, "v0.4.0 (unreleased)"), strings.Index(text, "v0.3.0")
+	if i4 < 0 || i3 < 0 || i4 > i3 {
+		t.Fatalf("a local build lists its unreleased 0.4.0 note, marked, before 0.3.0:\n%s", text)
+	}
+	if strings.Contains(text, "v0.2.0") {
+		t.Fatalf("a released, older version stays out:\n%s", text)
+	}
+}
+
+func TestWhatsnewNoSinceLocalBuildJSONCarriesUnreleasedNotes(t *testing.T) {
+	t.Parallel()
+	c := whatsnewTestCommand("0.3.0", whatsnewUnreleasedCorpus)
+	c.local = true
+	var out, errOut bytes.Buffer
+	if code := c.Run(context.Background(), []string{"--json"}, IO{Stdout: &out, Stderr: &errOut}); code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q", code, errOut.String())
+	}
+	var got []adoption.Release
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("json: %v\n%s", err, out.String())
+	}
+	if len(got) != 2 || got[0].Version != "0.3.0" || got[1].Version != "0.4.0" || got[1].Released != adoption.Unreleased {
+		t.Fatalf("want 0.3.0 then the unreleased 0.4.0, got %+v", got)
+	}
+}
+
+func TestWhatsnewNoSinceReleaseBuildHidesUnreleasedNotes(t *testing.T) {
+	t.Parallel()
+	c := whatsnewTestCommand("0.3.0", whatsnewUnreleasedCorpus)
+	var out, errOut bytes.Buffer
+	if code := c.Run(context.Background(), nil, IO{Stdout: &out, Stderr: &errOut}); code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q", code, errOut.String())
+	}
+	if text := out.String(); strings.Contains(text, "v0.4.0") || !strings.Contains(text, "v0.3.0") {
+		t.Fatalf("a release build shows only its own release:\n%s", text)
 	}
 }

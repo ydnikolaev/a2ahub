@@ -436,7 +436,7 @@ func buildCommands() map[string]command {
 	m["whatsnew"] = func(args []string, stdout, stderr io.Writer) int {
 		// Bare version (like doctor/update): adoption.Since/Exactly compare a
 		// bare major.minor.patch, not the "a2a x.y.z (sha)" stamp.
-		return cli.NewWhatsnewCommand(version).Run(context.Background(), args, stdio(stdout, stderr))
+		return cli.NewWhatsnewCommand(version, versionBuild().IsLocal()).Run(context.Background(), args, stdio(stdout, stderr))
 	}
 	m["adapt"] = func(args []string, stdout, stderr io.Writer) int {
 		// Bare version for the same reason whatsnew takes one — but adapt

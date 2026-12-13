@@ -338,3 +338,13 @@ changes:
       A provider can see who still reads an old major of its contract, and a
       consumer can see which contracts it has fallen behind on, with a date
       for each.
+- id: RN-02706-15
+  kind: fix
+  impact: low
+  subject: a2a whatsnew on a local build lists its unreleased notes
+  detail: >
+    A `make deliver` binary also lists the unreleased notes it carries.
+  action:
+    scope: none
+    why: >
+      Nothing to do.
