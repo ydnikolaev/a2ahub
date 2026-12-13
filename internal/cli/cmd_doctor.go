@@ -2579,8 +2579,8 @@ func (c *DoctorCommand) doctorCheckSkippedFiles(ctx context.Context, cfg space.P
 	if len(cfg.Spaces) == 0 {
 		return true, ""
 	}
-	// An unreadable or unparseable space.yaml is dropped, not reported: "space
-	// access" and "versions" already report the same root cause.
+	// reason: an unreadable or unparseable space.yaml is dropped, not reported:
+	// "space access" and "versions" already report the same root cause.
 	mirrors, _ := c.doctorMirrors(cfg, machine)
 	if len(mirrors) == 0 {
 		return true, ""

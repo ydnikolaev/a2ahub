@@ -39,7 +39,11 @@ type ContractLagReader interface {
 	ContractLag(ctx context.Context) (contractlag.Report, error)
 }
 
-// ContractLagCommand is the `a2a contract lag` transport.
+// ContractLagCommand is the `a2a contract lag` transport. It is a sub-verb of
+// `a2a contract`, reached through runContractLag, and is not a top-level
+// Command: the registry and help list `contract`, so a Name and Synopsis of its
+// own would be unreachable code (deadcode-ceiling), the way verify-published's
+// are.
 type ContractLagCommand struct{ reader ContractLagReader }
 
 // NewContractLagCommand constructs the command. reader must not be nil (rails
@@ -48,15 +52,7 @@ func NewContractLagCommand(reader ContractLagReader) *ContractLagCommand {
 	return &ContractLagCommand{reader: reader}
 }
 
-// Name implements cli.Command.
-func (c *ContractLagCommand) Name() string { return "contract-lag" }
-
-// Synopsis implements cli.Command.
-func (c *ContractLagCommand) Synopsis() string {
-	return "report the pairings pinned below a provider's latest contract major, and which are past the provider's grace (--json)"
-}
-
-// Run implements cli.Command. Exit 0 clean, 1 a pairing past its grace, 2
+// Run reads the lag and renders it. Exit 0 clean, 1 a pairing past its grace, 2
 // usage, 3 the read did not measure everything.
 func (c *ContractLagCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	fs := flag.NewFlagSet("contract lag", flag.ContinueOnError)
@@ -109,5 +105,3 @@ func contractLagRefuse(stdio IO, attempted, found, nextStep string) int {
 func RefuseContractLagUnbuilt(stdio IO, err error) int {
 	return contractLagRefuse(stdio, "open the local mirror", err.Error(), "fix the config it names, then retry")
 }
-
-var _ Command = (*ContractLagCommand)(nil)

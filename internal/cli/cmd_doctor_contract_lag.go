@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,7 +77,7 @@ func (c *DoctorCommand) doctorCheckContractLag(ctx context.Context, cfg space.Pr
 	if past := report.PastSummary(); past != "" {
 		return doctorCheckWarn, past + " — run `a2a contract lag`"
 	}
-	if notes := append(unverified, contractLagUnmeasured(report)...); len(notes) > 0 {
+	if notes := slices.Concat(unverified, contractLagUnmeasured(report)); len(notes) > 0 {
 		return doctorCheckUnverified, strings.Join(notes, "; ") + " — run `a2a contract lag`"
 	}
 	return doctorCheckPass, ""
