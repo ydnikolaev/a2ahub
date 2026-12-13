@@ -3,10 +3,11 @@ package lane
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -72,16 +73,8 @@ func parseMakefile(content string) (*makefileDoc, error) {
 // rule `<old>: <new>` with no recipe, whose one prerequisite is a target of
 // this Makefile (standards/make.md §1 Renames). It runs nothing of its own.
 func (doc *makefileDoc) isAlias(t *makeTarget) bool {
-	if len(t.Recipe) > 0 {
-		return false
-	}
-	_, rest, _ := strings.Cut(doc.Lines[t.HeaderIdx], ":")
-	prereqs := strings.Fields(rest)
-	if len(prereqs) != 1 {
-		return false
-	}
-	_, ok := doc.Targets[prereqs[0]]
-	return ok
+	prereqs := strings.Fields(strings.SplitN(doc.Lines[t.HeaderIdx], ":", 2)[1]) // the header always holds a colon
+	return len(t.Recipe) == 0 && len(prereqs) == 1 && doc.Targets[prereqs[0]] != nil
 }
 
 // presenceGateScript reports the script a target's recipe presence-gates
@@ -116,6 +109,7 @@ func corpusFromMakefile(root string) ([]Phase, *makefileDoc, error) {
 		return nil, nil, err
 	}
 	var phases []Phase
+	required := map[string]bool{}
 	for _, name := range doc.RepoGates {
 		t, ok := doc.Targets[name]
 		if !ok {
@@ -127,6 +121,7 @@ func corpusFromMakefile(root string) ([]Phase, *makefileDoc, error) {
 			}
 		}
 		phases = append(phases, Phase{Name: name, Source: fmt.Sprintf("Makefile:%d", t.HeaderIdx+1)})
+		required[name] = true
 	}
 	// Every OTHER real target is an optional phase. A declaration may name
 	// one (web-quality does) and is then reconciled against a target that
@@ -134,21 +129,9 @@ func corpusFromMakefile(root string) ([]Phase, *makefileDoc, error) {
 	// lane phase and is never refused for it. Admitting them by existence
 	// rather than by a second hand-kept list is the same rule D-2 applies
 	// everywhere else in this package.
-	required := map[string]bool{}
-	for _, p := range phases {
-		required[p.Name] = true
-	}
-	names := make([]string, 0, len(doc.Targets))
-	for name := range doc.Targets {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if required[name] {
-			continue
-		}
+	for _, name := range slices.Sorted(maps.Keys(doc.Targets)) {
 		t := doc.Targets[name]
-		if doc.isAlias(t) {
+		if required[name] || doc.isAlias(t) {
 			continue
 		}
 		phases = append(phases, Phase{
