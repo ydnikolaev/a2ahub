@@ -1091,7 +1091,6 @@ harness-present: harness-present-check
 harness-roster: harness-roster-check
 human-gates: human-gates-check
 import-rule-coverage: import-rule-coverage-check
-lane: lane-list
 lane-declarations: lane-declarations-check
 lane-run-strict: lane-strict-run
 linux-cli: linux-cli-build
