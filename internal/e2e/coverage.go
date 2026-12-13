@@ -253,6 +253,7 @@ var coverageManifest = []coverageEntry{
 	// shared t3 binary's single-space harness cannot stand up. The
 	// multi-space criterion (spec 07 AC-7) is exactly what the second row
 	// drives, through the command's own constructor.
+	{Verb: "contract lag", GoTest: "internal/cli.TestContractLagExitCodes", Tier: tierInProcess},
 	{Verb: "contract verify-published", GoTest: "internal/cli.TestContractVerifyPublishedAggregatesRowsAndResolvesVersion", Tier: tierInProcess},
 	{Verb: "contract verify-published", GoTest: "internal/cli.TestContractVerifyPublishedTwoConnectedSpacesChecksBoth", Tier: tierInProcess},
 	{Verb: "contract materialize", GoTest: "internal/e2e.TestHostLoopContractFamily", Tier: tierT3},

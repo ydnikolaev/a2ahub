@@ -323,6 +323,62 @@ source_digest` was ever asserted — says so in its own words and exits 0,
 distinct from both a match and a drift: `matched`/`drifted`/`unmeasured`
 are three different outcomes, not `matches: true|false`.
 
+## Who is behind, and who is past the grace
+
+A pairing **lags** when a consumer is pinned to a major below the provider's
+latest published major. `a2a contract lag` lists every such pairing your system
+is on either side of: contracts you consume that moved on without you, and
+contracts you provide that somebody still reads on an older major. A pin that
+is `deprecated` or `retired` still counts; a dependency on a contract that is
+not in the space, or on a version never published, does not (`a2a contracts`
+shows those as `missing` or `dangling`).
+
+```sh
+a2a contract lag
+# read from the local mirror (source: local-mirror)
+# space getvisa: last sync 2026-12-12T10:00:00Z (26h ago)
+# as consumer:
+#   XC-axon-ingest [getvisa]: seomatrix pinned v1, axon latest 2.0.0: past grace since 2026-11-30
+```
+
+**The grace is the provider's to declare:** `x_lag_grace_days: 30` in the
+contract descriptor's frontmatter, a whole number of days from 0 to 3650,
+counted from the day the first version above the pin was published. No grace
+declared means a lagging pairing is listed but never past. A value nobody can
+use (negative, above 3650, a string, an empty key) is refused at `a2a validate`
+with `POL-030`; a row whose grace still cannot be read is `unjudged`, never
+silently clean.
+
+The verb reads the local mirror and never fetches: a mirror not synced for a
+day is called out as stale, so run `a2a sync` and ask again. Exit `0` is
+`clean` (everything measured, nothing past grace), `1` is `objections` (a
+pairing is past grace), `2` is usage, `3` is `unmeasured` (a registry or
+space could not be read, or a version, grace or publish date could not be
+judged). An objection wins over unmeasured. `a2a doctor` carries the same
+read as its `contract lag` row, which warns and never changes doctor's exit
+code; MCP serves it as `a2a_contract` `action=lag`.
+
+### `contract lag --json` field reference
+
+One object, the same one the MCP action returns:
+
+- `source` - always `local-mirror`.
+- `verdict` - `clean`, `objections` or `unmeasured`, as the exit code reads it.
+- `complete` - `false` when part of the registry could not be read, so a
+  missing row proves nothing.
+- `past` and `unjudged` - how many rows are past their grace, and how many
+  could not be judged.
+- `degradations` - each input the read could not include: `space`, `system`,
+  `path`, `code` and `reason`.
+- `spaces` - per connected space: `name`, `last_sync` (null when never
+  synced), `age_seconds` and `stale`.
+- `rows` - one per lagging pairing: `side` (`consumer` or `provider`: which end
+  you are), `space`, `contract`, `consumer`, `provider`, `pinned_major`,
+  `latest_major`, `latest_version`, `above_since` (when the first newer major
+  was published), `grace_days` and `grace_ends` (absent with no grace),
+  `grace_state` (`none`, `within`, `past` or `unjudged`) and `reason` (on an
+  `unjudged` row only).
+
 ## The descriptor's `version:` is not yours to set
 
 Leave a drafted contract at `version: 0.0.0`. `a2a contract publish` finalizes

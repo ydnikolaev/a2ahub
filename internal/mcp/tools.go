@@ -277,6 +277,7 @@ func BuildRegistryWithOperations(store *cache.Store, write WriteDeps, submit Sub
 		WriteDeps: write, StagingDir: submit.StagingDir,
 		Publication: contractOperations.Publication, Materialize: contractOperations.Materialize,
 		Check: contractOperations.Check, Inspection: contractOperations.Inspection,
+		Lag: store,
 	}
 	// write, not submit.WriteDeps: the caller mutates the WriteDeps it
 	// passes here after building submit (wire.go's ambiguousSpaceFunnel
@@ -425,7 +426,7 @@ func registerContractTool(r *Registry, newDeps NewDeps, contractDeps ContractDep
 	// --- a2a_contract (action: the contract sub-verbs) -------------------
 	r.Register(ToolSpec{
 		Name:        "a2a_contract",
-		Description: "contract family: action=new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|unadopt|activate",
+		Description: "contract family: action=new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|lag|adopt|unadopt|activate",
 		InputSchema: groupedSchema("action", "the contract family sub-verb to run", ContractActions, map[string]propSpec{
 			"space":       {"string", "the connected space this call targets (required once more than one space is connected)"},
 			"slug":        {"string", "new only: the contract's own slug"},

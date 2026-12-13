@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/ydnikolaev/a2ahub/internal/contract"
+	"github.com/ydnikolaev/a2ahub/internal/contractlag"
 	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/skillcoverage"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -49,6 +50,7 @@ import (
 // the call that triggers it is visible at the DI root.
 var registerRenderSurfacesOnce = sync.OnceFunc(func() {
 	skillcoverage.Register("cli-contract-verify-published", reflect.TypeOf(ContractVerifyPublishedResult{}))
+	skillcoverage.Register("cli-contract-lag", reflect.TypeOf(contractlag.Report{}))
 })
 
 // RegisterRenderSurfaces enrolls this package's registry-backed --json

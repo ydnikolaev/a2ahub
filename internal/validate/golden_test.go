@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/schema"
 	"gopkg.in/yaml.v3"
 )
@@ -38,6 +39,12 @@ type sidecar struct {
 // (schemas/**/fixtures/**, which is not itself a "section" per §3.3/
 // §4.2 — it's test data, not a real space).
 func draftPathFor(id string) (string, error) {
+	// A contract descriptor is a standing artifact placed under
+	// <system>/provides/<slug>/ (§4.2), not an exchange, so a policy fixture
+	// for one (POL-030) gets the placement its own guard checks.
+	if parsedID, perr := artifact.ParseID(id); perr == nil && parsedID.Prefix == "XC" {
+		return artifact.ProvidesContractPath(parsedID.System, parsedID.Slug), nil
+	}
 	parsed, err := parseSystemFromID(id)
 	if err != nil {
 		return "", err

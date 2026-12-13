@@ -298,7 +298,7 @@ func newServerFromConfig(ctx context.Context, p Paths, build version.Build, buil
 				},
 				StagingDir: p.Staging, Publication: contractOperations.Publication,
 				Materialize: contractOperations.Materialize, Check: contractOperations.Check,
-				Inspection: contractOperations.Inspection,
+				Inspection: contractOperations.Inspection, Lag: store,
 			}, true)
 		}
 		return NewServer(registry, "a2a-mcp", build.Version, nil), nil

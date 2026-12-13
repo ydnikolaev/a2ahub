@@ -245,6 +245,9 @@ type ContractDeps struct {
 	Materialize ContractMaterializeOperation
 	Check       ContractCheckOperation
 	Inspection  ContractInspectionOperations
+	// Lag is the cache read behind action=lag, a read over the local mirror
+	// that needs none of the write dependencies above.
+	Lag ContractLagReader
 }
 
 // ContractNewInput is a2a_contract_new's structured input: a thin delegate

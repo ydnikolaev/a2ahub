@@ -109,6 +109,7 @@ type DoctorCommand struct {
 	cloneOrFetch      func(ctx context.Context, dir, repoURL string, credential host.Credential) error
 	resolveCredential func(ctx context.Context, explicitEnvVar string, ref space.CredentialReference) (host.Credential, error)
 	readFile          func(path string) ([]byte, error)
+	readContractLag   doctorContractLagReader
 	lookupGit         func() error
 	// gitVersion reports the installed git's `git --version` line, for the
 	// local land guard row's floor check (nil = run `git --version`).
@@ -183,6 +184,7 @@ func NewDoctorCommand(open host.Opener, binaryVersion, projectConfigPath, machin
 		// space instead of once per space.
 		resolveCredential: memoizeCredentialResolver(space.ResolveCredential),
 		readFile:          os.ReadFile,
+		readContractLag:   readLocalContractLag,
 		lookupGit:         func() error { _, err := exec.LookPath("git"); return err },
 		cachePath:         release.CachePath,
 		clockFile:         adoption.ClockFile,
@@ -387,6 +389,7 @@ func (c *DoctorCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		{"threads intact", passFail(func() (bool, string) { return c.doctorCheckThreadsIntact(cfg, machine) })},
 		{"skipped mirror files", passFail(func() (bool, string) { return c.doctorCheckSkippedFiles(ctx, cfg, machine) })},
 		{"addressees reachable", func() (doctorCheckStatus, string) { return c.doctorCheckAddresseesReachable(ctx, cfg, machine) }},
+		{"contract lag", func() (doctorCheckStatus, string) { return c.doctorCheckContractLag(ctx, cfg, machine) }},
 		{"notification components", passFail(func() (bool, string) { return c.doctorCheckNotificationComponents(ctx) })},
 		{"statusline wiring", passFail(func() (bool, string) { return c.doctorCheckStatuslineWiring() })},
 		{"skill discoverable", passFail(func() (bool, string) { return c.doctorCheckSkillDiscoverable() })},
@@ -2576,22 +2579,9 @@ func (c *DoctorCommand) doctorCheckSkippedFiles(ctx context.Context, cfg space.P
 	if len(cfg.Spaces) == 0 {
 		return true, ""
 	}
-	mirrors := make([]cache.SpaceMirror, 0, len(cfg.Spaces))
-	for _, ref := range cfg.Spaces {
-		dir := c.resolveMirror(c.projectRoot, ref, machine)
-		raw, err := c.readFile(filepath.Join(dir, "space.yaml"))
-		if err != nil {
-			// "space access" already reports an unreachable mirror; do not
-			// double-report the same root cause.
-			continue
-		}
-		manifest, merr := space.ParseManifest(raw)
-		if merr != nil {
-			// "versions" already reports an unparseable manifest.
-			continue
-		}
-		mirrors = append(mirrors, cache.SpaceMirror{SpaceID: ref.ID, Dir: dir, Manifest: manifest})
-	}
+	// An unreadable or unparseable space.yaml is dropped, not reported: "space
+	// access" and "versions" already report the same root cause.
+	mirrors, _ := c.doctorMirrors(cfg, machine)
 	if len(mirrors) == 0 {
 		return true, ""
 	}
@@ -2655,22 +2645,7 @@ func (c *DoctorCommand) doctorCheckAddresseesReachable(ctx context.Context, cfg 
 	if len(cfg.Spaces) == 0 {
 		return doctorCheckPass, ""
 	}
-	var unverified []string
-	mirrors := make([]cache.SpaceMirror, 0, len(cfg.Spaces))
-	for _, ref := range cfg.Spaces {
-		dir := c.resolveMirror(c.projectRoot, ref, machine)
-		raw, err := c.readFile(filepath.Join(dir, "space.yaml"))
-		if err != nil {
-			unverified = append(unverified, ref.ID+": space.yaml could not be read from the mirror: "+err.Error())
-			continue
-		}
-		manifest, err := space.ParseManifest(raw)
-		if err != nil {
-			unverified = append(unverified, ref.ID+": space.yaml could not be parsed")
-			continue
-		}
-		mirrors = append(mirrors, cache.SpaceMirror{SpaceID: ref.ID, Dir: dir, Manifest: manifest})
-	}
+	mirrors, unverified := c.doctorMirrors(cfg, machine)
 
 	var lost []string
 	if len(mirrors) > 0 {

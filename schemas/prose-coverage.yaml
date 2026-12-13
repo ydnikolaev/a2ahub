@@ -55,6 +55,7 @@
 # cmd/a2a/catalog.go's own doc comment — the hole is STATED, not silently
 # open on either side.
 surfaces:
+  - cli-contract-lag
   - cli-contract-verify-published
   - cli-inbox
   - cli-outbox
@@ -147,6 +148,7 @@ covered:
   cmd:cancel: "loops/send.md#§8.2 Send loop — \"I need something from another system\""
   cmd:close: "loops/send.md#§8.2 Send loop — \"I need something from another system\""
   cmd:connect: "onboarding.md#Onboarding a new system into an existing space (§9.2)"
+  cmd:contract lag: "reference/contract-versions.md#Who is behind, and who is past the grace"
   cmd:contract verify-published: "reference/contract-versions.md#Proving a generated contract came from your code"
   cmd:disconnect: "onboarding.md#Onboarding a new space, org, or offboarding (§9.2)"
   cmd:await: "loops/send.md#§8.2 Send loop — \"I need something from another system\""
@@ -358,6 +360,40 @@ covered:
   field:cli-contract-verify-published:status: "reference/contract-versions.md#`verify-published --json` field reference"
   field:cli-contract-verify-published:system: "reference/contract-versions.md#`verify-published --json` field reference"
   field:cli-contract-verify-published:total: "reference/contract-versions.md#`verify-published --json` field reference"
+
+  # -- fields: cli-contract-lag (internal/contractlag's Report), registered at
+  #    internal/cli/cmd_contract_p6.go beside verify-published. One section,
+  #    "`contract lag --json` field reference", documents the whole object:
+  #    the verdict facts at the top, the spaces' sync facts, the degradations
+  #    and the rows. `space` is a schemas/envelope-declared property name, so
+  #    derive_universe excludes it; the section documents it anyway.
+  field:cli-contract-lag:above_since: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:age_seconds: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:code: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:complete: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:consumer: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:contract: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:degradations: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:grace_days: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:grace_ends: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:grace_state: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:last_sync: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:latest_major: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:latest_version: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:name: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:past: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:path: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:pinned_major: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:provider: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:reason: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:rows: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:side: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:source: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:spaces: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:stale: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:system: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:unjudged: "reference/contract-versions.md#`contract lag --json` field reference"
+  field:cli-contract-lag:verdict: "reference/contract-versions.md#`contract lag --json` field reference"
 
   # -- the trust-your-read cluster (P13 H11): how far a reader may
   #    rely on the copy in front of it, and on what a record CLAIMS.

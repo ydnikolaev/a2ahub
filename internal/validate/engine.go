@@ -264,6 +264,11 @@ func (e *Engine) runCommonEnvelope(d Draft) (violations []Violation, artifactID 
 	// judge history because it refuses nothing.
 	violations = append(violations, checkOperationalClaim(instance)...)
 
+	// POL-030 (contract-lag-2026-12): the grace a contract declares for a
+	// consumer pinned below its latest major. A reject, and v3-pr only: it
+	// judges the document being proposed, never an already-landed one.
+	violations = append(violations, checkLagGrace(env.Type, instance)...)
+
 	return violations, artifactID, env, instance, true, nil
 }
 

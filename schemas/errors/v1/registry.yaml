@@ -1334,6 +1334,25 @@ entries:
       `autonomous` carries no trailer and a later `confirm` must not
       retroactively refuse it.
 
+  - code: POL-030
+    class: policy
+    title: A contract declares a lag grace that is not a whole number of days from 0 to 3650
+    applies_to: >-
+      internal/validate.checkLagGrace (contract-lag-2026-12) — contract
+      descriptors only. `x_lag_grace_days` is the provider's own grace between a
+      new major going out and a consumer still pinned below it being late; the
+      grammar is internal/contractlag.ParseGrace's, the same function the lag
+      read judges the value with. An absent key is silent: no grace declared.
+    severity: reject
+    mode_scope: v3-pr
+    mode_scope_reason: >-
+      ADR-011 D3, the SAME argument REF-017/REF-023/POL-022 already make. A
+      published descriptor is immutable and no verb rewrites it, so at
+      v3-full-repo this rule could only punish a descriptor already landed. The
+      lag read does not depend on the write gate having run: a value this rule
+      would refuse reads as an unjudged row, never as no grace.
+    path_exempt: undriven, counted, and named in the counted debt row dated 2026-08-21 in docs/validator-backlog.md — 50 registered reject codes are driven by no declared conformance path — which holds the full argument. The state is unproven, not known-broken; retiring this row is one line, declare a path that provokes the refusal and delete this waiver.
+
   - code: REF-023
     class: referential
     title: verdicts[] does not name every criterion the parent declares

@@ -1000,6 +1000,9 @@ func runContract(args []string, stdout, stderr io.Writer) int {
 		)
 		return cmd.Run(ctx, args[1:], stdio(stdout, stderr))
 	}
+	if len(args) != 0 && args[0] == "lag" {
+		return runContractLag(ctx, p, args[1:], stdout, stderr)
+	}
 	newCmd := cli.NewNewCommand(p.staging, cfg.System, actorResolver(), connectedSpaceIDs(cfg))
 	deps, code := resolveContractDeps(ctx, p, args, stdout, stderr)
 	if code >= 0 {

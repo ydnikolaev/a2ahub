@@ -103,6 +103,13 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+        internal-contractlag:
+          files:
+            - "**/internal/contractlag/*.go"
+            - "!$test"
+          list-mode: strict
+          allow:
+            - $gostd
         internal-validate:
           files:
             - "**/internal/validate/*.go"
@@ -114,6 +121,7 @@ linters:
             - gopkg.in/yaml.v3
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/contract$
+            - github.com/ydnikolaev/a2ahub/internal/contractlag$
             - github.com/ydnikolaev/a2ahub/internal/fold$
             - github.com/ydnikolaev/a2ahub/internal/provenance$
             - github.com/ydnikolaev/a2ahub/internal/schema$
@@ -213,6 +221,7 @@ linters:
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/avatar$
             - github.com/ydnikolaev/a2ahub/internal/contract$
+            - github.com/ydnikolaev/a2ahub/internal/contractlag$
             - github.com/ydnikolaev/a2ahub/internal/datapackage$
             - github.com/ydnikolaev/a2ahub/internal/fold$
             - github.com/ydnikolaev/a2ahub/internal/host$
@@ -297,6 +306,7 @@ linters:
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/cache$
             - github.com/ydnikolaev/a2ahub/internal/contract$
+            - github.com/ydnikolaev/a2ahub/internal/contractlag$
             - github.com/ydnikolaev/a2ahub/internal/datapackage$
             - github.com/ydnikolaev/a2ahub/internal/feedback$
             - github.com/ydnikolaev/a2ahub/internal/fold$
@@ -334,6 +344,7 @@ linters:
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/cache$
             - github.com/ydnikolaev/a2ahub/internal/contract$
+            - github.com/ydnikolaev/a2ahub/internal/contractlag$
             - github.com/ydnikolaev/a2ahub/internal/datapackage$
             - github.com/ydnikolaev/a2ahub/internal/fold$
             - github.com/ydnikolaev/a2ahub/internal/host$

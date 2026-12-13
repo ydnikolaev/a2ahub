@@ -47,9 +47,20 @@ func TestContractV2GoldenFixtures(t *testing.T) {
 		"XC-axon-invalid-unsafe-path.md":            "pattern",
 		"XC-axon-invalid-wrong-root.md":             "pattern",
 	}
-	invalidPaths, err := filepath.Glob(filepath.Join(root, "invalid/XC-*.md"))
+	allInvalid, err := filepath.Glob(filepath.Join(root, "invalid/XC-*.md"))
 	if err != nil {
 		t.Fatalf("glob invalid contract/v2 fixtures: %v", err)
+	}
+	// A fixture whose sidecar names a POL- code is invalid by a policy the
+	// schema cannot see (an x_ key is open to it); internal/validate's golden
+	// test judges it, so this schema corpus leaves it out of the keyword table.
+	var invalidPaths []string
+	for _, path := range allInvalid {
+		sidecar, err := os.ReadFile(path + ".expect.yaml")
+		if err == nil && strings.Contains(string(sidecar), "code: POL-") {
+			continue
+		}
+		invalidPaths = append(invalidPaths, path)
 	}
 	if len(invalidPaths) != len(wantKeywords) {
 		t.Fatalf("invalid contract/v2 fixture count = %d, want %d", len(invalidPaths), len(wantKeywords))
