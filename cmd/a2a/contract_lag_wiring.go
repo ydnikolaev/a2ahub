@@ -17,7 +17,10 @@ import (
 func runContractLag(ctx context.Context, p paths, args []string, stdout, stderr io.Writer) int {
 	store, err := buildStore(ctx, p)
 	if err != nil {
-		return failf(stderr, "a2a contract lag: %v", err)
+		// A store that cannot be built measured nothing: exit 3 (unmeasured),
+		// never failf's 1, which this verb reserves for "a pairing is past
+		// its grace" (schemas/verdict-exit-codes.yaml, `contract lag`).
+		return cli.RefuseContractLagUnbuilt(stdio(stdout, stderr), err)
 	}
 	return cli.NewContractLagCommand(store).Run(ctx, args, stdio(stdout, stderr))
 }

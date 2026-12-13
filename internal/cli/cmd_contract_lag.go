@@ -105,4 +105,9 @@ func contractLagRefuse(stdio IO, attempted, found, nextStep string) int {
 	return contractLagExitUnmeasured
 }
 
+// RefuseContractLagUnbuilt refuses an unbuildable read store: exit 3 (unmeasured), never 1.
+func RefuseContractLagUnbuilt(stdio IO, err error) int {
+	return contractLagRefuse(stdio, "open the local mirror", err.Error(), "fix the config it names, then retry")
+}
+
 var _ Command = (*ContractLagCommand)(nil)
