@@ -1091,6 +1091,7 @@ harness-present: harness-present-check
 harness-roster: harness-roster-check
 human-gates: human-gates-check
 import-rule-coverage: import-rule-coverage-check
+# devkit-workaround: FB-1572 — the old goal lane keeps no alias of lane-list: check-goals reads the managed GNUmakefile's prose "make skips whatever waits on a red lane" as a call of it.
 lane-declarations: lane-declarations-check
 lane-run-strict: lane-strict-run
 linux-cli: linux-cli-build
