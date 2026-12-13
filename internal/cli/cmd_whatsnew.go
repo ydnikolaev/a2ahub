@@ -41,18 +41,21 @@ const whatsnewDetailWidth = 76
 // business rules live here (ADR-001 "thin frontend").
 type WhatsnewCommand struct {
 	binaryVersion     string
+	local             bool // a local delivery build: also shows its unreleased notes (notes.Current)
 	load              func() ([]adoption.Release, error)
 	loadCurrentIssues func() ([]adoption.Change, error)
 }
 
 // NewWhatsnewCommand constructs the whatsnew command. binaryVersion is this
 // build's own version stamp (injected, same convention as
-// NewUpdateCommand/NewDoctorCommand — tests control it directly). load
+// NewUpdateCommand/NewDoctorCommand — tests control it directly); local is
+// whether that build is a local delivery build (version.Build.IsLocal). load
 // defaults to the real embedded corpus (adoption.Load over releasenotes.FS);
 // tests override it to drive a fixed corpus.
-func NewWhatsnewCommand(binaryVersion string) *WhatsnewCommand {
+func NewWhatsnewCommand(binaryVersion string, local bool) *WhatsnewCommand {
 	return &WhatsnewCommand{
 		binaryVersion: binaryVersion,
+		local:         local,
 		load:          func() ([]adoption.Release, error) { return adoption.Load(releasenotes.FS, notes.CorpusPattern) },
 		loadCurrentIssues: func() ([]adoption.Change, error) {
 			return adoption.LoadStanding(releasenotes.FS, notes.StandingPath)
@@ -107,13 +110,9 @@ func (c *WhatsnewCommand) Run(_ context.Context, args []string, stdio IO) int {
 		upto = ""
 	}
 
-	var slice []adoption.Release
+	slice := notes.Current(all, c.binaryVersion, c.local)
 	if *sinceFlag != "" {
 		slice = adoption.Since(all, *sinceFlag, upto)
-	} else if rn, ok := adoption.Exactly(all, c.binaryVersion); ok {
-		slice = []adoption.Release{rn}
-	} else {
-		slice = []adoption.Release{}
 	}
 	slice = adoption.AttachStanding(slice, all, currentIssues)
 
