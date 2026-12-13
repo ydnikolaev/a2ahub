@@ -49,8 +49,17 @@ else
     gate_summary pipefail-early-exit
     exit $?
   }
+  # A devkit lane tree is sparse: docs/features/archive/ is tracked but has no file on
+  # disk (gate-lib's sparse_materialize), so its scripts are read from git's index.
+  sparse_materialize "$GATE_ROOT" '*.sh'
+  trap sparse_cleanup EXIT
   while IFS= read -r f; do
-    [ -n "$f" ] && files+=("$f")
+    [ -n "$f" ] || continue
+    if [ ! -e "$f" ] && [ -n "$SPARSE_DIR" ] && [ -f "$SPARSE_DIR/$f" ]; then
+      files+=("$SPARSE_DIR/$f")
+    else
+      files+=("$f")
+    fi
   done <<<"$listing"
 fi
 
@@ -276,6 +285,10 @@ END { flush() }
   gate_summary pipefail-early-exit
   exit $?
 }
+
+if [ -n "$SPARSE_DIR" ]; then
+  findings="${findings//"$SPARSE_DIR/"/}" # name a materialized file by its tracked path
+fi
 
 if [ -n "$findings" ]; then
   while IFS= read -r line; do
