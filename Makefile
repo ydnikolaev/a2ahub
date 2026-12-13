@@ -108,7 +108,7 @@ endif
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F':.*## ' '{printf "  %-20s %s\n", $$1, $$2}'
 
-.PHONY: linux-cli web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+.PHONY: linux-cli web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling go-project-gates release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
 
 # ONE list, consumed by both `ceiling-check` (the ceiling) and `check-validators` (the
 # static lane). Two hand-kept copies of a gate list drift, and the drift is
@@ -425,6 +425,27 @@ deadcode-ceiling: ## The unreachable-symbol count is a seeded ceiling that may o
 
 discard-ceiling: ## The undocumented error-discard count is a seeded ceiling that may only fall (computed-not-listed-2026-08 P8).
 	@bash scripts/check-discard-ceiling.sh
+
+# The Go gates only the ceiling ran (golangci-lint on .golangci.project.yml, deadcode-ceiling, discard-ceiling): a Go edit could
+# break one and the lane's light `make check` (kit-go-lint runs .golangci.yml only) closed green over it, four times (classify-guard
+# twice, lane-declarations, then the contract-lag lane's appendAssign, unreachable Name/Synopsis and an undocumented discard).
+# config/check-map selects this goal for every .go path. It lints the packages of the changed .go files with the project config
+# (scripts/verify.sh lint: the CI-pinned linter, the checkout's own lint cache), then runs the two whole-program ceilings. The full
+# tier leaves it to ceiling-check, which holds all three over the whole tree.
+go-project-gates: ## The project's own static Go gates in the light check: golangci-lint on .golangci.project.yml over the changed packages, then deadcode-ceiling and discard-ceiling.
+	@set -f; \
+	if [ "$${KIT_TIER:-light}" = full ]; then echo "go-project-gates: the full tier runs these in ceiling-check"; exit 0; fi; \
+	pkgs=""; \
+	for f in $$KIT_CHECK_PATHS; do \
+		case "$$f" in *.go) ;; *) continue ;; esac; \
+		case "/$$f" in */testdata/*|*/vendor/*|*/_*|*/.?*) continue ;; esac; \
+		d="$$(dirname "$$f")"; \
+		[ -d "$$d" ] || continue; \
+		case " $$pkgs " in *" ./$$d "*) ;; *) pkgs="$$pkgs ./$$d" ;; esac; \
+	done; \
+	if [ -n "$$KIT_CHECK_PATHS" ] && [ -z "$$pkgs" ]; then echo "go-project-gates: no Go package among the changed paths: lint skipped"; \
+	else bash scripts/verify.sh lint $$pkgs || exit $$?; fi; \
+	$(MAKE) --no-print-directory -k deadcode-ceiling discard-ceiling
 
 import-rule-coverage: ## depguard's two structural blind spots — an ADR-001 row with no rule, an allow entry no file uses (computed-not-listed-2026-08 P2; private harness gate, presence-gated — it reads ADR-001's table in docs/, which the publisher removes).
 	@if [ -f scripts/check-import-rule-coverage.sh ]; then \

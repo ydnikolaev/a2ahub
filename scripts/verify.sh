@@ -39,7 +39,7 @@ SCOPED_PACKAGES=()
 # Empty by default: Go's test cache answers an unchanged package. A flake probe
 # asks for a repeat with A2A_VERIFY_TEST_COUNT=N, which adds -count=N.
 SCOPED_TEST_COUNT="${A2A_VERIFY_TEST_COUNT:-}"
-if [ "$MODE" = "test" ]; then
+if [ "$MODE" = "test" ] || [ "$MODE" = "lint" ]; then
   shift
   SCOPED_PACKAGES=("$@")
 fi
@@ -594,7 +594,12 @@ check_lint() {
       return "$GATE_EXIT_UNMEASURED"
     fi
   fi
-  golangci-lint run -c .golangci.project.yml ./...
+  # The packages to lint are the arguments (`verify.sh lint ./pkg...`, what
+  # `make go-project-gates` hands it for a light check); none means the whole module.
+  if [ "$#" -eq 0 ]; then
+    set -- ./...
+  fi
+  golangci-lint run -c .golangci.project.yml "$@"
 }
 
 # The golangci-lint version CI installs: the tag in ci.yml's install.sh URL.
@@ -776,6 +781,22 @@ validate_scoped_packages() {
       ./*) ;;
       *)
         fail "scoped test package must start with ./ (got $pkg)"
+        return 1
+        ;;
+    esac
+  done
+}
+
+# validate_lint_packages: `verify.sh lint` takes ./package patterns or none (the
+# whole module). A flag or an absolute path would let a caller change which
+# config or files judge, so anything not rooted at ./ is refused.
+validate_lint_packages() {
+  local pkg
+  for pkg in ${SCOPED_PACKAGES[@]+"${SCOPED_PACKAGES[@]}"}; do
+    case "$pkg" in
+      ./*) ;;
+      *)
+        fail "lint package must start with ./ (got $pkg)"
         return 1
         ;;
     esac
@@ -1044,6 +1065,31 @@ run_teeth() {
   (cd "$lint_fx" && PATH="$lint_fx/bin:$PATH" GITHUB_ACTIONS= A2A_UNMEASURED_MARKER= check_lint) >/dev/null 2>&1 || rc=$?
   if [ "$rc" -ne "$GATE_EXIT_UNMEASURED" ]; then
     echo "verify --teeth: FAIL — a golangci-lint that is not CI's pin was allowed to judge (exit $rc, want $GATE_EXIT_UNMEASURED)." >&2
+    return 1
+  fi
+
+  # `lint [./pkg...]` (what `make go-project-gates` calls): the packages reach the
+  # project config's run unchanged, none means the whole module, and a flag-shaped
+  # or absolute package is refused before any linter runs.
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >"$0.args"\n' >"$lint_fx/bin/golangci-lint"
+  (cd "$lint_fx" && PATH="$lint_fx/bin:$PATH" GITHUB_ACTIONS=true check_lint ./internal/cli ./cmd/a2a) >/dev/null 2>&1 || true
+  if [ "$(cat "$lint_fx/bin/golangci-lint.args" 2>/dev/null)" != "run -c .golangci.project.yml ./internal/cli ./cmd/a2a" ]; then
+    echo "verify --teeth: FAIL — lint did not hand its packages to the project-config golangci-lint run." >&2
+    return 1
+  fi
+  (cd "$lint_fx" && PATH="$lint_fx/bin:$PATH" GITHUB_ACTIONS=true check_lint) >/dev/null 2>&1 || true
+  if [ "$(cat "$lint_fx/bin/golangci-lint.args" 2>/dev/null)" != "run -c .golangci.project.yml ./..." ]; then
+    echo "verify --teeth: FAIL — lint with no package did not lint the whole module." >&2
+    return 1
+  fi
+  SCOPED_PACKAGES=(-c /etc/other.yml)
+  if validate_lint_packages >/dev/null 2>&1; then
+    echo "verify --teeth: FAIL — a flag-shaped lint package was accepted." >&2
+    return 1
+  fi
+  SCOPED_PACKAGES=(./internal/cli ./cmd/a2a)
+  if ! validate_lint_packages; then
+    echo "verify --teeth: FAIL — valid lint packages were refused." >&2
     return 1
   fi
 
@@ -1666,8 +1712,9 @@ fi
 case "$MODE" in
   full|validators|coverage|harness|live|logic-e2e|lane|lane-run|projection) ;;
   test) validate_scoped_packages ;;
+  lint) validate_lint_packages ;;
   *)
-    echo "usage: $0 [full|validators|coverage|harness|live|logic-e2e|lane|lane-run|projection|test ./pkg...|--teeth]" >&2
+    echo "usage: $0 [full|validators|coverage|harness|live|logic-e2e|lane|lane-run|projection|test ./pkg...|lint [./pkg...]|--teeth]" >&2
     exit 2
     ;;
 esac
@@ -1944,6 +1991,15 @@ fi
 # `validators` and `full` run build-cli as the first phase of their static block
 # (below), so that block can name its red with every other one; every other mode
 # builds here, as before.
+if [ "$MODE" = lint ]; then
+  # Not a phase: the derived lane runs this same check_lint over the whole module
+  # as `golangci-lint` (a function backs one phase), so this mode is that check
+  # narrowed to the packages `make go-project-gates` hands it, called bare: set -e
+  # ends the run on its exit code, an UNMEASURED one included.
+  check_lint ${SCOPED_PACKAGES[@]+"${SCOPED_PACKAGES[@]}"}
+  exit 0
+fi
+
 if [ "$MODE" != live ] && [ "$MODE" != logic-e2e ] && [ "$MODE" != validators ] && [ "$MODE" != full ]; then
   # lane-inputs: ALWAYS
   # lane-reason: a prerequisite, not a verdict — the binary-backed static gates
