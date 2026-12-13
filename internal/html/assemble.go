@@ -430,24 +430,10 @@ func AssembleWithOperationalAndContractHistory(ctx context.Context, store *cache
 		UnavailableFact{ID: "hosted-hub-state", Scope: "product", Title: "Hosted Hub state", Reason: "The hosted Hub is a future architecture, not a shipped read surface.", SourceClass: "unavailable"},
 	)
 
-	// The document block is admitted LAST: its budget is what the shell
-	// ceiling leaves after the template, the DOCS global and every other field
-	// of DATA, so nothing may be added to d after it but the reserve's worth.
-	shellFixed, err := embeddedShellFixedBytes()
-	if err != nil {
+	// Admitted LAST: the block's budget is what the shell ceiling leaves after
+	// every other field of DATA, so nothing may be added to d after it.
+	if err := admitAssembledDocuments(&d, blockRefs, blockShown); err != nil {
 		return Data{}, err
-	}
-	documentBudget, err := documentBlockBudget(d, shellFixed)
-	if err != nil {
-		return Data{}, fmt.Errorf("html: document block budget: %w", err)
-	}
-	blockEntries := make(map[string]DocumentEntry, len(blockRefs))
-	for index, show := range blockShown {
-		blockEntries[blockRefs[index]] = documentEntryFrom(show)
-	}
-	d.Documents, d.Windows.Documents, err = admitDocumentBlock(blockRefs, blockEntries, documentBudget)
-	if err != nil {
-		return Data{}, fmt.Errorf("html: document block: %w", err)
 	}
 	phases.Mark("documents")
 

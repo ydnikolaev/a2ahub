@@ -3,6 +3,8 @@ package html
 import (
 	"fmt"
 	"sync"
+
+	"github.com/ydnikolaev/a2ahub/internal/cache"
 )
 
 // The document block is admitted into a page whose size the local server
@@ -48,6 +50,28 @@ var embeddedShellFixedBytes = sync.OnceValues(func() (int, error) {
 	}
 	return shellFixedBytes(DefaultTemplate(), docs)
 })
+
+// admitAssembledDocuments sets d's document block from the documents the
+// cache resolved (shown[i] is refs[i]), within the budget the rest of d leaves.
+func admitAssembledDocuments(d *Data, refs []string, shown []cache.ShowResult) error {
+	shellFixed, err := embeddedShellFixedBytes()
+	if err != nil {
+		return err
+	}
+	budget, err := documentBlockBudget(*d, shellFixed)
+	if err != nil {
+		return fmt.Errorf("html: document block budget: %w", err)
+	}
+	entries := make(map[string]DocumentEntry, len(refs))
+	for index, show := range shown {
+		entries[refs[index]] = documentEntryFrom(show)
+	}
+	d.Documents, d.Windows.Documents, err = admitDocumentBlock(refs, entries, budget)
+	if err != nil {
+		return fmt.Errorf("html: document block: %w", err)
+	}
+	return nil
+}
 
 // documentBlockBudget is the base64 byte budget the document block gets in
 // the page `rest` describes: the lowest of the block's own cap and the room
