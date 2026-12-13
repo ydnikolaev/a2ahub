@@ -7,7 +7,7 @@ set -euo pipefail
 # class as build-release-cohort.sh, modeled on its shape: positional
 # DIST/VERSION args, a `test -f ... || continue` per-platform skip, and a
 # `-gt 0` refusal if nothing was built. See
-# docs/features/active/built-not-listed-2026-08/specs/05-the-registry-row-over-shipped-bytes.md.
+# docs/features/archive/2026/built-not-listed-2026-08/specs/05-the-registry-row-over-shipped-bytes.md.
 #
 # The .goreleaser.yaml `raw` archive writes bare `a2a-<os>-<arch>` for every
 # platform including windows (no `.exe` in that name) -- confirmed by

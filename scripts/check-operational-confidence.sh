@@ -13,7 +13,7 @@
 #   docs/the-plan/plan/**
 #   docs/features/archive/operational-confidence-2026-08/**
 #   docs/decisions.md
-#   AGENTS.md
+#   .claude/rules/go-conventions.md
 # lane-reads-opaque: every real read is behind a function-parameter variable,
 #   not a literal path. `check_history()` (line ~83) takes $history/$registry
 #   and greps/awks them — run_all (line ~159) calls it with
@@ -198,7 +198,7 @@ teach_frozen_schema() {
   shared spaces are valid — so an in-place edit is a compatibility event
   however additive it looks (docs/the-plan/plan/05-schemas.md §5.7.1).
 
-  The sanctioned move (ADR-018, root AGENTS.md §Anti-patterns #21):
+  The sanctioned move (ADR-018, .claude/rules/a2ahub-schemas.md anti-pattern #21):
 
     1. Leave the schema at its published bytes. It is already
        \`additionalProperties: true\`, so every deployed binary accepts your
@@ -282,6 +282,47 @@ phase_record() {
   ' "$tracker"
 }
 
+# check_dispatch_corpus <root> resolves where the archived epic is READ FROM, then
+# judges it. In a working tree that has the directory the root is <root> itself and
+# nothing changes; when the directory is absent and its tracked paths carry the
+# skip-worktree bit (a devkit lane tree), the epic is read from git's index copy
+# and check_dispatch runs unchanged against that root. A directory that is absent
+# with no such bit still reaches the UNMEASURED arm below.
+#
+# A MISSING EPIC IS UNMEASURED, NEVER A QUIET PASS. This was a bare
+# `if [ -f ... ]; then check_dispatch; fi`, so the day that tracker moved —
+# archiving the epic, 2026-08-24 — the whole dispatch check would have
+# stopped running with nothing said. A gate naming a fixed directory going
+# green through the very drift it exists to catch is this repository's
+# oldest recurring defect, and the fix is not to remember the path: it is to
+# refuse when the path is gone.
+#
+# The public projection legitimately has no docs/, so absence there is not a
+# finding — which is why this reports UNMEASURED rather than failing.
+#
+# Through `unmeasured()`, NOT `gate_unmeasured` directly: this script owns its
+# own exit path and counts locally (see the wrapper's own comment). The first
+# version of this arm called the library function, so it PRINTED the
+# annotation and still exited 0 — announcing that it could not measure while
+# reporting a clean verdict, which is the precise failure this gate exists to
+# refuse. Caught by running the mutation instead of trusting the message.
+check_dispatch_corpus() {
+  local root="$1" archive_root="$1" epic="docs/features/archive/operational-confidence-2026-08"
+  if [ ! -d "$root/$epic" ]; then
+    sparse_materialize "$root" "$epic"
+    if [ -n "$SPARSE_DIR" ]; then
+      archive_root="$SPARSE_DIR"
+      echo "operational-confidence-guard: note — $SPARSE_COUNT sparse-skipped path(s) of $epic were read from git's index, not the working tree."
+    fi
+  fi
+  if [ -f "$archive_root/$epic/tracker.yaml" ]; then
+    check_dispatch "$archive_root"
+  elif [ -d "$root/docs/features" ]; then
+    unmeasured "docs/features exists but operational-confidence-2026-08/tracker.yaml is not where this gate looks, so the dispatch checks DID NOT RUN. If the epic moved, repoint this gate; if it was deleted, delete these checks with it."
+  fi
+  sparse_cleanup
+}
+
 check_dispatch() {
   local root="$1" tracker p plan
   tracker="$root/docs/features/archive/operational-confidence-2026-08/tracker.yaml"
@@ -301,15 +342,23 @@ check_dispatch() {
 }
 
 check_boundaries() {
-  local root="$1"
+  local root="$1" token
   for token in 'internal/workreport/' 'internal/operational/' 'internal/contract/' 'internal/localserver/'; do
     require_marker "$token" "$root/docs/decisions.md" "ADR-001 missing $token"
   done
+  # The rail lives in the tracked project rule. run_all calls this only when
+  # .claude/rules/ exists, so a rule dir without the file is a renamed or
+  # dropped rail, which must be red: a presence test on the file itself would
+  # turn the whole check off in silence.
+  if [ ! -f "$root/.claude/rules/go-conventions.md" ]; then
+    fail "project architecture rail missing: .claude/rules/ exists but go-conventions.md is not in it, so the boundary markers were not judged"
+    return
+  fi
   for token in workreport operational contract localserver; do
-    require_marker "$token" "$root/AGENTS.md" "project architecture rail missing $token"
+    require_marker "$token" "$root/.claude/rules/go-conventions.md" "project architecture rail missing $token"
   done
-  require_marker 'sole loopback' "$root/AGENTS.md" "localserver loopback exception is not bounded"
-  require_marker 'disposable local I/O remains authorized' "$root/AGENTS.md" "existing disposable local-I/O exceptions are not preserved"
+  require_marker 'sole loopback' "$root/.claude/rules/go-conventions.md" "localserver loopback exception is not bounded"
+  require_marker 'disposable local I/O remains authorized' "$root/.claude/rules/go-conventions.md" "existing disposable local-I/O exceptions are not preserved"
 }
 
 run_all() {
@@ -320,29 +369,13 @@ run_all() {
   else
     echo "operational-confidence-guard: note — private normative plan absent; product history/hash checks remain active."
   fi
-  # A MISSING EPIC IS UNMEASURED, NEVER A QUIET PASS. This was a bare
-  # `if [ -f ... ]; then check_dispatch; fi`, so the day that tracker moved —
-  # archiving the epic, 2026-08-24 — the whole dispatch check would have
-  # stopped running with nothing said. A gate naming a fixed directory going
-  # green through the very drift it exists to catch is this repository's
-  # oldest recurring defect, and the fix is not to remember the path: it is to
-  # refuse when the path is gone.
-  #
-  # The public projection legitimately has no docs/, so absence there is not a
-  # finding — which is why this reports UNMEASURED rather than failing.
-  #
-  # Through `unmeasured()`, NOT `gate_unmeasured` directly: this script owns its
-  # own exit path and counts locally (see the wrapper's own comment). The first
-  # version of this arm called the library function, so it PRINTED the
-  # annotation and still exited 0 — announcing that it could not measure while
-  # reporting a clean verdict, which is the precise failure this gate exists to
-  # refuse. Caught by running the mutation instead of trusting the message.
-  if [ -f "$ROOT/docs/features/archive/operational-confidence-2026-08/tracker.yaml" ]; then
-    check_dispatch "$ROOT"
-  elif [ -d "$ROOT/docs/features" ]; then
-    unmeasured "docs/features exists but operational-confidence-2026-08/tracker.yaml is not where this gate looks, so the dispatch checks DID NOT RUN. If the epic moved, repoint this gate; if it was deleted, delete these checks with it."
-  fi
-  if [ -f "$ROOT/docs/decisions.md" ] && [ -f "$ROOT/AGENTS.md" ]; then
+  # The archived epic's dispatch DAG (a missing epic is UNMEASURED, never a
+  # quiet pass — see check_dispatch_corpus, which owns that rule and the
+  # sparse-lane-tree read from git's index).
+  check_dispatch_corpus "$ROOT"
+  # Skips only where the project rules are absent (a public checkout strips
+  # .claude/; a tree before the rules are installed has none).
+  if [ -f "$ROOT/docs/decisions.md" ] && [ -d "$ROOT/.claude/rules" ]; then
     check_boundaries "$ROOT"
   fi
   # UNMEASURED DOMINATES, exactly as gate_summary does it for the gates that
@@ -442,6 +475,26 @@ corpus_present() {
   return 1
 }
 
+# seed_archived_epic builds a throwaway git repo carrying a tiny archived epic
+# whose tracker has one planted finding (P1 is not blocked_by P0), then removes
+# the epic from disk. Mode `skip` marks its index entries skip-worktree first —
+# the shape a devkit lane tree has; mode `plain` leaves them unmarked — the
+# shape of a rename that went through the plain rename command. Nothing is
+# committed: `git add` fills the index and checkout-index reads blobs from it.
+seed_archived_epic() { # $1 = root, $2 = skip|plain
+  local root="$1" mode="$2" epic="docs/features/archive/operational-confidence-2026-08"
+  mkdir -p "$root/docs/features/active" "$root/$epic/plans" || return 1
+  printf 'kept\n' > "$root/docs/features/active/keep.md"
+  printf 'lead owns final wiring\n' > "$root/$epic/plan.md"
+  printf 'reconciled before assigning P1D\n' > "$root/$epic/plans/01-producer-evaluation-receipts.plan.md"
+  printf 'phases:\n  - id: P0\n    blocked_by: []\n  - id: P1\n    blocked_by: []\n    plan: plans/01-producer-evaluation-receipts.plan.md\n  - id: P4\n    blocked_by: [P0]\n' > "$root/$epic/tracker.yaml"
+  ( cd "$root" && git init -q . && git add -A ) >/dev/null 2>&1 || return 1
+  if [ "$mode" = skip ]; then
+    ( cd "$root" && git update-index --skip-worktree -- "$epic/tracker.yaml" "$epic/plan.md" "$epic/plans/01-producer-evaluation-receipts.plan.md" ) >/dev/null 2>&1 || return 1
+  fi
+  rm -rf "${root:?}/$epic"
+}
+
 run_teeth() {
   local tmp path
   tmp="$(mktemp -d)" || exit 1
@@ -472,6 +525,32 @@ run_teeth() {
     sed -i.bak '/- id: P1/,/- id: P2/ s/blocked_by: \[P0\]/blocked_by: []/' "$tmp/dispatch/docs/features/archive/operational-confidence-2026-08/tracker.yaml"
     expect_red mandatory-dag 'P1 must be blocked_by P0' check_dispatch "$tmp/dispatch"
   fi
+
+  # ── the architecture rail is read from the project rule ───────────────
+  # check_boundaries reads docs/decisions.md for four tokens BEFORE the rule,
+  # so each fixture writes one holding them: without it the finding would be
+  # an unreadable file (UNMEASURED), which expect_red refuses. The rail-marker
+  # rule holds every marker but `sole loopback`; rail-missing has the rules
+  # directory and no go-conventions.md in it.
+  mkdir -p "$tmp/rail/docs" "$tmp/rail/.claude/rules" "$tmp/rail-missing/docs" "$tmp/rail-missing/.claude/rules"
+  printf 'internal/workreport/\ninternal/operational/\ninternal/contract/\ninternal/localserver/\n' > "$tmp/rail/docs/decisions.md"
+  cp "$tmp/rail/docs/decisions.md" "$tmp/rail-missing/docs/decisions.md"
+  printf 'workreport operational contract localserver\ndisposable local I/O remains authorized\n' > "$tmp/rail/.claude/rules/go-conventions.md"
+  expect_red rail-marker 'localserver loopback exception is not bounded' check_boundaries "$tmp/rail"
+  expect_red rail-missing 'go-conventions.md is not in it' check_boundaries "$tmp/rail-missing"
+
+  # ── a sparse-skipped archive is read from the index ───────────────────
+  # A devkit lane tree has the archived epic tracked, skip-worktree and off
+  # disk. The planted finding inside it must still be FOUND, in domain words
+  # and without the UNMEASURED marker (expect_red enforces both): the content
+  # was measured, from git's copy. The same tree WITHOUT the bit is the
+  # plain-rename case this gate exists to catch and must still refuse.
+  mkdir -p "$tmp/sparse-skip" "$tmp/sparse-plain"
+  if ! seed_archived_epic "$tmp/sparse-skip" skip || ! seed_archived_epic "$tmp/sparse-plain" plain; then
+    echo "operational-confidence-guard --teeth: could not build the archived-epic fixtures (git init/add/update-index failed)"; exit 1
+  fi
+  expect_red sparse-skipped-archive 'P1 must be blocked_by P0' check_dispatch_corpus "$tmp/sparse-skip"
+  expect_unmeasured absent-archive-without-skip-bit 'tracker.yaml is not where this gate looks' check_dispatch_corpus "$tmp/sparse-plain"
 
   # ── the other half: the documents are fine, the reader is not ─────────
   #
@@ -527,9 +606,9 @@ run_teeth() {
   # planning — are named separately from the two that may not, so a green line
   # here says what was actually proven rather than what the file contains.
   if [ -n "$teeth_skipped" ]; then
-    echo "✓ operational-confidence-guard --teeth: unknown live code and v1 mutation red in domain words; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding; SKIPPED (source corpus absent): $teeth_skipped"
+    echo "✓ operational-confidence-guard --teeth: unknown live code and v1 mutation red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; a project rail missing a marker, and a rules directory without the rail, red; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding; SKIPPED (source corpus absent): $teeth_skipped"
   else
-    echo "✓ operational-confidence-guard --teeth: duplicate ID, unknown live code, v1 mutation and missing P0 edge all red in domain words; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding"
+    echo "✓ operational-confidence-guard --teeth: duplicate ID, unknown live code, v1 mutation and missing P0 edge all red in domain words; a sparse-skipped archive is read from git's index (its planted finding reds) while one absent without the skip-worktree bit refuses; a project rail missing a marker, and a rules directory without the rail, red; an empty id corpus, an absent Go source tree and a runner without ripgrep all refuse AS UNMEASURED (exit $GATE_EXIT_UNMEASURED) and are asserted to read differently from a finding"
   fi
 }
 
@@ -542,7 +621,7 @@ run_teeth() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 
 case "${1:-check}" in
-  check) run_all ;;
+  check) trap sparse_cleanup EXIT; run_all ;;
   --teeth) run_teeth ;;
   *) echo "usage: $0 [check|--teeth]" >&2; exit 2 ;;
 esac

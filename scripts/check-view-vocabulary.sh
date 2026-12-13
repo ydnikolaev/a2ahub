@@ -90,7 +90,7 @@ vocabulary_json() {
 # something ordinary. What this gate is about is deciding what a STATE means.
 #
 # Parsed with a small awk pass rather than jq — jq is not a dependency of
-# `make check`, and a gate that skips when a tool is missing is not a gate.
+# `make ceiling-check`, and a gate that skips when a tool is missing is not a gate.
 # The `grep -v` drops the map KEYS (each kind, spelled `"contract": [`) and
 # keeps their values.
 vocabulary_states() { # $1 = vocabulary json

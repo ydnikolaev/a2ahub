@@ -9,7 +9,7 @@
 // gate can reach must stay that way. Putting network scenarios in the same
 // package would make it one careless import away from flaky. So the live
 // scenarios live here AND behind the `livee2e` build tag, so a plain
-// `go test ./...` — which is what `make check` runs — cannot compile them,
+// `go test ./...` — which is what `make ceiling-check` runs — cannot compile them,
 // let alone execute them. `make live-e2e` is the only way in, and
 // makefile_test.go asserts that stays true (AC-962.1).
 //

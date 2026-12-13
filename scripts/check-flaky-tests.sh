@@ -16,7 +16,7 @@
 # that fails one run in three passes a single-run gate two times in three,
 # forever.
 #
-# NOT IN `make check`: it costs N times the suite. It belongs to the ship lane
+# NOT IN `make ceiling-check`: it costs N times the suite. It belongs to the ship lane
 # and to whoever is chasing a red.
 #
 # The lane declaration lives on the `flaky-scan` Makefile recipe, not here: one

@@ -22,7 +22,7 @@ import (
 // added between 2026-08-09 and 2026-08-11 (ba3d8ff5, bc66ec27, 8272f590) and
 // NO candidate was cut in that window, so no filtered tree ever executed them
 // until 2026-08-12. They would have failed the v0.19.10 candidate's own
-// `make check` in the Go tier, after its repo gates passed — the same class as
+// `make ceiling-check` in the Go tier, after its repo gates passed — the same class as
 // the three gate-side blockers fixed the same day, and the fifth instance of
 // it found that week.
 //
@@ -30,7 +30,7 @@ import (
 // exact path the caller is about to read, skips ONLY when that path does not
 // exist, and names it in the skip message. In the private tree every one of
 // these paths is present, so every one of these tests runs — which is what
-// `make check` on this repo proves on each run, and what makes the skip
+// `make ceiling-check` on this repo proves on each run, and what makes the skip
 // observable rather than silent.
 //
 // This is a THIN, LOCAL delegate to testkit/privatecorpus.SkipWithoutPrivateCorpus

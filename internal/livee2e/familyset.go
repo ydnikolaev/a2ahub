@@ -24,7 +24,7 @@ import (
 // before anything that bends protection or the write floor) — this list is
 // this package's readable RECORD of that order, so a future reordering of
 // driveFamilies is visible as a diff here too, not just in the tagged file
-// `make check` cannot type-check.
+// `make ceiling-check` cannot type-check.
 func CanonicalFamilies() []string {
 	return []string{
 		FamilyOperationalConfidence,

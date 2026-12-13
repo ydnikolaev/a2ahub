@@ -139,7 +139,7 @@ const (
 // The concurrency test pits 24 goroutines against one lock. Serialised, the
 // last writer polls at least 23 x ledgerLockPoll = 575 ms before its turn,
 // plus every holder's own read-modify-write. Unloaded that fits inside two
-// seconds with room; inside `make check`, where the rest of the suite is
+// seconds with room; inside `make ceiling-check`, where the rest of the suite is
 // saturating the machine, it does not — and on 2026-08-10 it did not,
 // producing exactly one red ("ledger is locked by another feedback submit;
 // retry") in a ceiling run whose every other package was green, while the

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -61,5 +63,39 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		}
 	}
-	os.Exit(gitfixture.RunTests(m))
+	// One shared child binary for the whole run (standards/testing-go.md#worlds):
+	// built here, into one temp root removed after m.Run, never inside a test.
+	binRoot := buildUpdateChild()
+	code := gitfixture.RunTests(m)
+	if binRoot != "" {
+		_ = os.RemoveAll(binRoot) // reason: best-effort temp cleanup at exit
+	}
+	os.Exit(code)
+}
+
+// buildUpdateChild builds the real `a2a` binary for cmd_update_test.go's
+// post-swap tests and returns the temp root holding it ("" when none was
+// made). A failure is recorded in updateChildBinErr and surfaces in the one
+// test that needs the binary, not as a run-wide abort.
+func buildUpdateChild() string {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		updateChildBinErr = err
+		return ""
+	}
+	dir, err := os.MkdirTemp("", "a2a-cli-update-bin-*")
+	if err != nil {
+		updateChildBinErr = err
+		return ""
+	}
+	bin := filepath.Join(dir, "a2a")
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-o", bin, "./cmd/a2a")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	if out, buildErr := cmd.CombinedOutput(); buildErr != nil {
+		updateChildBinErr = fmt.Errorf("go build ./cmd/a2a: %w\n%s", buildErr, out)
+		return dir
+	}
+	updateChildBinPath = bin
+	return dir
 }

@@ -17,7 +17,7 @@
 #
 # Other test seams (all default to the real thing):
 #   A2A_DELIVER_ROOT      the checkout to deliver (default: this script's repo)
-#   A2A_DELIVER_GOCACHE   GOCACHE for the build (default: $ROOT/.a2a/cache/go/build)
+#   A2A_DELIVER_GOCACHE   GOCACHE for the build (default: devkit's $HOME/.devkit/cache/go-build)
 #   A2A_DELIVER_GATE_CMD  the command that runs one commit-subject gate, called as
 #                         `$A2A_DELIVER_GATE_CMD <gate>` from $ROOT (default:
 #                         `make --no-print-directory -s`); the T2 warning below
@@ -25,7 +25,7 @@
 # Telemetry is read from the MAIN checkout only (spec 01 §11): a worktree is
 # refused outright, so its records never matter and a rebase cannot fake them.
 # Both of its sinks count: the host's, and the parity container's, which a
-# `make lane-run-docker` or `make check-docker` writes. The identity is a hash
+# `make lane-run-docker` or `make container-check` writes. The identity is a hash
 # of git objects, so it names the same bytes on either side, and a container
 # pass is what a release receipt already rests on (R-1).
 #
@@ -153,19 +153,19 @@ fi
 # The next ceiling judges COMMITTED history, and a lane run before the commit
 # could not see it: a `fix(...)` subject with no newer release note, a tracker
 # row that does not ship with its commit. Say so now, while the commit is the
-# last thing the agent did, instead of 400 s into the next `make check`.
+# last thing the agent did, instead of 400 s into the next `make ceiling-check`.
 #
 # IT NEVER REFUSES AND NEVER CHANGES THE EXIT STATUS. D-040 decides what deliver
 # refuses (a dirty tree, a HEAD with no evidence chain); a notes-freshness red
 # says nothing about the bytes being installed, so making it a refusal would
-# amend D-040. The same four gates are tier 1 of verify.sh's static block, so
+# amend D-040. The same three gates are tier 1 of verify.sh's static block, so
 # the ceiling still refuses on them.
 warn_bookkeeping() {
   local gate reds=""
   local -a cmd
   # shellcheck disable=SC2206 # the seam is a command prefix, split on purpose
   cmd=(${A2A_DELIVER_GATE_CMD:-make --no-print-directory -s})
-  for gate in release-notes-freshness release-note-detect epic-drift feature-lint; do
+  for gate in release-notes-freshness release-note-detect feature-lint; do
     if ! (cd "$ROOT" && "${cmd[@]}" "$gate") >/dev/null 2>&1; then
       reds="${reds:+$reds, }$gate"
     fi
@@ -181,7 +181,7 @@ pin_toolchain() {
   local v
   v="$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' "$ROOT/go.mod" 2>/dev/null)"
   [ -z "$v" ] || export GOTOOLCHAIN="go$v"
-  export GOCACHE="${A2A_DELIVER_GOCACHE:-$ROOT/.a2a/cache/go/build}"
+  export GOCACHE="${A2A_DELIVER_GOCACHE:-$HOME/.devkit/cache/go-build}"
   mkdir -p "$GOCACHE"
   export GOWORK=off
 }
@@ -374,7 +374,7 @@ for i in "${!CHAIN[@]}"; do
   fi
 done
 if [ "$ANCHOR_IDX" -lt 0 ]; then
-  refuse "no commit within the last ${#CHAIN[@]} on main is fully proven (no release receipt, no clean-tree make check pass, no delivered build)" "run make check on this clean HEAD (it then anchors the chain), then make deliver"
+  refuse "no commit within the last ${#CHAIN[@]} on main is fully proven (no release receipt, no clean-tree make ceiling-check pass, no delivered build)" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver"
 fi
 
 # Walk forward from the anchor (oldest first). proven[] is index-aligned to CHAIN.
@@ -414,7 +414,7 @@ if [ "${PROVEN[0]:-0}" != 1 ]; then
   # Name the first unproven commit (oldest), its subject and the build inputs it changes.
   bad="${CHAIN[$FIRST_UNPROVEN]}"
   inputs="$(changed_inputs "${CHAIN[$((FIRST_UNPROVEN + 1))]}" "$bad" | sed -n '1,5p' | tr '\n' ' ')"
-  refuse "commit $(sha12 "$bad") ($(g log -1 --format=%s "$bad")) has no passing record; build inputs it changes: ${inputs:-none (but the chain above it is unproven)}" "run make check on this clean HEAD (it then anchors the chain), then make deliver"
+  refuse "commit $(sha12 "$bad") ($(g log -1 --format=%s "$bad")) has no passing record; build inputs it changes: ${inputs:-none (but the chain above it is unproven)}" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver"
 fi
 LINKS=$((ANCHOR_IDX))
 

@@ -63,7 +63,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 render_ledger_dump() {
   local dump
   dump="$(mktemp -d)/render-ledger-dump.json" || return 1
-  if ! ( cd "$GATE_ROOT" && GOWORK=off RENDER_LEDGER_DUMP="$dump" go test ./internal/cli/... -run '^TestRenderLedgerSurfaceDump$' -count=1 ) >&2; then
+  if ! ( cd "$GATE_ROOT" && GOWORK=off RENDER_LEDGER_DUMP="$dump" go test ./internal/cli/... -run '^TestRenderLedgerSurfaceDump$' ) >&2; then
     return 1
   fi
   if [ ! -s "$dump" ]; then

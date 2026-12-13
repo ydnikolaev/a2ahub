@@ -584,7 +584,7 @@ func TestProductionServeStalledRootWriteHitsDeadlineAndReleasesBudget(t *testing
 	// BINARY is torn down. So a slot that was merely slow to be acquired did
 	// not fail this test; it spun until the package's own 10-minute timeout
 	// killed every test in internal/localserver and took a release candidate's
-	// `make check` down with it. That is what happened on 2026-08-05, on the
+	// `make ceiling-check` down with it. That is what happened on 2026-08-05, on the
 	// exact-candidate verification for v0.19.0, and never once in ~20 local
 	// runs including under deliberate CPU contention.
 	//
@@ -598,12 +598,12 @@ func TestProductionServeStalledRootWriteHitsDeadlineAndReleasesBudget(t *testing
 	// The paragraph above used to end "and never once in ~20 local runs
 	// including under deliberate CPU contention". **That claim was falsified on
 	// 2026-08-10**: this test failed at the 15s budget inside a full
-	// `make check`, then passed 3/3 in isolation immediately after — the same
+	// `make ceiling-check`, then passed 3/3 in isolation immediately after — the same
 	// signature as the 2026-08-05 incident, one layer in.
 	//
 	// The budget was not the defect, and raising it would have hidden one. Both
 	// loops spun on `runtime.Gosched()`, which yields the goroutine but KEEPS
-	// THE P. When `make check` has every P saturated by parallel packages, that
+	// THE P. When `make ceiling-check` has every P saturated by parallel packages, that
 	// spin can starve the very goroutine it waits for: the waiter stays
 	// runnable and is rescheduled onto the P the writer needs. A short sleep
 	// releases the P outright. The budget is unchanged, so a real hang still

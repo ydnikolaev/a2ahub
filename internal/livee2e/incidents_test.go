@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/ydnikolaev/a2ahub/testkit/privatecorpus"
 )
 
 // incidents_test.go is scenarios_incidents.go's own gate — P8's AC4
@@ -13,7 +15,7 @@ import (
 // against the binary that shipped before their phase"). Untagged
 // deliberately, same reasoning pathdrivability_test.go's own doc comment
 // states for its sibling registry: this runs on the plain
-// `go test ./internal/livee2e/...` suite `make check` already executes,
+// `go test ./internal/livee2e/...` suite `make ceiling-check` already executes,
 // never only under a `-tags=livee2e` run nobody triggers by hand — and
 // none of these checks touch the real or logic binary at all, so there is
 // no reason to gate them behind that tag.
@@ -109,7 +111,8 @@ func TestIncidentReplayCount(t *testing.T) {
 
 // TestIncidentReplayCorpusEvidenceExists proves every CorpusEvidence path
 // resolves to a real file — a moved or renamed review doc must be caught
-// here, not leave a dangling citation nobody notices.
+// here, not leave a dangling citation nobody notices. A path a sparse lane tree
+// tracks but does not hold counts as real (privatecorpus.ExistsOrSparseSkipped).
 //
 // MUTATION PROOF (arm 2 — file does not exist): pointing an entry's
 // CorpusEvidence at a nonexistent path and re-running this test reds it,
@@ -117,8 +120,7 @@ func TestIncidentReplayCount(t *testing.T) {
 func TestIncidentReplayCorpusEvidenceExists(t *testing.T) {
 	skipWithoutPrivateCorpus(t, incidentReplayRepoRoot+"/docs")
 	for _, r := range incidentReplays() {
-		full := filepath.Join(incidentReplayRepoRoot, r.CorpusEvidence)
-		if _, err := os.Stat(full); err != nil {
+		if err := privatecorpus.ExistsOrSparseSkipped(incidentReplayRepoRoot, r.CorpusEvidence); err != nil {
 			t.Errorf("%s: CorpusEvidence %q: %v", r.ID, r.CorpusEvidence, err)
 		}
 	}

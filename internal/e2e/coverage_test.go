@@ -630,7 +630,7 @@ func writeTempTxtar(t *testing.T, dir, name, content string) {
 // Checked after measuring: every one of those verbs except `disconnect` has unit
 // tests naming refusals, and `disconnect` has none because it HAS no refusal —
 // it is idempotent by design. And cmd/a2a's wire tier drives EVERY lifecycle verb
-// to a refusal through the real entry points, in `make check`, by handing each an
+// to a refusal through the real entry points, in `make ceiling-check`, by handing each an
 // artifact that does not exist.
 //
 // So refusal LOGIC is covered at the unit tier, refusal WIRING per verb at the

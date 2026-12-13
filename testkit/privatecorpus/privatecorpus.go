@@ -35,7 +35,11 @@ package privatecorpus
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
+
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 // SkipWithoutPrivateCorpus skips the running test when path does not exist,
@@ -71,4 +75,25 @@ func SkipWithoutPrivateCorpus(t *testing.T, path string) {
 // than through *testing.T's own unexported log buffer.
 func skipMessage(path string) string {
 	return fmt.Sprintf("skip — %s absent (public checkout): this test judges a corpus that is stripped from the candidate", path)
+}
+
+// ExistsOrSparseSkipped reports whether rel, a path under the git work tree at
+// root, is really there: a file on disk, or a tracked path whose index entry
+// carries the skip-worktree bit. A devkit lane tree is sparse, so
+// docs/features/archive/ stays tracked and has no file on disk (devkit rule
+// R-307: the archive's readers ask git objects); a test that only wants the
+// path to resolve must not call that absent. The bit is the exemption, never
+// the absence: a tracked path missing from disk WITHOUT it (a plain rename
+// that never went through git) still returns the stat error, the dangling
+// citation the caller exists to catch. Any other stat error is returned as is.
+func ExistsOrSparseSkipped(root, rel string) error {
+	_, err := os.Stat(root + "/" + rel)
+	if err == nil || !os.IsNotExist(err) {
+		return err
+	}
+	out, gitErr := exec.Command("git", gitfixture.Args("-C", root, "ls-files", "-t", "--", rel)...).Output()
+	if gitErr == nil && strings.HasPrefix(string(out), "S ") {
+		return nil
+	}
+	return err
 }

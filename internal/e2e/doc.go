@@ -22,7 +22,7 @@
 // derived lane selected no Go phase at all — measured, not supposed:
 // `make lane LANE_FILES="skill/a2ahub/loops.md"` returned eleven phases and
 // not one of them was go-test. Every one of those three gates was unreachable
-// from precisely the commit that would break it, and only `make check` — the
+// from precisely the commit that would break it, and only `make ceiling-check` — the
 // ceiling, which an ordinary commit does not run — would have caught a lossy
 // page split.
 //
@@ -35,7 +35,7 @@
 // `actions/checkout` to that workflow selected `workflow-lint` and
 // `runner-economics` — neither of which knows the rule — and no Go phase at
 // all, because the diff touched no `.go` file. The ceiling caught it; the
-// commit gate could not have. `make check` is not a substitute for a
+// commit gate could not have. `make ceiling-check` is not a substitute for a
 // declaration, and this is the exact hole check-convention.md names when it
 // says "a non-Go edit that changes path meaning does NOT select it today".
 //

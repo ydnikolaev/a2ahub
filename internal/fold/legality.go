@@ -232,7 +232,7 @@ func successorPreconditionSatisfied(precondition SuccessorPrecondition, actor Ac
 // returns a verdict in {legal, illegal-transition, unauthorized-actor}.
 //
 // It KEEPS ITS CURRENT SIGNATURE (plan decision 4: "expand/contract,
-// never a flag day" — every wave boundary stays a green `make check`). It
+// never a flag day" — every wave boundary stays a green `make ceiling-check`). It
 // is now a thin wrapper over CheckCandidate, called with a synthetic
 // prior (Result{Kind: kind, State: currentState}) and an empty version.
 // That synthetic prior always has a nil Versions map, which lands

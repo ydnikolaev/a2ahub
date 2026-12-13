@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -314,11 +313,9 @@ func sortedDemoCatalogueSet(values map[string]bool) []string {
 
 func demoFixtureRepoRoot(t *testing.T) string {
 	t.Helper()
-	_, source, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed while resolving repository root")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(source), "..", ".."))
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	root := filepath.Clean(filepath.Join("..", ".."))
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		t.Fatalf("resolved repository root %s has no go.mod: %v", root, err)
 	}

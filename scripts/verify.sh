@@ -10,13 +10,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 VERIFY_ROOT="$ROOT/.a2a/cache/verify"
 MARKER="$VERIFY_ROOT/.a2ahub-verify-cache-v1"
-# The Go caches' root, shared by every checkout; prepare_cache_root resolves it.
-GO_CACHE_ROOT="$ROOT/.a2a/cache/go"
-# Pinned tools (`make tools`), also the main checkout's; resolved with it.
+# Pinned tools (`make tools`), the main checkout's; prepare_cache_root resolves it.
 TOOLS_BIN="$ROOT/.a2a/tools/bin"
-# Caps from devkit standards/dev-env.md §1: build 5 GB, linter 1 GB. One
-# ceiling's build cache measured 2.36 GB, so a smaller cap starts every run cold.
-MAX_BUILD_CACHE_KIB=$((5 * 1024 * 1024))
+# Cap from devkit standards/dev-env.md §1: linter 1 GB. The Go build cache is
+# devkit's (~/.devkit/cache/go-build) and scripts/kit/cache-trim.sh bounds it.
 MAX_LINT_CACHE_KIB=$((1024 * 1024))
 TELEMETRY_LIMIT=2000
 
@@ -39,7 +36,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/tree-identity.sh"
 
 MODE="${1:-full}"
 SCOPED_PACKAGES=()
-SCOPED_TEST_COUNT="${A2A_VERIFY_TEST_COUNT:-1}"
+# Empty by default: Go's test cache answers an unchanged package. A flake probe
+# asks for a repeat with A2A_VERIFY_TEST_COUNT=N, which adds -count=N.
+SCOPED_TEST_COUNT="${A2A_VERIFY_TEST_COUNT:-}"
 if [ "$MODE" = "test" ]; then
   shift
   SCOPED_PACKAGES=("$@")
@@ -58,20 +57,19 @@ expected_marker() {
   verify_cache_marker "$ROOT"
 }
 
-# THE GO BUILD CACHE BELONGS TO THE MAIN CHECKOUT, every worktree shares it.
+# THE GO BUILD CACHE IS DEVKIT'S, every checkout and worktree shares it.
 #
 # A cache per worktree multiplied into a measured 129 GB on this host (devkit
-# dev-env §1), so GOCACHE lives in the main checkout's .a2a/cache/go/, found
-# through `git rev-parse --git-common-dir`. It sits beside VERIFY_ROOT, not
-# inside it, so the Makefile and the dev wrapper can point go at it before any
-# verify run has marked a root. Go's cache is content-addressed, so sharing it
-# cannot change a verdict.
+# dev-env §1), so GOCACHE is the one mk/kit-go.mk exports,
+# ~/.devkit/cache/go-build, bounded by scripts/kit/cache-trim.sh (LR-20, devkit
+# R-356). A run outside make defaults to the same path. Go's cache is
+# content-addressed, so sharing it cannot change a verdict.
 #
 # Everything else stays per checkout in VERIFY_ROOT. A shared bin/a2a would let
 # one worktree overwrite the binary another's e2e tests run. And the
 # golangci-lint cache is NOT safe to share: it replays a package's cached
 # issues with the absolute paths of the checkout that first linted it, so the
-# path-anchored exclusions in .golangci.yml stop matching. Shared, it put 76
+# path-anchored exclusions in .golangci.project.yml stop matching. Shared, it put 76
 # excluded gosec findings from /work into the public projection (2026-10-27).
 main_checkout_root() {
   local common
@@ -86,9 +84,8 @@ main_checkout_root() {
 prepare_cache_root() {
   local path canonical existing main
   main="$(main_checkout_root)"
-  GO_CACHE_ROOT="$main/.a2a/cache/go"
   TOOLS_BIN="$main/.a2a/tools/bin"
-  for path in "$ROOT/.a2a" "$ROOT/.a2a/cache" "$VERIFY_ROOT" "$main/.a2a" "$main/.a2a/cache" "$GO_CACHE_ROOT"; do
+  for path in "$ROOT/.a2a" "$ROOT/.a2a/cache" "$VERIFY_ROOT" "$main/.a2a" "$main/.a2a/cache"; do
     if [ -L "$path" ]; then
       fail "$path is a symlink; remove it manually before verification (cache ownership must not escape the checkout)"
       return 1
@@ -119,7 +116,7 @@ prepare_cache_root() {
     expected_marker >"$MARKER"
   fi
 
-  mkdir -p "$GO_CACHE_ROOT/build" "$VERIFY_ROOT/golangci-lint" "$VERIFY_ROOT/bin"
+  mkdir -p "$VERIFY_ROOT/golangci-lint" "$VERIFY_ROOT/bin"
   configure_go_cache
   export GOLANGCI_LINT_CACHE="$VERIFY_ROOT/golangci-lint"
   export GOWORK=off
@@ -159,7 +156,7 @@ configure_go_cache() {
   local expected workspace_root cache_root
   if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
     pin_go_toolchain
-    export GOCACHE="$GO_CACHE_ROOT/build"
+    export GOCACHE="${GOCACHE:-$HOME/.devkit/cache/go-build}"
     echo "verify: $(go env GOVERSION) GOCACHE=$(go env GOCACHE)"
     return 0
   fi
@@ -167,7 +164,7 @@ configure_go_cache() {
     fail "GITHUB_ACTIONS=true but GITHUB_WORKSPACE is empty"
     return 1
   fi
-  expected="$GITHUB_WORKSPACE/.a2a/cache/ci-go-build"
+  expected="$GITHUB_WORKSPACE/.cache/ci-go-build"
   if [ "${GOCACHE:-}" != "$expected" ]; then
     fail "GitHub GOCACHE must equal setup-go's project path $expected (got ${GOCACHE:-<empty>})"
     return 1
@@ -302,7 +299,7 @@ run_phase() {
   # this" precisely so it is distinguishable from "I measured it and it is
   # wrong" — and this runner used to record BOTH as `fail`, which erased the
   # distinction at the only place anything reads it back. Every gate_unmeasured
-  # inside `make check` was being filed as a measured failure.
+  # inside `make ceiling-check` was being filed as a measured failure.
   #
   # NB the caller still cannot see 3 through `make`: GNU Make turns a recipe's
   # exit 3 into its own exit 2. That is a separate, real defect and it is why
@@ -363,8 +360,6 @@ trim_telemetry() {
 }
 
 bound_accelerators() {
-  bound_cache "$GO_CACHE_ROOT/build" "$MAX_BUILD_CACHE_KIB" \
-    env GOCACHE="$GO_CACHE_ROOT/build" go clean -cache || return 1
   if command -v golangci-lint >/dev/null 2>&1; then
     bound_cache "$VERIFY_ROOT/golangci-lint" "$MAX_LINT_CACHE_KIB" \
       env GOLANGCI_LINT_CACHE="$VERIFY_ROOT/golangci-lint" golangci-lint cache clean || return 1
@@ -426,7 +421,7 @@ cheaper_than() { # $1 = mode
   case "$1" in
     full)       echo "make lane-run — it judges what THIS tree's edits can actually reach, and refuses a path no gate claims rather than falling to the ceiling" ;;
     validators) echo "make lane-run — the derivation selects only the repo gates this diff can actually reach" ;;
-    lane-run)   echo "the scoped test for the package you touched: make test PKG=./internal/<pkg>/..." ;;
+    lane-run)   echo "the scoped test for the package you touched: make test-scoped PKG=./internal/<pkg>/..." ;;
     logic-e2e)  echo "ONE path instead of the catalogue: go test -tags=livee2e ./internal/livee2e/ -run '^TestLogicMatrix\$/^paths\$/^group-[0-9]+\$/^<path-id>\$' (local host: ^local-group-[0-9]+\$; one family group: '^TestLogicMatrix\$/^family-A\$', family-B, family-C)" ;;
     projection) echo "bash scripts/check-projection.sh --template-only — the sub-second half, which rehearses the publisher's template projection alone" ;;
     harness)    echo "the one gate's own --teeth: bash scripts/check-<gate>.sh --teeth" ;;
@@ -441,7 +436,7 @@ cheaper_than() { # $1 = mode
 # seven guarded modes.
 make_target_for() { # $1 = mode
   case "$1" in
-    full)       echo "check" ;;
+    full)       echo "ceiling-check" ;;
     validators) echo "check-validators" ;;
     harness)    echo "harness-check" ;;
     *)          echo "$1" ;;
@@ -473,7 +468,7 @@ repeat_guard() {
   # last thing CI should ever do. On a hosted runner the cache is empty anyway,
   # so this is belt and braces — but `ci-parity-docker` reuses a NAMED VOLUME
   # between runs, so a second ship gate over an identical clean tree WOULD have
-  # met this guard inside the container and reported `make check` as exit 1.
+  # met this guard inside the container and reported `make ceiling-check` as exit 1.
   # That is a composed gate blocked by an ergonomics feature, which is not a
   # trade this guard is allowed to make. `ci-parity.sh` exports VERIFY_AGAIN=1
   # for the same reason, one layer up, so every composition is covered whether
@@ -575,7 +570,7 @@ check_gofmt() {
 }
 
 check_lint() {
-  if [ ! -f .golangci.yml ]; then
+  if [ ! -f .golangci.project.yml ]; then
     return 0
   fi
   if ! command -v golangci-lint >/dev/null 2>&1; then
@@ -584,7 +579,7 @@ check_lint() {
     # found wanting, when nothing was linted at all. UNMEASURED is both loud and
     # true, and gate_summary already makes it dominate a mixed run
     # (release-cost-2026-08 P3).
-    gate_unmeasured "check: .golangci.yml exists but golangci-lint is not on PATH, so THE CODE WAS NOT LINTED. This is not a clean lint and not a finding. Install it, or remove .golangci.yml if the gate is meant to be gone."
+    gate_unmeasured "check: .golangci.project.yml exists but golangci-lint is not on PATH, so THE CODE WAS NOT LINTED. This is not a clean lint and not a finding. Install it, or remove .golangci.project.yml if the gate is meant to be gone."
     return "$GATE_EXIT_UNMEASURED"
   fi
   # A different linter is a different verdict: its own rules, and the gofmt of
@@ -598,7 +593,7 @@ check_lint() {
       return "$GATE_EXIT_UNMEASURED"
     fi
   fi
-  golangci-lint run ./...
+  golangci-lint run -c .golangci.project.yml ./...
 }
 
 # The golangci-lint version CI installs: the tag in ci.yml's install.sh URL.
@@ -726,13 +721,16 @@ build_cli() {
 }
 
 run_go_tests() {
-  go test ./... -race -covermode=atomic -coverprofile=coverage.out -count=1
+  go test ./... -race -covermode=atomic -coverprofile=coverage.out
 }
 
 # scoped_test_args fills SCOPED_ARGS with the flags run_scoped_tests passes.
 # Unset knobs leave the argv byte-identical to what it was before they existed.
 scoped_test_args() {
-  SCOPED_ARGS=(-race "-count=$SCOPED_TEST_COUNT")
+  SCOPED_ARGS=(-race)
+  if [ -n "$SCOPED_TEST_COUNT" ]; then
+    SCOPED_ARGS+=("-count=$SCOPED_TEST_COUNT")
+  fi
   if [ -n "${A2A_VERIFY_TEST_RUN:-}" ]; then
     SCOPED_ARGS+=(-run "$A2A_VERIFY_TEST_RUN")
   fi
@@ -755,7 +753,8 @@ run_scoped_tests() {
 validate_scoped_packages() {
   local pkg
   case "$SCOPED_TEST_COUNT" in
-    ''|*[!0-9]*|0)
+    '') ;;
+    *[!0-9]*|0)
       fail "A2A_VERIFY_TEST_COUNT must be a positive integer (got $SCOPED_TEST_COUNT)"
       return 1
       ;;
@@ -790,7 +789,10 @@ run_live_tests() {
   # Must stay above liveRunCeiling (runner_live_test.go) — the run's own
   # deadline has to expire first so the report still renders. Guarded by
   # TestLiveTimeoutCoversTheRunCeiling.
-  go test ./internal/livee2e/... -tags=livee2e -count=1 -v -timeout 210m
+  # No -count flag: livee2e.TestFreshRunKey reads A2A_LIVE_E2E_FRESH_RUN, so a fresh
+  # value per run is what keeps Go's test cache from answering a provider-facing tier.
+  export A2A_LIVE_E2E_FRESH_RUN="$$-$(date +%s)"
+  go test ./internal/livee2e/... -tags=livee2e -v -timeout 210m
 }
 
 run_logic_tests() {
@@ -868,8 +870,10 @@ run_logic_tests() {
   # -parallel default is GOMAXPROCS, which the shim sets to the grant, so this
   # changes no value; it makes the binding cap visible where the tier starts.
   # Outside the queue the variable is unset and go test's default stays.
+  # No -count flag: see run_live_tests; a fresh A2A_LIVE_E2E_FRESH_RUN keeps the cache from answering.
+  export A2A_LIVE_E2E_FRESH_RUN="$$-$(date +%s)"
   # shellcheck disable=SC2086 # empty when unset: two words or none, on purpose
-  go test ./internal/livee2e/... -tags=livee2e -race -v -skip '^TestLiveMatrix$' -count=1 -timeout 20m ${HEAVY_RUN_CORES:+-parallel "$HEAVY_RUN_CORES"} | tee "$log" || rc=$?
+  go test ./internal/livee2e/... -tags=livee2e -race -v -skip '^TestLiveMatrix$' -timeout 20m ${HEAVY_RUN_CORES:+-parallel "$HEAVY_RUN_CORES"} | tee "$log" || rc=$?
   logic_stage_rows "$log"
   rm -f "$log"
   return "$rc"
@@ -993,21 +997,22 @@ run_teeth() {
     return 1
   fi
 
-  # A WORKTREE'S GO CACHE IS THE MAIN CHECKOUT'S; ITS BINARY IS ITS OWN.
-  local main_fx wt_fx
+  # A WORKTREE'S GO CACHE IS DEVKIT'S, SHARED; ITS BINARY IS ITS OWN.
+  local wt_fx
   mkdir -p "$tmp/main"
   git -C "$tmp/main" init -q
   git -C "$tmp/main" -c user.email=teeth@a2ahub -c user.name=teeth commit -q --allow-empty -m init
   git -C "$tmp/main" worktree add -q --detach "$tmp/wt"
-  main_fx="$(cd "$tmp/main" && pwd -P)"
   wt_fx="$(cd "$tmp/wt" && pwd -P)"
-  if ! out="$(ROOT="$wt_fx" VERIFY_ROOT="$wt_fx/.a2a/cache/verify" MARKER="$wt_fx/.a2a/cache/verify/.a2ahub-verify-cache-v1" GITHUB_ACTIONS= \
+  # GOCACHE unset in the subshell, not as a prefix: a prefix on a function call
+  # is restored on return, and the printf below would read the caller's value.
+  if ! out="$(unset GOCACHE; ROOT="$wt_fx" VERIFY_ROOT="$wt_fx/.a2a/cache/verify" MARKER="$wt_fx/.a2a/cache/verify/.a2ahub-verify-cache-v1" GITHUB_ACTIONS= \
       prepare_cache_root >/dev/null && printf '%s\n%s\n%s\n' "$GOCACHE" "$A2A_VERIFY_BINARY" "$GOLANGCI_LINT_CACHE")"; then
     echo "verify --teeth: FAIL — a worktree's cache roots were not accepted." >&2
     return 1
   fi
-  if [ "$out" != "$main_fx/.a2a/cache/go/build"$'\n'"$wt_fx/.a2a/cache/verify/bin/a2a"$'\n'"$wt_fx/.a2a/cache/verify/golangci-lint" ]; then
-    echo "verify --teeth: FAIL — a worktree must share the main checkout's GOCACHE and keep its own binary and lint cache; got:" >&2
+  if [ "$out" != "$HOME/.devkit/cache/go-build"$'\n'"$wt_fx/.a2a/cache/verify/bin/a2a"$'\n'"$wt_fx/.a2a/cache/verify/golangci-lint" ]; then
+    echo "verify --teeth: FAIL — a worktree must share devkit's GOCACHE and keep its own binary and lint cache; got:" >&2
     echo "$out" >&2
     return 1
   fi
@@ -1031,7 +1036,7 @@ run_teeth() {
   local lint_fx rc
   lint_fx="$tmp/lint"
   mkdir -p "$lint_fx/bin"
-  touch "$lint_fx/.golangci.yml"
+  touch "$lint_fx/.golangci.project.yml"
   printf '#!/bin/sh\necho "golangci-lint has version 2.15.0 built with go1.27.2"\n' >"$lint_fx/bin/golangci-lint"
   chmod +x "$lint_fx/bin/golangci-lint"
   rc=0
@@ -1075,7 +1080,7 @@ run_teeth() {
   if ! out="$(
     GITHUB_ACTIONS=true \
       GITHUB_WORKSPACE="$tmp/workspace" \
-      GOCACHE="$tmp/workspace/.a2a/cache/ci-go-build" \
+      GOCACHE="$tmp/workspace/.cache/ci-go-build" \
       VERIFY_ROOT="$fixture_root/.a2a/cache/verify" \
       configure_go_cache 2>&1
   )"; then
@@ -1320,7 +1325,7 @@ run_teeth() {
   # down. classify-guard scans every PUBLIC script for a line whose FIRST
   # token is `source` or `.` and refuses one it cannot resolve to a literal
   # path — correctly, because a public gate that reads a stripped file dies on
-  # the candidate's first `make check`. A heredoc body is invisible to that:
+  # the candidate's first `make ceiling-check`. A heredoc body is invisible to that:
   # the sourcing line sat at column zero in THIS file and read as a dependency
   # of the runner, which it is not. The runner does not source that path; it
   # WRITES a fixture that does. printf makes the text stop claiming otherwise,
@@ -1535,12 +1540,13 @@ run_teeth() {
   echo "verify --teeth: the repetition guard refuses a byte-identical tree that already passed, clears when a file already in the delta is EDITED (not renamed), announces its own bypass, never blocks a re-run after a red, never meets a runner, can only refuse or dispatch, and does not record its own refusal as a run — so a straight retry does not slip through every other time."
 
   # release-speed P1: scoped knobs, the second sink, and the capture.
-  local sa_def sa_v sa_t sa_bad
-  sa_def="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; SCOPED_TEST_COUNT=1; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
-  sa_v="$( (unset A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_VERBOSE=1 SCOPED_TEST_COUNT=1; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
-  sa_t="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_TAGS=livee2e SCOPED_TEST_COUNT=1; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
-  if [ "$sa_def" != "-race -count=1" ] || [ "$sa_v" != "-race -count=1 -v" ] || [ "$sa_t" != "-race -count=1 -tags=livee2e" ]; then
-    echo "verify --teeth: FAIL — scoped knobs: default [$sa_def] (want '-race -count=1'), VERBOSE [$sa_v], TAGS [$sa_t]." >&2
+  local sa_def sa_v sa_t sa_n sa_bad
+  sa_def="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; SCOPED_TEST_COUNT=; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  sa_v="$( (unset A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_VERBOSE=1 SCOPED_TEST_COUNT=; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  sa_t="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_RUN; A2A_VERIFY_TEST_TAGS=livee2e SCOPED_TEST_COUNT=; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  sa_n="$( (unset A2A_VERIFY_TEST_VERBOSE A2A_VERIFY_TEST_TAGS A2A_VERIFY_TEST_RUN; SCOPED_TEST_COUNT=3; scoped_test_args; echo "${SCOPED_ARGS[*]}") )"
+  if [ "$sa_def" != "-race" ] || [ "$sa_v" != "-race -v" ] || [ "$sa_t" != "-race -tags=livee2e" ] || [ "$sa_n" != "-race -count=3" ]; then
+    echo "verify --teeth: FAIL — scoped knobs: default [$sa_def] (want '-race', no -count so Go's test cache answers), VERBOSE [$sa_v], TAGS [$sa_t], A2A_VERIFY_TEST_COUNT=3 [$sa_n] (want '-race -count=3')." >&2
     return 1
   fi
   SCOPED_PACKAGES=(./internal/cache/...)
@@ -1550,6 +1556,13 @@ run_teeth() {
   set -e
   if [ "$rc" -eq 0 ] || ! grep -q 'A2A_VERIFY_TEST_TAGS accepts only livee2e' <<<"$sa_bad"; then
     echo "verify --teeth: FAIL — A2A_VERIFY_TEST_TAGS=other must be refused with a named message (rc=$rc): $sa_bad" >&2
+    return 1
+  fi
+
+  # The live and logic tiers stay uncacheable by the test's own env read, not by -count=1.
+  if ! grep -q 'A2A_LIVE_E2E_FRESH_RUN' "$ROOT/internal/livee2e/freshrun_test.go" \
+    || [ "$(grep -c 'A2A_LIVE_E2E_FRESH_RUN=' "$ROOT/scripts/verify.sh")" -lt 2 ]; then
+    echo "verify --teeth: FAIL — the live and the logic tier must each export A2A_LIVE_E2E_FRESH_RUN, and internal/livee2e/freshrun_test.go must read it: without that Go's test cache answers a tier whose verdict is not in its key." >&2
     return 1
   fi
 
@@ -1730,7 +1743,7 @@ run_derived_phase() {
       ;;
     go-test-scoped:*)
       pkg="${1#go-test-scoped:}"
-      run_phase "go-test-scoped $pkg" go test "$pkg" -race -count=1
+      run_phase "go-test-scoped $pkg" go test "$pkg" -race
       ;;
     *)
       # Everything else is a Makefile target: the REPO_GATES entries and the
@@ -1909,16 +1922,16 @@ if [ "$MODE" = lane ] || [ "$MODE" = lane-run ]; then
   # THREE NUMBERS, because one cannot carry the meaning. "$ran green" over a
   # derived set of a different size is the shape that hid the drop.
   if [ "$deferred" -gt 0 ]; then
-    echo "lane: $derived derived, $ran run and green, $deferred deferred to the ship lane (named above). This is NOT the ceiling — a release runs 'make check' (spec 12 J5)."
+    echo "lane: $derived derived, $ran run and green, $deferred deferred to the ship lane (named above). This is NOT the ceiling — a release runs 'make ceiling-check' (spec 12 J5)."
   else
-    echo "lane: $derived derived, all $ran run and green. This is NOT the ceiling — a release runs 'make check' (spec 12 J5)."
+    echo "lane: $derived derived, all $ran run and green. This is NOT the ceiling — a release runs 'make ceiling-check' (spec 12 J5)."
   fi
   exit 0
 fi
 
 if [ "$MODE" = test ]; then
   # lane-inputs: NEVER
-  # lane-reason: parameterised by the caller (`make test PKG=…`). The derivation
+  # lane-reason: parameterised by the caller (`make test-scoped PKG=…`). The derivation
   #   emits `go-test-scoped:<pkg>` from a package's OWN doc.go lane-inputs block;
   #   this bare phase is that mechanism's implementation, never a selectable one.
   run_phase go-test-scoped run_scoped_tests
@@ -1981,11 +1994,18 @@ if [ "$MODE" = logic-e2e ]; then
 fi
 
 if [ "$MODE" = harness ]; then
+  # mk/**, .devkit/** and config/** are make's own inputs, like the two makefiles
+  # above them: Makefile's `-include mk/*.mk` makes every make-run phase read mk/,
+  # and the rendered GNUmakefile and the kit's make read .devkit/config.env and
+  # config/check-map (D-2, devkit-adoption-2026-12). A claim over a path that does
+  # not exist yet judges nothing, and no later commit has to remember to move it.
   # lane-inputs:
   #   scripts/**
-  #   .agents/scripts/**
   #   Makefile
   #   GNUmakefile
+  #   mk/**
+  #   .devkit/**
+  #   config/**
   #   docs/runbooks/publish-to-public.sh
   run_phase harness-teeth env A2A_STAGES_SINK="$(stages_sink)" RUN_TREE="${RUN_TREE:-}" make --no-print-directory _harness-check
   exit 0
@@ -2020,7 +2040,7 @@ if [ "$MODE" = projection ]; then
   # "a shipped artifact reads a path the publisher removes" reds here instead
   # of at a published candidate 45 minutes later.
   #
-  # DELIBERATELY NOT INSIDE `full`. This phase runs `make check` and
+  # DELIBERATELY NOT INSIDE `full`. This phase runs `make ceiling-check` and
   # `make harness-check` in the projection, so ceiling membership would mean
   # the ceiling runs the ceiling: roughly double the ~15-minute `check` job
   # plus the ~136-second teeth, on every Go edit, as a COMMIT gate. It is the
@@ -2061,6 +2081,11 @@ if [ "$MODE" = projection ]; then
   #   !.mate/**
   #   !AGENTS.md
   #   !CLAUDE.md
+  #   !.devkit/**
+  #   !config/**
+  #   !mk/**
+  #   !scripts/kit/**
+  #   !.copier-answers.devkit.yml
   # lane-tier: ship
   # lane-reads-opaque: check-projection.sh reads its path set out of
   #   scripts/lib/strip-set.txt at runtime, not a literal in this window —
@@ -2095,7 +2120,7 @@ if [ "$MODE" = validators ] || [ "$MODE" = full ]; then
   #   **/*.go
   #   go.mod
   #   go.sum
-  #   .golangci.yml
+  #   .golangci.project.yml
   run_phase golangci-lint check_lint
   # shellcheck disable=SC2086 # the gate lists are space-separated names, split on purpose
   run_repo_gates $STATIC_FAST_GATES

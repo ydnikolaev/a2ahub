@@ -35,13 +35,9 @@ command -v go >/dev/null 2>&1 || { echo "dev-install: Go toolchain not found on 
 
 mkdir -p "$BINDIR"
 
-# Go builds write into the MAIN checkout's cache, never ~/Library/Caches/go-build
-# (the same path the Makefile and scripts/verify.sh use; worktrees share it).
-COMMON="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
-case "$COMMON" in
-  */.git) GOCACHE="${COMMON%/.git}/.a2a/cache/go/build" ;;
-  *)      GOCACHE="$REPO/.a2a/cache/go/build" ;;
-esac
+# Go builds write into devkit's cache, never ~/Library/Caches/go-build (the
+# path mk/kit-go.mk exports and scripts/verify.sh uses; every checkout shares it).
+GOCACHE="$HOME/.devkit/cache/go-build"
 export GOCACHE
 
 # Earlier versions of this script installed the wrapper as `a2a`, which shadows

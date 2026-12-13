@@ -102,7 +102,7 @@ func TestUnknownDeclaredKindsEmptyWhenAllValid(t *testing.T) {
 // naming it in Kinds, AND every Kinds entry any row declares actually names
 // a real fold.Kind. A new or renamed envelope kind merging with no Layer-1
 // live coverage — or a row's Kinds field silently drifting from the real
-// corpus — must red HERE, in the suite `make check` runs, not surface only
+// corpus — must red HERE, in the suite `make ceiling-check` runs, not surface only
 // once every 40 minutes during a live run nobody re-triggers on a whim.
 func TestEveryFoldKindHasALiveRow(t *testing.T) {
 	t.Parallel()

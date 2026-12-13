@@ -43,7 +43,7 @@ func TestAppendLedger_ConcurrentWritersLoseNoRows(t *testing.T) {
 	// 24 writers serialise through one lock, so the last one polls at least
 	// 23 x ledgerLockPoll before its turn plus every holder's own write. The
 	// PRODUCT budget of 2s fits that unloaded and does not fit it inside
-	// `make check`, where the rest of the suite is saturating the machine —
+	// `make ceiling-check`, where the rest of the suite is saturating the machine —
 	// measured 2026-08-10, one red in an otherwise-green ceiling while this
 	// same test passed 3/3 in isolation. The subject here is "no row is
 	// lost", not "24 writers fit in the operator's patience", so the budget

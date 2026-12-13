@@ -261,7 +261,7 @@ func catalogMCPRows() []catalogMCPRow {
 // enrolled itself where its --json arm is defined — internal/cli's
 // RegisterRenderSurfaces is the first, and the call below is what triggers
 // it. A surface added that way needs no edit here at all. The registration
-// is lazy and idempotent rather than an `init`, because `.golangci.yml`
+// is lazy and idempotent rather than an `init`, because `.golangci.project.yml`
 // bans init functions and the ban is right; the cost of that is exactly the
 // one visible call, at the DI root, where ordering is a fact rather than an
 // import-graph accident.

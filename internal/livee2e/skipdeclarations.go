@@ -23,7 +23,7 @@ package livee2e
 //
 // **This file is deliberately UNTAGGED**, same reasoning pathdrivability.go's
 // own doc comment gives for itself: it must run on the plain
-// `go test ./internal/livee2e/...` suite `make check` already executes on
+// `go test ./internal/livee2e/...` suite `make ceiling-check` already executes on
 // every commit, never only under a 20-minute `-tags=livee2e` run nobody
 // triggers by hand.
 //

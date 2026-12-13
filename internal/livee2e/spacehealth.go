@@ -51,7 +51,7 @@ package livee2e
 // bias that already shipped twice.
 //
 // This file is untagged on purpose. Every scenario file in this package sits
-// behind `//go:build livee2e`, where `make check` cannot see it — which is
+// behind `//go:build livee2e`, where `make ceiling-check` cannot see it — which is
 // exactly how the malformed probe survived for weeks. The decision logic
 // lives out here with its own test; only the GitHub call that feeds it needs
 // the tag.

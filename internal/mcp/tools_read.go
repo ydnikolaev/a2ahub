@@ -61,7 +61,7 @@ type allSkippedFilesReader interface {
 }
 
 // inboxSkipStore is newInboxHandler's own seam — narrowed per this repo's
-// ISP convention (AGENTS.md) to only the methods that handler calls, rather
+// ISP convention (go-conventions.md) to only the methods that handler calls, rather
 // than the full *cache.Store surface. *cache.Store satisfies this
 // implicitly, so newReadDispatch (tools_dispatch.go, off this phase's
 // allowlist) needs no change to keep compiling.

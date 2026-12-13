@@ -2,13 +2,15 @@
 # Root Makefile — repo-level tooling (make-ABI)
 # ─────────────────────────────────────────────────────────────────────
 #
-# make check             THE CEILING — one outer runner owns cache/artifact,
+# make check             devkit's LIGHT gate (the seed below): kit gates plus what
+#                         config/check-map selects from the changed paths.
+# make ceiling-check     THE CEILING — one outer runner owns cache/artifact,
 #                         repo gates, then Go gates (gofmt/vet/lint/test).
 # make lane              PRINT the lane this diff can reach — every phase whose
 #                         declared inputs intersect it, with the reason it was
 #                         selected and its measured median. Derived, never
 #                         looked up in a table (spec 12).
-# make lane-run          RUN that lane. NOT the ceiling: `make check` stays the
+# make lane-run          RUN that lane. NOT the ceiling: `make ceiling-check` stays the
 #                         release gate, and this makes the cheap lane CORRECT,
 #                         not the expensive one optional.
 # make check-validators  THE STATIC BLOCK — build-cli, gofmt, vet, golangci-lint,
@@ -19,23 +21,21 @@
 # make readme-lint       README stays compact, current, and linked to deeper docs.
 # make feature-lint      docs/features/<slug>/ conforms to the canonical template
 #                        (private harness gate — skips cleanly if absent).
-# make epic-drift        an epic's committed docs match its reality
-#                        (private harness gate — skips cleanly if absent).
 # make operational-confidence-guard
 #                        P0 stable IDs/history/DAG/v1-bytes/package-boundary ratchet.
 # make skill-citations   every `a2a <verb>` / error code the shipped skill PROSE
 #                        cites must exist (private harness gate — skips if absent).
 # make harness-check     both harness gates' --teeth self-tests (the gates bite).
-# make coverage          go test -race with the coveragepolicy SSOT floor (also run by `check`).
-# make vulncheck         govulncheck ./... gated by .govulncheck-allow.txt (network; not in `check`).
+# make coverage          go test -race with the coveragepolicy SSOT floor (also run by `ceiling-check`).
+# make vulncheck         govulncheck ./... gated by .govulncheck-allow.txt (network; not in `ceiling-check`).
 # make live-e2e          THE LIVE TIER — the real binary against a real throwaway
 #                         GitHub space (spec 36). Network + two credentials +
 #                         immutable public candidate SHA + Actions latency:
-#                         NEVER in `check`, never a merge gate.
+#                         NEVER in `ceiling-check`, never a merge gate.
 # make logic-e2e          THE LOGIC LANE inner loop — TestLogicMatrix and its
 #                         three siblings (spec 09), local bare git repo + an
 #                         in-process host stand-in, no credentials, no
-#                         network, no candidate. `make check` already reaches
+#                         network, no candidate. `make ceiling-check` already reaches
 #                         these same entry points; this target is the fast
 #                         narrower path for iterating on one scenario.
 # make install           put a dev `a2a` on your PATH that always runs THIS source tree.
@@ -43,27 +43,57 @@
 # Recipes are POSIX sh — no bashisms — even though the gate scripts they call
 # are bash (invoked explicitly via `bash`, never relying on $(SHELL)).
 #
-# `check` also vets the `livee2e`-TAGGED tree, which `go vet ./...` does not
+# `ceiling-check` also vets the `livee2e`-TAGGED tree, which `go vet ./...` does not
 # see: the live tier's scenarios and its runner sit behind //go:build livee2e,
-# so a type error there compiles nowhere in `check` and surfaces only when
+# so a type error there compiles nowhere in `ceiling-check` and surfaces only when
 # somebody starts a 2-hour live run. Type-checking it costs a second. Note
 # what this is NOT: vet type-checks the tagged tree, it does not RUN it —
 # `make live-e2e` is still the only thing that touches a real GitHub space.
 
-# EVERY `go` A TARGET RUNS WRITES INTO THE MAIN CHECKOUT'S CACHE, never into
-# ~/Library/Caches/go-build. scripts/verify.sh sets the same paths for the
-# gates it runs; this covers a gate or `make install` typed on its own. A
-# worktree resolves to the main checkout through --git-common-dir, so worktrees
-# share one cache (a cache per worktree once grew to 129 GB on this host).
-# Under GitHub Actions setup-go owns GOCACHE, and verify.sh refuses any other.
+# EVERY `go` A TARGET RUNS WRITES INTO DEVKIT'S GO CACHE, never into
+# ~/Library/Caches/go-build: mk/kit-go.mk exports GOCACHE and GOMODCACHE under
+# ~/.devkit/cache/, shared by every checkout and worktree, and scripts/kit/
+# cache-trim.sh bounds them (LR-20, devkit R-356). scripts/verify.sh defaults to
+# the same path for a run outside make. Under GitHub Actions setup-go owns
+# GOCACHE, and verify.sh refuses any other.
 #
-# The toolchain is pinned the same way: GOTOOLCHAIN is go.mod's version, the
+# The toolchain is pinned below: GOTOOLCHAIN is go.mod's version, the
 # one CI runs, so a host Go upgraded past it (brew's go1.27, 2026-10-27) does
 # not bring its own gofmt into a gate.
+# devkit's seed (standards/make.md §2, devkit-adoption-2026-12): the verbs' lists, then the
+# kit fragments. The fragments set the Go caches (LR-20), so this file pins none; a checkout
+# with no mk/ (the public projection) includes nothing.
+.DEFAULT_GOAL := help
+CHECK_EXTRA := harness-present    # every tier runs these; devkit fragments append
+CHECK_FULL :=     # check-full only: whole-tree suites no path selects
+LINT_ALL :=       # `make lint`: your own lint goals (static analysis only, no test)
+FMT_ALL :=        # `make fmt`: your own format-in-place goals
+CHECK_DOCKER :=   # check-docker: the container parity suite; empty on purpose, the parity container is its own docker target
+# kit-e2e reads E2E_DIR: web/ holds package.json and the one tracked playwright.config.mjs (LR-21).
+# No trailing comment on the value line: make would keep the spaces before it in the path.
+E2E_DIR := web
+# What the browser specs' app under test is made of (standards/speed.md#e2e-inputs): the Go tree the spec
+# builds and runs (`go build ./cmd/a2a`, `a2a html --demo`) with everything it embeds, and the site the preview
+# serves, from the scripts and sources web/scripts/generate-content.mjs reads. Space-separated git glob pathspecs;
+# `export` is what makes it reach scripts/kit/e2e.sh. Wider is safe, narrower is a missed rerun.
+export KIT_E2E_INPUTS := go.mod go.sum cmd/** internal/** schemas/** skill/** space-template/** releasenotes/** ui/** SECURITY.md scripts/install.sh web/astro.config.mjs web/package.json web/package-lock.json web/playwright.config.mjs web/content/** web/design-source/** web/public/** web/scripts/** web/src/** web/tests/**
+# The ship gate, the second of the six steps in docs/runbooks/release.md: `make check-release` runs `check` plus these.
+KIT_CRITICAL += release-check
+-include mk/*.mk
+
+# The pinned Playwright image has no go, and the visual-contract spec runs the a2a CLI (`a2a html --demo`). Before the kit's
+# e2e goals, the host builds a linux binary for the image's arch (docker's server arch: the image runs native) into the
+# mounted repo; web/playwright.config.mjs hands it to the specs as A2A_VERIFY_BINARY (the container's env list is the
+# kit's, so the config is the project-side way in). `.artifacts/` is ignored; `linux-cli` is not named e2e* on purpose
+# (e2e% types as a heavy goal).
+E2E_LINUX_CLI := .artifacts/e2e/a2a-linux
+e2e kit-e2e-test: linux-cli
+linux-cli: ## Build the a2a CLI for the browser image (linux, docker's arch) into .artifacts/e2e/ (needs docker, go)
+	@arch="$$(docker version --format '{{.Server.Arch}}')" && test -n "$$arch" && CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -buildvcs=false -o $(E2E_LINUX_CLI) ./cmd/a2a
+
 ifneq ($(GITHUB_ACTIONS),true)
 A2A_MAIN_CHECKOUT := $(patsubst %/.git,%,$(filter %/.git,$(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)))
 ifneq ($(A2A_MAIN_CHECKOUT),)
-export GOCACHE := $(A2A_MAIN_CHECKOUT)/.a2a/cache/go/build
 A2A_TOOLS_BIN := $(A2A_MAIN_CHECKOUT)/.a2a/tools/bin
 endif
 A2A_GO_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod 2>/dev/null)
@@ -72,18 +102,20 @@ export GOTOOLCHAIN := go$(A2A_GO_VERSION)
 endif
 endif
 
-.PHONY: web-dist site-check site-check-teeth publish-teeth flaky-scan check check-docker lane-run-docker test check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint epic-drift operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+help: ## List targets
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk -F':.*## ' '{printf "  %-20s %s\n", $$1, $$2}'
 
-# ONE list, consumed by both `check` (the ceiling) and `check-validators` (the
+.PHONY: linux-cli web-dist site-check site-check-teeth publish-teeth flaky-scan help check check-full check-docker ceiling-check harness-present projection-contract container-check lane-run-docker test-scoped check-validators ci-parity ci-parity-audit ci-parity-docker frozen-allowlist lane lane-run lane-declarations web-quality error-codes _print-repo-gates _print-repo-gates-slow dashboard-template-drift dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations feedback-corpus spec-verify-refs feedback-sync view-vocabulary pendency-uniqueness notify-workflow notify-secrets notify-selector-coverage mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow error-codes loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster prose-coverage release-notes-freshness release-record roadmap-release-decisions provider-tier-deferral unmeasured-reach space-template-baseline space-template-baseline-check readme-lint classify-guard workflow-lint gosec-scope harness-check _harness-check coverage vulncheck release-preflight release-postflight projection release-check release-check-dry release-carry live-e2e live-e2e-evidence logic-e2e install deliver tools import-rule-coverage cross-layer-test-import-ceiling verdict-exit-mapping harness-roster plugin-manifests
+
+# ONE list, consumed by both `ceiling-check` (the ceiling) and `check-validators` (the
 # static lane). Two hand-kept copies of a gate list drift, and the drift is
 # invisible: a copy quietly stops running a gate while still printing green.
 #
 # classify-guard + workflow-lint are PRODUCT gates (always run, committed public).
-# feature-lint/epic-drift are PRIVATE harness gates: their scripts live under
-# the mate-managed harness (scripts/check-feature-lint.sh, .agents/scripts/
-# epic_docs_drift.sh) and are absent on a public checkout — each target below
-# presence-gates itself so `make check` never hard-fails on their absence.
-REPO_GATES := ci-parity-audit frozen-allowlist lane-declarations classify-guard workflow-lint gosec-scope readme-lint dashboard-cards dashboard-derivation feature-lint epic-drift operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations dashboard-props notify-workflow notify-secrets mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster release-notes-freshness release-record roadmap-release-decisions runner-economics space-template-baseline-check unmeasured-reach import-rule-coverage verdict-exit-mapping harness-roster plugin-manifests view-vocabulary card-content provider-tier-deferral spec-verify-refs error-codes notify-selector-coverage feedback-corpus prose-coverage cross-layer-test-import-ceiling pendency-uniqueness
+# feature-lint is a PRIVATE harness gate: its script (scripts/check-feature-lint.sh)
+# is stripped at publish and absent on a public checkout — its target below
+# presence-gates itself so `make ceiling-check` never hard-fails on its absence.
+REPO_GATES := ci-parity-audit frozen-allowlist lane-declarations classify-guard workflow-lint gosec-scope readme-lint dashboard-cards dashboard-derivation feature-lint operational-confidence-guard event-writer-receipts contract-carried-set work-checkpoint-schema operational-projection-single-source localserver-readonly-routes skill-citations cross-surface-citations dashboard-props notify-workflow notify-secrets mcp-schema-decodable refusal-ratchet vocabulary-carriers deadcode-ceiling discard-ceiling release-note-detect render-ledger usage-workflow loop-coverage human-gates pipefail-early-exit loop-reachability prose-roster release-notes-freshness release-record roadmap-release-decisions runner-economics space-template-baseline-check unmeasured-reach import-rule-coverage verdict-exit-mapping harness-roster plugin-manifests view-vocabulary card-content provider-tier-deferral spec-verify-refs error-codes notify-selector-coverage feedback-corpus prose-coverage cross-layer-test-import-ceiling pendency-uniqueness
 # REPO_GATES_SLOW is a COST list, not a membership list (release-speed P2, spec
 # 02 T1): the ten gates whose host medians sum to ~370 s of the static block's
 # ~450 s. They sit at the tail of REPO_GATES and run as the static block's second
@@ -103,7 +135,7 @@ check-validators: ## The static block: build-cli, gofmt, vet, golangci-lint, the
 lane: ## PRINT the lane this working tree's changes can actually reach, with each phase's reason and measured median. Optional: LANE_FILES="a b c".
 	@bash scripts/verify.sh lane
 
-lane-run: ## RUN that derived lane. NOT the ceiling — a release still runs `make check` (spec 12 J5). Optional: LANE_FILES="a b c".
+lane-run: ## RUN that derived lane. NOT the ceiling — a release still runs `make ceiling-check` (spec 12 J5). Optional: LANE_FILES="a b c".
 	@bash scripts/verify.sh lane-run
 
 # The strict form, for CI. `lane-run` on an EMPTY changed set prints a friendly
@@ -120,12 +152,36 @@ lane-run-strict: ## RUN the derived lane, refusing an empty or unresolvable inpu
 # path instead of silently skipping it. The ceiling was once made the gate for
 # every commit and recreated the exact docs-only waste P12 built derivation to
 # remove. The convention carries the cadence at the point of use.
-check: ## THE CEILING — project-owned cache + one CLI artifact + static and Go gates.
-	@echo "check: THE CEILING (~15 min) — the ship/release gate. Ordinary commit? Run \`make lane-run\`."
+check: $(CHECK_EXTRA) ## Light gate: kit gates + what config/check-map selects from the changed paths
+check-full: KIT_TIER := full
+check-full: $(CHECK_EXTRA) $(CHECK_FULL) ## Full local gate: every mapped target over the whole tree, once
+check-docker: KIT_TIER := full
+check-docker: kit-docker-need check-full $(KIT_WAIT) $(CHECK_DOCKER) ## Docker parity gate: check-full + CHECK_DOCKER
+
+# The ceiling's own name. devkit owns the word `check` once its template is
+# rendered (devkit-adoption-2026-12 LR-3): `make check` is the light tier, and the ceiling
+# runs under this name. `config/check-map` names it an `@goal`, so `make check-full` runs it
+# once per tree content.
+ceiling-check: ## THE CEILING — project-owned cache + one CLI artifact + static and Go gates.
+	@echo "ceiling-check: THE CEILING (~15 min) — the ship/release gate. Ordinary commit? Run \`make lane-run\`."
 	@bash scripts/verify.sh full
 
-test: ## Scoped race test through the owned environment. Optional: A2A_VERIFY_TEST_RUN=Regex A2A_VERIFY_TEST_COUNT=N A2A_VERIFY_TEST_VERBOSE=1 (adds -v) A2A_VERIFY_TEST_TAGS=livee2e (one tagged path).
-	@test -n "$(PKG)" || { echo "test: set PKG, e.g. make test PKG=./internal/cache/..."; exit 2; }
+# A kit-less `make check` must refuse, never pass. This Makefile is public and `help` lists `check`, but
+# devkit's light tier lives in mk/, which the public projection strips: without it the seed's `check:` has
+# no recipe and no prerequisite, and `make check` prints "Nothing to be done" and exits 0, a green that ran
+# nothing. CHECK_EXTRA is the seed's list of what every tier runs, so `check` and `check-full` (and
+# `check-docker` through it) reach this goal and the verbs keep their seed shape. The test is at run time,
+# in a recipe, and not an `ifeq` on mk/: no branch is hidden from `make -pRrq`. In the private tree the
+# file exists and the goal does nothing. check-projection.sh proves the refusal in its projection.
+harness-present:
+	@if [ ! -f mk/kit-core.mk ]; then \
+	  echo "make check is devkit's light tier, and this checkout has no devkit (mk/kit-core.mk is absent, as in the public repository)."; \
+	  echo "The gate of a public checkout is the ceiling: run make ceiling-check, the one public CI runs."; \
+	  exit 2; \
+	fi
+
+test-scoped: ## Scoped race test through the owned environment. PKG=./internal/cache/... Optional: A2A_VERIFY_TEST_RUN=Regex A2A_VERIFY_TEST_COUNT=N A2A_VERIFY_TEST_VERBOSE=1 (adds -v) A2A_VERIFY_TEST_TAGS=livee2e (one tagged path).
+	@test -n "$(PKG)" || { echo "test-scoped: set PKG, e.g. make test-scoped PKG=./internal/cache/..."; exit 2; }
 	@bash scripts/verify.sh test $(PKG)
 
 # What a skill edit can break on the site, at the commit that makes it. The site is
@@ -146,7 +202,7 @@ web-dist: ## The site built from the skill, with its unit suite and budgets. A s
 	fi; \
 	npm --prefix web run check
 
-# The web lane. Deliberately NOT in REPO_GATES: `make check` stays byte-identical
+# The web lane. Deliberately NOT in REPO_GATES: `make ceiling-check` stays byte-identical
 # (spec 12 J5) and the npm suite keeps its own entry. It exists as a target so the
 # lane the repo already HAS gets one declared home the derivation can find —
 # without it, deleting check-convention.md's hand-maintained table would make this
@@ -155,7 +211,7 @@ web-dist: ## The site built from the skill, with its unit suite and budgets. A s
 # same web lane; CI invokes both only after its filtered job has installed Node.
 # skill/** is web-dist's input, not this gate's: see the block above that target.
 # TWO WAYS THIS GATE USED TO NOT MEASURE, AND ONLY ONE OF THEM WAS RED
-# (release-cost-2026-08 P3, and both are named in release.md step 8).
+# (release-cost-2026-08 P3, and both are named in release-public.md step 8).
 #
 #   * ABSENT `web/node_modules` printed "skip" and EXITED ZERO. A release step
 #     whose answer is "I could not run" answered "fine". That is the class the
@@ -176,7 +232,7 @@ web-dist: ## The site built from the skill, with its unit suite and budgets. A s
 #   ui/**
 #   internal/html/template.html
 #   scripts/dashboard-template-drift.sh
-web-quality: ## The web stack's own quality gate (npm). NOT part of `make check` — run when web/** or ui/** changed.
+web-quality: ## The web stack's own quality gate (npm). NOT part of `make ceiling-check` — run when web/** or ui/** changed.
 	@if [ ! -d web/node_modules ]; then \
 	  bash scripts/lib/gate-lib.sh --unmeasured "web-quality: web/node_modules is absent, so NOTHING was measured — not a11y, not Lighthouse, not the dashboard template drift. This is NOT a pass. Run 'npm --prefix web ci' and try again."; \
 	fi; \
@@ -250,7 +306,7 @@ workflow-lint: ## Every GitHub Action `uses:` must be SHA-pinned (defeats tag-hi
 	  exit 1; \
 	fi; \
 	echo "workflow-lint: every explicit go-version matches go.mod ($$gomod_go)."
-	@test "$$(grep -Fc "if: github.repository == 'ydnikolaev/a2ahub'" .github/workflows/codeql.yml)" -eq 4 || { echo "workflow-lint: FAIL — all four CodeQL execution steps must remain public-repository-only"; exit 1; }
+	@test "$$(grep -Fxc "    if: github.repository == 'ydnikolaev/a2ahub'" .github/workflows/codeql.yml)" -eq 1 || { echo "workflow-lint: FAIL — the CodeQL job must carry the public-repository guard at job level (it runs no step on the private repository)"; exit 1; }
 # AN ABSENT TOOL IS NEVER A FINDING (release-cost-2026-08 P3). This said FAIL,
 # which claims the workflows were linted and found wanting; what actually
 # happened is that nothing was linted. Same rule the gate next door already
@@ -434,10 +490,10 @@ prose-coverage: ## Every command, MCP tool and derived read-surface field the bi
 loop-reachability: ## Every Concepts/Reference/Authoring manifest page is reachable from loops.md alone, transitively (P7 AC5).
 	@bash scripts/check-loop-reachability.sh
 
-coverage: ## Same one-artifact race/coverage path as `check`, without static/vet/lint phases.
+coverage: ## Same one-artifact race/coverage path as `ceiling-check`, without static/vet/lint phases.
 	@bash scripts/verify.sh coverage
 
-npm-audit: ## `npm audit` over every npm tree, failing on high/critical. Needs network — NOT in `check`, same reason as vulncheck.
+npm-audit: ## `npm audit` over every npm tree, failing on high/critical. Needs network — NOT in `ceiling-check`, same reason as vulncheck.
 	@for tree in web integrations/vscode; do \
 	  if [ -f "$$tree/package.json" ]; then \
 	    printf 'npm-audit: %s … ' "$$tree"; \
@@ -464,7 +520,7 @@ npm-audit: ## `npm audit` over every npm tree, failing on high/critical. Needs n
 # defect. This is the same seam as the site-deploy assertion below it — both
 # need network, both answer "is it safe to cut", and this target is where that
 # question already lives.
-release-preflight: vulncheck npm-audit ## MUST pass before cutting a release tag: no NEW called vulnerabilities + version free on the release remote + every space-template reusable pin resolves to a tag that carries the workflow. Needs network — NOT in `check`. Usage: make release-preflight VERSION=v0.6.0
+release-preflight: vulncheck npm-audit ## MUST pass before cutting a release tag: no NEW called vulnerabilities + version free on the release remote + every space-template reusable pin resolves to a tag that carries the workflow. Needs network — NOT in `ceiling-check`. Usage: make release-preflight VERSION=v0.6.0
 	@test -n "$(VERSION)" || { echo "release-preflight: set VERSION, e.g. make release-preflight VERSION=v0.6.0"; exit 2; }
 	@bash scripts/check-roadmap-release-decisions.sh "$(VERSION)"
 	@bash scripts/release-preflight.sh "$(VERSION)"
@@ -519,11 +575,23 @@ release-check-dry: ## Rehearse `release-check`: print its members, the derived m
 release-carry: ## Carry a full release-check receipt across commits that change no shipped byte: re-run every private-tree question on HEAD, write .a2a/release-gate/<HEAD>.carry.json (release-speed P8). Refuses, naming the paths, when a shipped byte differs.
 	@bash scripts/ci-parity.sh --carry
 
-projection: ## Judge the SHIPPED suite against a faithful public projection (release-loop-2026-08 P3, presence-gated). A `make release-check` member (R-1, D-041); not in `check`: it RUNS the ceiling, so membership would make the ceiling run the ceiling.
+projection: ## Judge the SHIPPED suite against a faithful public projection (release-loop-2026-08 P3, presence-gated). A `make release-check` member (R-1, D-041); not in `ceiling-check`: it RUNS the ceiling, so membership would make the ceiling run the ceiling.
 	@if [ -f scripts/check-projection.sh ]; then \
 	  bash scripts/check-projection.sh; \
 	else \
 	  echo "projection: skip — scripts/check-projection.sh absent (public checkout); there is nothing to project inside a projection."; \
+	fi
+
+# The projection's command-set contract against ci.yml's `check` job, text only (a second). `projection` reads it
+# first, but it runs only in `release-check`: a ci.yml edit would stale the block with no red until the next
+# release. config/check-map selects this goal from a `.github/workflows` edit (and from an edit of the script
+# that holds the block), so `make check` in the lane that makes the edit sees the red. It is no lane phase: a
+# lane-inputs declaration would make internal/lane read the whole script as this phase's reads.
+projection-contract: ## Read the projection's command-set contract against ci.yml's `check` job (text only, presence-gated; a `.github/workflows/ci.yml` edit selects it).
+	@if [ -f scripts/check-projection.sh ]; then \
+	  bash scripts/check-projection.sh --contract-only; \
+	else \
+	  echo "projection-contract: skip — scripts/check-projection.sh absent (public checkout); there is no contract to read."; \
 	fi
 
 # THE TWO UNMEASURED PATHS BELOW GO THROUGH gate-lib, and until 2026-08-23 they
@@ -544,7 +612,7 @@ projection: ## Judge the SHIPPED suite against a faithful public projection (rel
 # `gate_unmeasured` emits `::error::UNMEASURED: …` on stdout under
 # GITHUB_ACTIONS and plain text otherwise, which is the only channel that
 # survives: a step has two outcomes and make collapses exit 3 into its own 2.
-vulncheck: ## govulncheck ./... gated by .govulncheck-allow.txt (NEW called vuln reds; accepted stays green). Needs network — NOT in `check`.
+vulncheck: ## govulncheck ./... gated by .govulncheck-allow.txt (NEW called vuln reds; accepted stays green). Needs network — NOT in `ceiling-check`.
 	@command -v govulncheck >/dev/null 2>&1 || \
 	  bash scripts/lib/gate-lib.sh --unmeasured "vulncheck: govulncheck is not on PATH, so NO SCAN RAN. This is a fact about the runner, not about the code — it is NOT a clean scan and NOT a finding. Install it: go install golang.org/x/vuln/cmd/govulncheck@latest"
 	@out=$$(govulncheck ./... 2>&1); rc=$$?; \
@@ -557,14 +625,14 @@ vulncheck: ## govulncheck ./... gated by .govulncheck-allow.txt (NEW called vuln
 	if [ -n "$$new" ]; then printf '%s\n' "$$out"; echo; echo "vulncheck: FAIL — NEW vulnerabilities (not in .govulncheck-allow.txt):$$new"; exit 1; fi; \
 	if [ -n "$$found" ]; then echo "vulncheck: OK — only accepted vulns present:$$(printf '%s' "$$found" | tr '\n' ' ' | sed 's/^/ /')"; else echo "vulncheck: OK — no called vulnerabilities"; fi
 
-live-e2e: ## THE LIVE TIER: exact public candidate against real GitHub. Launch via docs/runbooks/live-e2e/candidate.sh; requires explicit candidate root/SHA/tree/tag/floor/check-log plus two identities. NEVER in `check` or a merge gate. Narrowed family/cell runs always exit non-zero.
+live-e2e: ## THE LIVE TIER: exact public candidate against real GitHub. Launch via docs/runbooks/live-e2e/candidate.sh; requires explicit candidate root/SHA/tree/tag/floor/check-log plus two identities. NEVER in `ceiling-check` or a merge gate. Narrowed family/cell runs always exit non-zero.
 	@bash scripts/verify.sh live
 
 live-e2e-evidence: ## VG-OC-24 release gate. Usage: make live-e2e-evidence EVIDENCE=path/to/evidence.json
 	@test -n "$(EVIDENCE)" || { echo "live-e2e-evidence: set EVIDENCE to the exact candidate's manifest"; exit 2; }
 	@bash scripts/check_live_e2e_evidence.sh "$(EVIDENCE)"
 
-logic-e2e: ## THE LOGIC LANE inner loop: TestLogicMatrix + its 3 siblings (spec 09) — no credentials, no network, no candidate. Also runs inside `make check`; use this to iterate on one scenario without the whole ceiling.
+logic-e2e: ## THE LOGIC LANE inner loop: TestLogicMatrix + its 3 siblings (spec 09) — no credentials, no network, no candidate. Also runs inside `make ceiling-check`; use this to iterate on one scenario without the whole ceiling.
 	@bash scripts/verify.sh logic-e2e
 
 tools: ## Install the golangci-lint CI pins (ci.yml) into the main checkout's .a2a/tools/bin; verify lints only with it. Needs the network.
@@ -700,23 +768,6 @@ space-template-baseline-check: ## The space template's write floor and its workf
 space-template-baseline: ## Move the space template's floor AND workflow pins to the release just tagged, from one derived version. Refuses an unpublished tag.
 	@bash scripts/bump-space-template.sh
 
-# The claim lives HERE, on the tracked recipe, for the same reason the
-# feedback-corpus block above gives at length: this gate is untracked AND
-# stripped, so a claim written inside it is invisible to CI, to a public
-# checkout and to the release candidate. Only the opaque-read note stays
-# with the script, since the constructs it describes are there.
-# lane-inputs: ALWAYS
-# lane-reason: check A runs `git log --no-merges --format=...` with NO pathspec and judges commit SUBJECT LINES, not the files a commit touched — any commit anywhere in history can flip the verdict regardless of which paths it changed
-# lane-claims:
-#   docs/status.md
-#   docs/features/**/tracker.yaml
-epic-drift: ## An epic's committed docs (status.md stamp, receipts) must match its tracker (private harness gate, presence-gated).
-	@if [ -f .agents/scripts/epic_docs_drift.sh ]; then \
-	  bash .agents/scripts/epic_docs_drift.sh; \
-	else \
-	  echo "epic-drift: skip — .agents/scripts/epic_docs_drift.sh absent (public checkout)."; \
-	fi
-
 operational-confidence-guard: ## P0 IDs/history/DAG/v1-byte/boundary invariants.
 	@bash scripts/check-operational-confidence.sh
 
@@ -752,7 +803,7 @@ localserver-readonly-routes: ## Local HTTP exposes only the frozen read-only rou
 #   in CI's order. A ship gate, never a commit gate, and a PHASE of
 #   `make release-check` rather than a step anyone sequences: the same
 #   classification `ci-parity-docker` and `release-check` already carry.
-ci-parity: ## Run exactly what CI runs, locally, in CI's order (the thing `make check` alone does NOT do).
+ci-parity: ## Run exactly what CI runs, locally, in CI's order (the thing `make ceiling-check` alone does NOT do).
 	@bash scripts/ci-parity.sh --run
 
 ci-parity-audit: ## Refuse when a CI command is executed by no local step and carries no written excuse.
@@ -768,8 +819,8 @@ lane-run-docker: ## The commit lane in the parity container: same phases, 356 s 
 
 # lane-inputs: NEVER
 # lane-reason: it runs the ceiling itself in another place, so no diff may select it
-check-docker: ## `make check` in the parity container (release-speed Q6). Main checkout only; `make deliver` accepts its verdict.
-	@bash scripts/ci-parity-docker.sh make check
+container-check: ## `make ceiling-check` in the parity container (release-speed Q6). Main checkout only; `make deliver` accepts its verdict.
+	@bash scripts/ci-parity-docker.sh make ceiling-check
 
 # lane-inputs: NEVER
 # lane-reason: it fetches `public/main` to define the overlay it judges, so it
@@ -777,7 +828,7 @@ check-docker: ## `make check` in the parity container (release-speed Q6). Main c
 #   It is the SITE PUBLISH's own gate, reached by its own target and by
 #   `publish-to-public.sh --site`, never by a commit lane.
 #   PRESENCE-GATED, and the guard is not decoration: this script is
-#   PRIVATE_ONLY and the publisher strips it, so `make check` inside a public
+#   PRIVATE_ONLY and the publisher strips it, so `make ceiling-check` inside a public
 #   projection reaches a declared phase whose script is gone and the lane
 #   derivation's honesty pass REFUSES THE WHOLE LANE rather than that one gate.
 #   Found by `make projection` inside the v0.25.6 ship gate — the first release
@@ -813,7 +864,7 @@ site-check-teeth: ## site-check's own self-tests. Private harness gate, presence
 
 # The gates' own teeth are reachable from a diff, and until 2026-08-12 they
 # were not. check-convention.md said "`make lane` selects it for you"; it did
-# not, because this recipe carried no declaration at all — and `make check` does
+# not, because this recipe carried no declaration at all — and `make ceiling-check` does
 # not run them either (the ceiling is `verify.sh full`; this is `verify.sh
 # harness`, a different mode). So a change to a gate's OWN logic selected
 # nothing that would exercise it, and the only thing standing between a broken
@@ -855,9 +906,9 @@ harness-check: ## Run the gates' --teeth self-tests (harness gates are private/p
 # after that script's absence had already broken a public checkout.
 # check-dashboard-props.sh and check-card-content.sh are both on the
 # publisher's STRIP list and never got one: v0.24.0's THIRD candidate died in
-# CI with `Error 127` on the first of them, on a tree whose own `make check`
-# was green — because the retired `candidate.sh --check-only` ran only `make check` and CI runs
-# `make check` AND this target.
+# CI with `Error 127` on the first of them, on a tree whose own `make ceiling-check`
+# was green — because the retired `candidate.sh --check-only` ran only `make ceiling-check` and CI runs
+# `make ceiling-check` AND this target.
 #
 # An ABSENT tooth is announced and skipped. A PRESENT tooth that fails still
 # fails. Adding a script to either list below inherits the guard, so the next
@@ -921,7 +972,6 @@ HARNESS_TEETH := \
   scripts/check-feedback-corpus.sh \
   scripts/check-spec-verify-refs.sh \
   scripts/check-feature-lint.sh \
-  .agents/scripts/epic_docs_drift.sh \
   scripts/check-skill-citations.sh \
   scripts/check-cross-surface-citations.sh \
   scripts/check-operational-confidence.sh \

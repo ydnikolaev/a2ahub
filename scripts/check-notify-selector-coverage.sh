@@ -19,7 +19,7 @@
 # The universe (kind names, state names) is DERIVED from the real binary's
 # `a2a __catalog --vocabulary --json` — never hand-listed here — so a kind
 # or state fold gains is scanned for immediately, with no edit to this
-# file. Parsed with awk/sed/grep, not jq (jq is not a `make check`
+# file. Parsed with awk/sed/grep, not jq (jq is not a `make ceiling-check`
 # dependency — the check-view-vocabulary.sh precedent).
 #
 # AC-11's own written reason (the P5 funnel-guard note — a verb's own

@@ -29,7 +29,7 @@
 # file's `surfaces:` list reds here, rather than silently deriving zero
 # field: members for it.
 #
-# Parsed with grep/sed/awk, not jq — jq is not a dependency of `make check`
+# Parsed with grep/sed/awk, not jq — jq is not a dependency of `make ceiling-check`
 # (the `check-view-vocabulary.sh` precedent, restated by every sibling gate
 # that reads docs-manifest.json/loop-phases.yaml this way).
 #

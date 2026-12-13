@@ -50,6 +50,57 @@ needs_notes() {
   esac
 }
 
+# The product pathspec: what run_check's git log judges, and what comment_only
+# re-reads per commit. One definition, so the two cannot drift apart.
+PRODUCT_PATHSPEC=(
+  internal/ cmd/ schemas/ space-template/ skill/
+  ':(exclude)internal/livee2e/'
+  ':(exclude)internal/lane/'
+  ':(exclude)internal/e2e/'
+  ':(exclude,glob)**/testdata/**'
+  ':(exclude,glob)**/*_test.go'
+)
+
+# comment_only COMMIT — succeeds only when every line COMMIT adds or removes
+# under the product pathspec is, in a *.go file, a `//` comment line or blank
+# (LR-23): a comment-only diff changes nothing a user can observe. Anything
+# else — code, a non-.go file, a block-comment line, a compiler directive
+# (//go:..., // +build, //line, //export), a rename, a mode change, a binary
+# file, an empty diff — fails, so the commit stays counted. When unsure, count.
+comment_only() {
+  local line body in_go=0 in_header=0 saw=0
+  while IFS= read -r line; do
+    if [ "$in_header" -eq 1 ]; then
+      case "$line" in
+        @@*) in_header=0 ;;
+        index\ *|---\ *|+++\ *|new\ file\ mode*|deleted\ file\ mode*) ;;
+        *) return 1 ;;
+      esac
+      continue
+    fi
+    case "$line" in
+      diff\ --git\ *)
+        in_header=1
+        in_go=0
+        case "$line" in *.go) in_go=1 ;; esac
+        [ "$in_go" -eq 1 ] || return 1
+        ;;
+      @@*) ;;
+      [+-]*)
+        body="${line#[+-]}"
+        body="${body#"${body%%[![:space:]]*}"}"
+        case "$body" in
+          //go:*|//line\ *|//export\ *|//+build*|//\ +build*) return 1 ;;
+          ''|//*) saw=1 ;;
+          *) return 1 ;;
+        esac
+        ;;
+      *) return 1 ;;
+    esac
+  done < <(git -C "$ROOT" show --format= -U0 --no-renames --no-ext-diff --no-color "$1" -- "${PRODUCT_PATHSPEC[@]}")
+  [ "$saw" -eq 1 ]
+}
+
 run_check() {
   local newest anchor
   newest="$(latest_notes_file)"
@@ -69,7 +120,7 @@ run_check() {
   local uncovered=""
   while IFS=$'\t' read -r commit subject; do
     [ -n "$commit" ] || continue
-    if needs_notes "$subject"; then
+    if needs_notes "$subject" && ! comment_only "$commit"; then
       uncovered+="${commit}"$'\t'"${subject}"$'\n'
     fi
   done < <(
@@ -125,13 +176,11 @@ run_check() {
     # `*_test.go` above already covered most fixtures. What it missed is
     # exactly the ones that are NOT Go source — goldens, txtar scripts, JSON
     # and YAML fixtures — which is most of what testdata/ holds.
-    git -C "$ROOT" log "$anchor..HEAD" --format='%H%x09%s' -- \
-      internal/ cmd/ schemas/ space-template/ skill/ \
-      ':(exclude)internal/livee2e/' \
-      ':(exclude)internal/lane/' \
-      ':(exclude)internal/e2e/' \
-      ':(exclude,glob)**/testdata/**' \
-      ':(exclude,glob)**/*_test.go'
+    #
+    # Comment-only commits (LR-23): a feat/fix/perf commit whose every changed
+    # line under this pathspec is a Go `//` comment line is filtered out by
+    # comment_only in the loop above, not here — it needs the diff, not the path.
+    git -C "$ROOT" log "$anchor..HEAD" --format='%H%x09%s' -- "${PRODUCT_PATHSPEC[@]}"
   )
 
   if [ -n "$uncovered" ]; then
@@ -366,7 +415,64 @@ run_teeth() {
     exit 1
   fi
 
-  echo "release-notes-freshness --teeth: uncovered fix reds with id; notes touch greens; docs/chore stay green; breaking commit reds; livee2e-only greens; livee2e+product reds; lane-only greens; lane+product reds; e2e-only greens; e2e+product reds; test-only greens; test+product reds; testdata-only greens; testdata+product reds."
+  # Comment-only commits (LR-23). Re-anchor first: the assertion above left the
+  # fixture red, and these are about what a comment-only commit does to a GREEN
+  # gate.
+  printf '%s\n' 'version: "0.6.0"' >"$tmp/releasenotes/0.6.0.yaml"
+  git -C "$tmp" add releasenotes/0.6.0.yaml
+  git -C "$tmp" commit -q -m 'docs: author 0.6.0 release notes'
+  if ! ROOT="$tmp" bash "$SCRIPT_ABS" _internal-check >/dev/null; then
+    echo "release-notes-freshness --teeth: FAILED — the fourth re-anchor did not green the gate." >&2
+    exit 1
+  fi
+
+  printf '%s\n' '// widget holds the widget.' 'package widget' 'const Fixed = true' >"$tmp/internal/widget/widget.go"
+  git -C "$tmp" add internal/widget/widget.go
+  git -C "$tmp" commit -q -m 'chore(widget): add a doc comment'
+  printf '%s\n' '// widget holds the widgets.' 'package widget' 'const Fixed = true' >"$tmp/internal/widget/widget.go"
+  git -C "$tmp" add internal/widget/widget.go
+  git -C "$tmp" commit -q -m 'fix(widget): reword a comment'
+  if ! ROOT="$tmp" bash "$SCRIPT_ABS" _internal-check >/dev/null 2>&1; then
+    echo "release-notes-freshness --teeth: FAILED — a comment-only fix demanded release notes." >&2
+    exit 1
+  fi
+
+  # ...but only when EVERY changed line is a comment: a comment edit next to a
+  # code edit in the same file still reds.
+  printf '%s\n' '// widget holds the widget set.' 'package widget' 'const Fixed = false' >"$tmp/internal/widget/widget.go"
+  git -C "$tmp" add internal/widget/widget.go
+  git -C "$tmp" commit -q -m 'fix(widget): reword a comment and flip a constant'
+  bad_commit="$(git -C "$tmp" rev-parse --short=12 HEAD)"
+  out="$(ROOT="$tmp" bash "$SCRIPT_ABS" _internal-check 2>&1)"
+  rc=$?
+  if [ "$rc" -eq 0 ] || ! grep -q "$bad_commit" <<<"$out"; then
+    echo "release-notes-freshness --teeth: FAILED — a commit editing a comment AND code stayed green:" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+
+  # Re-anchor, then: a non-.go file is never a comment, whatever its type.
+  printf '%s\n' 'version: "0.7.0"' >"$tmp/releasenotes/0.7.0.yaml"
+  git -C "$tmp" add releasenotes/0.7.0.yaml
+  git -C "$tmp" commit -q -m 'docs: author 0.7.0 release notes'
+  if ! ROOT="$tmp" bash "$SCRIPT_ABS" _internal-check >/dev/null; then
+    echo "release-notes-freshness --teeth: FAILED — the fifth re-anchor did not green the gate." >&2
+    exit 1
+  fi
+  mkdir -p "$tmp/skill/widget"
+  printf '%s\n' '# a skill line' >"$tmp/skill/widget/SKILL.md"
+  git -C "$tmp" add skill/widget/SKILL.md
+  git -C "$tmp" commit -q -m 'feat(skill): teach the widget skill a new step'
+  bad_commit="$(git -C "$tmp" rev-parse --short=12 HEAD)"
+  out="$(ROOT="$tmp" bash "$SCRIPT_ABS" _internal-check 2>&1)"
+  rc=$?
+  if [ "$rc" -eq 0 ] || ! grep -q "$bad_commit" <<<"$out"; then
+    echo "release-notes-freshness --teeth: FAILED — a non-.go skill feat stayed green:" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+
+  echo "release-notes-freshness --teeth: uncovered fix reds with id; notes touch greens; docs/chore stay green; breaking commit reds; livee2e-only greens; livee2e+product reds; lane-only greens; lane+product reds; e2e-only greens; e2e+product reds; test-only greens; test+product reds; testdata-only greens; testdata+product reds; comment-only fix greens; comment+code fix reds; non-.go skill feat reds."
 }
 
 case "${1:-check}" in

@@ -58,7 +58,7 @@ var (
 	// not "nothing configured", so it deliberately does NOT wrap
 	// ErrCredentialUnresolved: a caller that treats a missing credential as a
 	// normal case (feedback's local inbox, D-039) must still refuse this one
-	// (AGENTS.md anti-pattern #22, local-space-2026-10 spec 08 US-4).
+	// (go-conventions.md anti-pattern #22, local-space-2026-10 spec 08 US-4).
 	ErrCredentialCommandFailed = errors.New("space: credential command failed")
 
 	// ErrMissingVerb is returned when a SubmitRequest names no verb. The

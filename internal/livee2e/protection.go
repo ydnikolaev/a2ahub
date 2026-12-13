@@ -5,7 +5,7 @@ package livee2e
 //
 // It is untagged on purpose — the same reason spacehealth.go and
 // probeenvelope.go are. Everything behind `//go:build livee2e` is invisible to
-// `make check`, and what needs checking here is not the HTTP call but the
+// `make ceiling-check`, and what needs checking here is not the HTTP call but the
 // AGREEMENT between two documents:
 //
 //	space-template/BRANCH-PROTECTION.md  — what an operator is told to apply
@@ -28,7 +28,7 @@ package livee2e
 //
 // It lives HERE rather than in provision_live.go so the untagged half of this
 // package can read it: a second const with the same value, one visible to
-// `make check` and one not, is the duplication this file exists to remove.
+// `make ceiling-check` and one not, is the duplication this file exists to remove.
 const requiredCheckContext = "a2a-validate / validate"
 
 // RepoSettingsBody is the repo-level settings the rig applies — the two that

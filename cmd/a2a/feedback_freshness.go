@@ -22,8 +22,8 @@ package main
 // own cwd, hubURL is an operator-configured env var or the hardcoded
 // canonicalFeedbackRepo constant.
 //
-// DEVIATION (reported, not silently worked around): `.golangci.yml`'s G204
-// exact-file allowlist does not yet include this file, and .golangci.yml is
+// DEVIATION (reported, not silently worked around): `.golangci.project.yml`'s G204
+// exact-file allowlist does not yet include this file, and .golangci.project.yml is
 // outside this wave's allowlist. The lead needs to add
 // `cmd/a2a/feedback_freshness.go` to that allowlist's G204 entry (same
 // rationale as the internal/lane/fsread.go row) before `make lint`/`make

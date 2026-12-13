@@ -38,7 +38,7 @@
 # the `git fetch` of the release remote. Everything after it is a pure local git
 # read of the fetched refs — which is exactly what `--teeth` exercises offline
 # against a fixture repo. Because it needs the network, this is NOT part of
-# `make check`; it is its own target, like `make vulncheck`.
+# `make ceiling-check`; it is its own target, like `make vulncheck`.
 #
 # Usage:
 #   bash scripts/release-preflight.sh v0.6.0        # before cutting v0.6.0
@@ -449,8 +449,19 @@ judge_pages_conclusion() { # $1 = conclusion ("" when unknown)
   esac
 }
 
-# assert_site_publishes: the website's own deploy workflow must be GREEN on
-# main before a release is cut.
+# site_run_query: the `gh run list` arguments, one per line, that read the
+# newest Pages run. One function so `assert_site_publishes` and `--teeth` read
+# the same arguments, and a blind read cannot come back unseen. The run is the
+# newest of ANY ref, on purpose: pages.yml deploys on a release tag or a
+# dispatch (FREE-PUSH), never on a push of main, and a tag run's head branch is
+# its tag, so a `--branch main` filter would see only dispatches or a run from
+# before that change and read a release's own deploy as missing.
+site_run_query() { # $1 = slug (owner/repo)
+  printf '%s\n' --repo "$1" --workflow=pages.yml --limit 1 --json conclusion --jq '.[0].conclusion // ""'
+}
+
+# assert_site_publishes: the website's own deploy workflow must have last
+# concluded green (its newest run, of any ref) before a release is cut.
 #
 # This gate exists because its absence cost four releases. `pages.yml` builds
 # and publishes the public site; it runs `npm run check` first and had been
@@ -461,15 +472,18 @@ judge_pages_conclusion() { # $1 = conclusion ("" when unknown)
 # of them.
 #
 # Nothing noticed, and the reasons are worth naming because each is a separate
-# hole: `make check` does not run the web lane at all (it is a hand-run
+# hole: `make ceiling-check` does not run the web lane at all (it is a hand-run
 # convention), the runbook's post-tag verification looked at the RELEASE —
-# assets, latest, body — and never at the site, and the tag-triggered Pages run
-# is cancelled by concurrency in favour of the main run that was failing.
+# assets, latest, body — and never at the site, and nobody read the Pages run
+# that was failing.
 #
 # Checked BEFORE the tag on purpose. A red site pipeline means the release you
-# are about to cut cannot reach the site, and that is knowable in advance.
+# are about to cut cannot reach the site, and that is knowable in advance. A
+# release's own tag push is the deploy now (nothing cancels it), so the newest
+# run read here is the last tag run or the last site dispatch.
 assert_site_publishes() { # $1 = repo (for gh --repo), unused when gh is absent
-  local slug conclusion
+  local slug conclusion site_arg
+  local -a site_args=()
   slug="${A2A_PUBLIC_SLUG:-ydnikolaev/a2ahub}"
 
   if ! command -v gh >/dev/null 2>&1; then
@@ -480,15 +494,17 @@ assert_site_publishes() { # $1 = repo (for gh --repo), unused when gh is absent
     return 1
   fi
 
-  conclusion="$(gh run list --repo "$slug" --workflow=pages.yml --branch main \
-    --limit 1 --json conclusion --jq '.[0].conclusion // ""' 2>/dev/null || true)"
+  while IFS= read -r site_arg; do
+    site_args+=("$site_arg")
+  done < <(site_run_query "$slug")
+  conclusion="$(gh run list "${site_args[@]}" 2>/dev/null || true)"
 
   if judge_pages_conclusion "$conclusion"; then
-    ok "release-preflight: the site's deploy workflow is green on main"
+    ok "release-preflight: the site's deploy workflow (pages.yml) last concluded green"
     return 0
   fi
 
-  fail "release-preflight: the site's deploy workflow (pages.yml on main) last concluded
+  fail "release-preflight: the site's deploy workflow (pages.yml, its newest run) last concluded
     '${conclusion:-unknown}'.
     Cutting now produces a tag and a GitHub Release that the public site never announces —
     it keeps serving whatever last deployed successfully. That is not hypothetical: four
@@ -941,6 +957,27 @@ teeth() {
       exit 1
     fi
   done
+
+  # The site read's ARGUMENTS, through site_run_query (FREE-PUSH): the newest
+  # Pages run of any ref. pages.yml deploys on a tag or a dispatch, and a tag
+  # run's head branch is its tag, so a `--branch` filter would make the read
+  # blind to a release's own deploy. Red at the base: the read carried
+  # `--branch main` inline, with nothing to tooth it.
+  site_query="$(site_run_query ydnikolaev/a2ahub)"
+  grep -qx -e '--workflow=pages.yml' <<<"$site_query" || {
+    echo "release-preflight --teeth: FAILED — the site read does not name --workflow=pages.yml: $site_query" >&2
+    exit 1
+  }
+  if grep -q -e '--branch' <<<"$site_query"; then
+    echo "release-preflight --teeth: FAILED — the site read filters by --branch, blind to a tag run: $site_query" >&2
+    exit 1
+  fi
+  site_query="$(site_run_query some-owner/some-repo)"
+  grep -qx 'some-owner/some-repo' <<<"$site_query" || {
+    echo "release-preflight --teeth: FAILED — the site read ignores the slug it was given: $site_query" >&2
+    exit 1
+  }
+  ok "teeth: the site read names pages.yml, carries no --branch and keeps its slug"
 
   # ── P15 AC5: the feedback hub's protection contract ────────────────────────
   #

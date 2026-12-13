@@ -17,7 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Both jobs carry the public-repository guard (FREE-PUSH, D-5): a private
+  # push spends no runner minutes.
   changes:
+    if: github.repository == 'ydnikolaev/a2ahub'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     outputs:
@@ -40,7 +43,7 @@ jobs:
   browser:
     timeout-minutes: 15
     needs: changes
-    if: needs.changes.outputs.rare_web == 'true'
+    if: needs.changes.outputs.rare_web == 'true' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -577,7 +577,7 @@ func TestScanLineForReadsPrunedFindIsUnresolvedNotARootRead(t *testing.T) {
 
 // TestHonestyCheckSkipsAnAbsentPresenceGatedScript covers the case that made
 // the private CI red on `main` from 2026-08-09 and would have failed the
-// v0.19.10 release candidate's own `make check` at its first phase.
+// v0.19.10 release candidate's own `make ceiling-check` at its first phase.
 //
 // Several harness gates are untracked BY DESIGN — they read paths the
 // publisher strips, so they cannot function in a public tree — and their
@@ -820,7 +820,7 @@ func TestScopeReadingInvocationRecognisesTheFourToolShapes(t *testing.T) {
 		{"go test whole tree", "go test ./... -race -covermode=atomic -coverprofile=coverage.out -count=1", []string{"**/*.go", "go.mod", "go.sum"}},
 		{"go vet with a flag before the package arg", "go vet -tags=livee2e ./...", []string{"**/*.go", "go.mod", "go.sum"}},
 		{"gofmt directory arg", "gofmt -l .", []string{"**/*.go"}},
-		{"golangci-lint run", "golangci-lint run ./...", []string{"**/*.go", "go.mod", "go.sum", ".golangci.yml"}},
+		{"golangci-lint run", "golangci-lint run ./...", []string{"**/*.go", "go.mod", "go.sum", ".golangci.project.yml"}},
 		{"go test narrowed to one package", "go test ./internal/lane/...", []string{"internal/lane/**/*.go", "go.mod", "go.sum"}},
 	}
 	for _, c := range cases {

@@ -76,17 +76,65 @@ docs/features/**/epic-backlog.md
 integrations/macos-notifier/**
 integrations/vscode/**
 
-# The harness the agents LOAD — skills, rules, doctrines, lock files, provider
-# surfaces. Delivered by `mate fleet pull`, never committed here (see
-# .gitignore's DENY block), and no gate inside `check` reads it.
-# .agents/scripts/** is the exception and is claimed by harness-teeth.
-.claude/**
-.mate/**
-.codex/**
+# The harness the agents LOAD. .claude/ is tracked in the private repo and
+# stripped at publish (D-2, devkit-adoption-2026-12), and only the parts below
+# are ungated: scripts/lib/gate-lib.sh writes .claude/.telemetry/, which is
+# local state, and reads nothing there. The rule go-conventions.md is NOT here:
+# operational-confidence-guard reads and claims it. A glob that matches no file
+# yet passes.
+#
+# Devkit's light gates read this block in every `make check` (kit-harness,
+# mk/kit-core.mk:9, checks/harness.py), and no project gate claims it: the project
+# lane reads declarations from the root Makefile alone (internal/lane/makefile.go,
+# declaration.go), and devkit's targets are in mk/*.mk, so none can claim a path
+# here.
+#
+# Agent definitions, loaded by the agent runtime.
+.claude/agents/**
+# This project's own rules, loaded by the agent runtime. Scripts and comments
+# cite them by name.
+.claude/rules/a2ahub-*.md
+.claude/rules/check-convention.md
+.claude/rules/commit-convention.md
+.claude/rules/feedback-triage.md
+# The rules and the settings the render wrote (C-9, C-10): devkit's, managed, and read
+# by the agent runtime and by kit-harness, never by a project gate.
+.claude/rules/kit-*.md
+.claude/settings.json
+# sporo's own tree: local and ignored (classify-guard's DENY class), so it is
+# never tracked and no gate inside `check` reads it.
 .sporo/**
-.agents/skills/**
-.agents/rules/**
-.agents/doctrine/**
+
+# The tracker's rendered status table (docs/status.md). Devkit's light gates read it
+# in every `make check` (docs-check's cross_ref, a CHECK_EXTRA, mk/kit-docs.mk:16) and
+# `devkit rec check --trackers` owns it; no project gate claims it, as the project
+# lane reads declarations from the root Makefile alone (makefile.go:94,
+# declaration.go:138). It stays here for that reason, not for a wave that removes it.
+docs/status.md
+
+# devkit's backlog store (the render wrote its readme in wave 4; the open rows of
+# docs/backlog.md and docs/validator-backlog.md are filed there by `devkit migrate
+# records`, INTAKE wave 6 of devkit-adoption-2026-12). Devkit's light gates read it in
+# every `make check` (docs-check's cross_ref, a CHECK_EXTRA, mk/kit-docs.mk:16) and
+# `devkit rec check` owns it; no project gate claims it, as the project lane reads
+# declarations from the root Makefile alone (makefile.go:94, declaration.go:138), so
+# docs-check's own target cannot claim the path. It stays here for that reason, not
+# for a wave that removes it.
+docs/backlog/**
+
+# What the render wrote under docs/ (devkit-adoption-2026-12 wave 4): the legacy
+# feedback seed. Devkit's docs-check reads it (mk/kit-docs.mk); no project gate does.
+docs/devkit-feedback.md
+
+# Agent prose, tracked privately and stripped at publish (D-2). Devkit's light gates
+# read it in every `make check` (kit-harness); no project gate claims it, and
+# classify-guard and strip-set.txt name the path and never open the file.
+CLAUDE.md
+
+# devkit's answers file, tracked privately and stripped at publish (D-2). Devkit's
+# render reads it; no gate inside `check` does. The projection phase excludes it
+# (`!.copier-answers.devkit.yml`), so this line hides no covered path.
+.copier-answers.devkit.yml
 
 # Archived audit records and inbox prose under the architecture plan. The
 # LIVE plan corpus — docs/the-plan/plan/** — is claimed by
@@ -145,6 +193,10 @@ docs/reports/**
 docs/_templates/**
 docs/backlog.md
 docs/validator-backlog.md
+
+# The devkit adoption doc (devkit-adoption-2026-12): read by `devkit migrate
+# check|baseline|parity` and by people, never by a project gate.
+docs/devkit-adoption.md
 docs/handoff-*.md
 
 # Repo furniture and release/scan configuration. `.goreleaser.yaml`,
@@ -198,6 +250,15 @@ feedback/digest.md
 # again, not an input to any verdict. If a gate ever learns to check that a
 # closed row's claim is still true, this entry gets deleted rather than kept.
 docs/backlog-archive.md
+
+# devkit's record store (the 26 ADRs of docs/decisions.md, filed as rulings by
+# `devkit migrate records`, RULINGS wave 2 of devkit-adoption-2026-12). Devkit's
+# light gates read it in every `make check` (docs-check's cross_ref, a CHECK_EXTRA,
+# mk/kit-docs.mk:16) and `devkit rec check` owns it; no project gate claims it, as
+# the project lane reads declarations from the root Makefile alone (makefile.go:94,
+# declaration.go:138), so docs-check's own target cannot claim the path. It stays
+# here for that reason, not for a wave that removes it.
+docs/rulings/**
 
 # The install contract's human reading surface (built-not-listed-2026-08 P1).
 # Deliberately ungated, and the reason is the same one that demoted it from

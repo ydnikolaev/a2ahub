@@ -5,7 +5,7 @@
 #
 # scripts/release-preflight.sh already asserts most of the release-record
 # invariants — but ONLY when someone runs `make release-preflight VERSION=…`,
-# by hand, with the network, and it is explicitly NOT part of `make check`
+# by hand, with the network, and it is explicitly NOT part of `make ceiling-check`
 # (Makefile:254). That gap is B12's whole subject: a tree that never reaches
 # a release ceremony was never checked at all, and two of its own facts have
 # been wrong since the notes were authored (see the AC1 red output this gate
@@ -15,7 +15,7 @@
 #
 #   1. released-without-tag  — a releasenotes/<v>.yaml carries a `released:`
 #      DATE for a version with no `git tag` reachable from this checkout.
-#      Notes may NAME an uncut version (docs/runbooks/release.md Phase 1 step
+#      Notes may NAME an uncut version (docs/runbooks/release-public.md Phase 1 step
 #      1); they may not claim it shipped on a date it hasn't. The sentinel
 #      (`released: unreleased` — adoption.Unreleased (go-foundation),
 #      schemas/release-notes/v1/release-notes.schema.json) is what keeps that
@@ -56,7 +56,7 @@
 #      a backwards move is either an operator error or a bad revert, and
 #      nothing else in this repository would notice one landing on main.
 #      Compared against the WORKING TREE as "current" (not just HEAD), so a
-#      local `make check` catches the regression before it is even
+#      local `make ceiling-check` catches the regression before it is even
 #      committed — that is strictly more useful than HEAD-vs-HEAD~1 and
 #      degrades to exactly that comparison the moment the tree is clean.
 #
@@ -268,7 +268,7 @@ assert_released_dates_match_tags() { # $1 = repo
       # is a statement about the next few minutes.
       #
       # The window is not avoidable by ordering. The tag is created at the
-      # CANDIDATE's SHA (release.md Phase 3 step 13), so whatever the candidate
+      # CANDIDATE's SHA (release-public.md Phase 3 step 13), so whatever the candidate
       # carries is what gets tagged; the date must be inside the candidate, and
       # the candidate is published before any tag exists. Meanwhile
       # `release-preflight` REFUSES the sentinel at cut time, because a tagged
@@ -279,7 +279,7 @@ assert_released_dates_match_tags() { # $1 = repo
       # So this gate and release-preflight demanded opposite things of one
       # field and both were right. This gate was authored 2026-08-20, the same
       # day v0.23.0 was cut; v0.24.0 is the FIRST release to meet it, and it
-      # blocked the candidate's own `make check` — which the provider-tier
+      # blocked the candidate's own `make ceiling-check` — which the provider-tier
       # deferral requires as its evidence.
       #
       # TODAY is the discriminator, and it is deliberately self-closing. A cut
@@ -297,7 +297,7 @@ assert_released_dates_match_tags() { # $1 = repo
 
       fail "check-release-record: releasenotes/$version.yaml claims released: $released, but v$version
     is not a tag reachable from this checkout. The newest existing tag is ${newest:-<none>}.
-    Notes may NAME an uncut version (docs/runbooks/release.md Phase 1 step 1); they may not claim it
+    Notes may NAME an uncut version (docs/runbooks/release-public.md Phase 1 step 1); they may not claim it
     was RELEASED on a date it has not been — that is the discriminator this gate exists to check
     (one-answer-2026-08 P6, agent-exchange-2026-08 B12).
     Fix: set released: $UNRELEASED_SENTINEL in releasenotes/$version.yaml until v$version is actually tagged."
@@ -352,7 +352,7 @@ _assert_ref_default_is_tagged_one() { # $1 = repo, $2 = wf_path (repo-relative)
     # longer contradicts it.
     notes="$repo/releasenotes/${got#v}.yaml"
     if [ -f "$notes" ] && [ "$(_released_field "$notes")" = "$UNRELEASED_SENTINEL" ]; then
-      ok "check-release-record: $wf's a2a-ref default $got has no tag yet, and releasenotes/${got#v}.yaml carries the $UNRELEASED_SENTINEL sentinel — mid-release-sequence, legal (docs/runbooks/release.md Phase 1 steps 1-2)"
+      ok "check-release-record: $wf's a2a-ref default $got has no tag yet, and releasenotes/${got#v}.yaml carries the $UNRELEASED_SENTINEL sentinel — mid-release-sequence, legal (docs/runbooks/release-public.md Phase 1 steps 1-2)"
       return 0
     fi
     # The same cut window the released-date check admits, for the same reason
@@ -360,7 +360,7 @@ _assert_ref_default_is_tagged_one() { # $1 = repo, $2 = wf_path (repo-relative)
     # sentinel is gone, and this row would otherwise red for the hours between
     # that stamp and Phase 3's tag while the release proceeds correctly.
     if [ -f "$notes" ] && _in_cut_window "$(_released_field "$notes")"; then
-      ok "check-release-record: $wf's a2a-ref default $got has no tag yet, and releasenotes/${got#v}.yaml is dated inside the cut window — legal (release.md Phase 1 step 2 through Phase 3 step 13). Reds once that date is two days old and the tag never landed."
+      ok "check-release-record: $wf's a2a-ref default $got has no tag yet, and releasenotes/${got#v}.yaml is dated inside the cut window — legal (release-public.md Phase 1 step 2 through Phase 3 step 13). Reds once that date is two days old and the tag never landed."
       return 0
     fi
     fail "check-release-record: $wf's a2a-ref default is $got, but $tag is not a tag
@@ -368,9 +368,9 @@ _assert_ref_default_is_tagged_one() { # $1 = repo, $2 = wf_path (repo-relative)
     A space's caller passes no a2a-ref of its own, so this default IS the validator/notifier that runs at
     every space's merge gate the moment a tag carrying it is published — naming an unpublished tag makes
     the reusable workflow unresolvable and GitHub reports a run with NO JOBS rather than a failing check
-    (this happened on 2026-07-26, docs/runbooks/release.md's preamble).
+    (this happened on 2026-07-26, docs/runbooks/release-public.md's preamble).
     Fix: point the default at ${newest:-the newest published tag} until $tag is actually cut
-    (docs/runbooks/release.md Phase 1 step 2 moves it back to the version being cut at that point)."
+    (docs/runbooks/release-public.md Phase 1 step 2 moves it back to the version being cut at that point)."
     return 1
   fi
   ok "check-release-record: $wf's a2a-ref default $got names an existing tag"
@@ -422,7 +422,7 @@ assert_floor_and_pins_not_backwards() { # $1 = repo
   elif _is_behind "$cur_floor" "$prev_floor"; then
     fail "check-release-record: $TEMPLATE_MANIFEST's min_binary_version moved BACKWARDS, from $prev_floor
     (the previous commit) to $cur_floor. The write floor only ever moves forward in normal operation
-    (\`make space-template-baseline\`, docs/runbooks/release.md Phase 4 step 15); a backwards move is
+    (\`make space-template-baseline\`, docs/runbooks/release-public.md Phase 4 step 15); a backwards move is
     unnoticed unless something asks.
     Fix: restore it to >= $prev_floor, or state explicitly why this is an intentional rollback."
     rc=1

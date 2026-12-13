@@ -133,7 +133,7 @@ func targetRecipe(lines []string, name string) (prereqs string, recipe []string,
 	return "", nil, false
 }
 
-// TestLiveTierIsNotAMergeGate is AC-962.1. `make check` must neither run nor
+// TestLiveTierIsNotAMergeGate is AC-962.1. `make ceiling-check` must neither run nor
 // depend on the live tier: it needs network, two credentials and Actions
 // latency, so a `check` that reached it would be flaky and expensive on every
 // commit.
@@ -224,9 +224,9 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 		t.Errorf("live-e2e is in REPO_GATES: %q", gates)
 	}
 
-	// (d) …and neither `check` nor `check-validators` may reach it by any
+	// (d) …and neither `ceiling-check` nor `check-validators` may reach it by any
 	// other route: not as a prerequisite, not from inside the recipe.
-	for _, target := range []string{"check", "check-validators"} {
+	for _, target := range []string{"ceiling-check", "check-validators"} {
 		prereqs, recipe, found := targetRecipe(lines, target)
 		if !found {
 			t.Fatalf("no `%s` target in the Makefile", target)
@@ -401,7 +401,7 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 // exist only as prose: `go test -timeout` must outlast LiveRunCeiling. If it
 // does not, the go-test harness kills the process before the run's own
 // deadline fires, and the report — the entire product of an hours-long matrix
-// against real GitHub — never renders. It runs untagged, under `make check`,
+// against real GitHub — never renders. It runs untagged, under `make ceiling-check`,
 // because a guard that only runs with -tags=livee2e fires at the start of the
 // very run it protects, when the window has already been committed.
 func TestLiveTimeoutCoversTheRunCeiling(t *testing.T) {
@@ -433,7 +433,7 @@ func TestLiveTimeoutCoversTheRunCeiling(t *testing.T) {
 // -tags=livee2e`. A pattern anchored only that far would match whichever of
 // the two invocations happens to appear first in the file — an ordering
 // accident, not a property of which one is the live matrix. Anchoring
-// through the live invocation's exact flag sequence (`-count=1 -v -timeout`,
-// which the -run-filtered logic invocation does not share) makes the match
+// through the live invocation's exact flag sequence (`-tags=livee2e -v -timeout`,
+// which the -skip-filtered logic invocation does not share: it puts -race between) makes the match
 // depend on what the invocation IS, not where it sits in the file.
-var liveTimeoutFlag = regexp.MustCompile(`go test \./internal/livee2e/\.\.\. -tags=livee2e -count=1 -v -timeout (\d+)m`)
+var liveTimeoutFlag = regexp.MustCompile(`go test \./internal/livee2e/\.\.\. -tags=livee2e -v -timeout (\d+)m`)

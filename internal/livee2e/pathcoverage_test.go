@@ -14,7 +14,7 @@ import (
 // actually reach — never padded to shrink the table.
 //
 // UNTAGGED — runs under the plain `go test ./internal/livee2e/...`
-// `make check` already executes, same as completeness.go's own gate
+// `make ceiling-check` already executes, same as completeness.go's own gate
 // (that file's doc comment: "a gate that only runs during a 40-minute
 // live run is a gate nobody runs").
 

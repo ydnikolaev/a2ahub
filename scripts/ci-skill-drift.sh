@@ -19,7 +19,7 @@
 # `feedback-intake` runs on `pull_request_target`, CodeQL needs
 # `security-events: write`, `gitleaks` wants `fetch-depth: 0`, and
 # `classify-guard` is excluded BY DECISION (A7) because its whole stated value
-# is being a backstop that does not depend on `make check`.
+# is being a backstop that does not depend on `make ceiling-check`.
 #
 # It is called as a step by whichever single ubuntu job the run already pays
 # for — `check` on a ceiling tier, `lane` on a lane tier, exactly one of which

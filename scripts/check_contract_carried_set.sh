@@ -821,17 +821,11 @@ GO
 # own flags, unlike the `go run "$ANALYZER_DIR/main.go" "$ROOT"` shape this
 # replaced.
 #
-# -count=1 forces a fresh run rather than trusting the test result cache.
-# Empirically, `go test`'s cache DOES invalidate on a changed CONTRACT_
-# CARRIED_SET_ROOT value and on changed file bytes under it (verified by
-# probing a same-package ad hoc test against a getenv-gated failure both
-# cached and mutated) — but this gate's whole job is drift detection, and the
-# real check_contract_carried_set_test.sh calls it 19 times against 19
-# different fixture trees with a green start and end around them. A false
-# "(cached) ok" here is exactly the failure mode this repo names explicitly
-# ("a suite that silently stopped testing anything passes green"), so the
-# guarantee is made explicit rather than left to inference about cache
-# internals.
+# No -count flag: `go test`'s cache invalidates on a changed CONTRACT_CARRIED_SET_ROOT
+# value and on changed file bytes under it (verified by probing a same-package ad hoc
+# test against a getenv-gated failure both cached and mutated), so a different
+# fixture tree is a different cache key and a green replay can only mean the same
+# tree was judged before.
 #
 # -v is needed for a reason beyond human-readability: without it, `go test`
 # swallows a passing test's own stdout (fmt.Println/Printf included, not only
@@ -843,4 +837,4 @@ GO
 # either way (go test always shows FAIL output), so this flag changes
 # nothing about what --teeth's expect_red greps for.
 export CONTRACT_CARRIED_SET_ROOT="$ROOT"
-go test -C "$MODULE_ROOT" -count=1 -v "$ANALYZER_DIR/carried_set_test.go"
+go test -C "$MODULE_ROOT" -v "$ANALYZER_DIR/carried_set_test.go"

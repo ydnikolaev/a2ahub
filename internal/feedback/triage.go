@@ -124,7 +124,8 @@ func freshnessRefusalError(f Freshness) error {
 // with dedupe candidates drawn from the rest of the inbox (any status)
 // and from feedback/backlog.yaml. It is read-only — verdict judgment and
 // write-back is ApplyVerdicts (§T1: "mechanical part is the verb; the
-// judgment... is the triage procedure in AGENTS.md").
+// judgment... is the triage procedure", now
+// .claude/rules/feedback-triage.md).
 //
 // freshness is AC3's already-resolved hub-of-record verdict. Triage refuses
 // — before reading a single feedback/inbox/*.yaml file — unless freshness is
@@ -309,7 +310,7 @@ func ParseVerdicts(raw []byte) ([]Verdict, error) {
 // ApplyResult reports what ApplyVerdicts actually did, per id. Three
 // distinct non-applied outcomes are kept in three distinct fields — never
 // merged into one "skipped" bucket — because they mean different things to
-// the caller (P4, computed-not-listed-2026-08 spec 04 §8 row 3; AGENTS.md
+// the caller (P4, computed-not-listed-2026-08 spec 04 §8 row 3; go-conventions.md
 // anti-pattern table row 22, "a skipped element reads as a rejected one"):
 // Refused is a REAL record the verb declined to re-touch (not a mistake),
 // UnknownID is very often the caller's own typo, and WipLimitHit is a

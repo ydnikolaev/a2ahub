@@ -1013,7 +1013,7 @@ func lastNonFlagToken(tokens []string) (tok string, ok bool) {
 // would. ok is false for anything this vocabulary does not recognise —
 // the same refuse-rather-than-guess rule candidatePaths' own per-command
 // shapes already follow. go.mod/go.sum (and, for golangci-lint,
-// .golangci.yml) are included because the tool genuinely reads them to
+// .golangci.project.yml) are included because the tool genuinely reads them to
 // resolve the module and its lint config, not because the declaration
 // happens to list them.
 //
@@ -1051,7 +1051,7 @@ func scopeReadingInvocation(line string) (globs []string, ok bool) {
 		case tok == "golangci-lint" && i+1 < len(fields) && fields[i+1] == "run":
 			if arg, aok := lastNonFlagToken(fields[i+2:]); aok {
 				if scope, sok := goPackageScope(arg); sok {
-					return []string{scope, "go.mod", "go.sum", ".golangci.yml"}, true
+					return []string{scope, "go.mod", "go.sum", ".golangci.project.yml"}, true
 				}
 			}
 		}
@@ -1656,7 +1656,7 @@ func honestyForMakePhase(root string, doc *makefileDoc, d Declaration) (refusals
 			// A PRESENCE-GATED recipe may name a script that is absent here,
 			// and that is not a defect: several private harness gates are
 			// untracked by design (they read paths the publisher STRIPS), and
-			// their recipes guard on `[ -f <script> ]` so `make check` skips
+			// their recipes guard on `[ -f <script> ]` so `make ceiling-check` skips
 			// them cleanly in CI, in a public checkout, and in the filtered
 			// release candidate. A gate that does not run cannot read anything
 			// it failed to declare, so the honesty question has no subject.
@@ -1668,7 +1668,7 @@ func honestyForMakePhase(root string, doc *makefileDoc, d Declaration) (refusals
 			// script and `lane-declarations` reported the paths as unclaimed
 			// everywhere the harness was absent: private CI on `main` was red
 			// on exactly this from 2026-08-09, and the v0.19.10 candidate would
-			// have failed its own `make check` at the first phase.
+			// have failed its own `make ceiling-check` at the first phase.
 			//
 			// The guard is deliberately narrow. An UNGUARDED recipe naming a
 			// missing script still errors, because that one is a real defect —

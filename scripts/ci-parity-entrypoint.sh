@@ -5,7 +5,7 @@
 # named volume. That indirection is not caution for its own sake; three
 # collisions make a writable bind mount wrong:
 #
-#   • `make check` builds ./a2a. In the container that is an ELF binary, and it
+#   • `make ceiling-check` builds ./a2a. In the container that is an ELF binary, and it
 #     would overwrite the host's Mach-O one — every subsequent host-side gate
 #     then dies with "exec format error" and blames the wrong thing.
 #   • web/node_modules carries darwin/arm64 native builds. Linux npm would
@@ -32,7 +32,9 @@ WORK=${PARITY_WORK:-/work}
 # measuring itself. Its own volume, so the copy stays byte-faithful to /src.
 STATE=${PARITY_STATE:-/parity-state}
 
-[ -d "$SRC/.git" ] || { echo "parity: $SRC is not a git checkout — the host repo must be mounted read-only there." >&2; exit 1; }
+# `-e`, not `-d`: a linked worktree's `.git` is a file whose gitdir pointer resolves because
+# ci-parity-docker.sh mounts the common git dir read-only at the same absolute host path.
+[ -e "$SRC/.git" ] || { echo "parity: $SRC is not a git checkout — the host repo must be mounted read-only there." >&2; exit 1; }
 
 excludes=$(mktemp)
 trap 'rm -f "$excludes"' EXIT
@@ -48,8 +50,15 @@ trap 'rm -f "$excludes"' EXIT
 # host's build rewrites (astro removes and recreates .astro/). Since P10 that
 # build runs WHILE this sync does, and a file that vanishes mid-transfer makes
 # rsync exit 24; `git clean -ffdx` would drop them from the copy anyway.
+#
+# `.a2a/` is the mixed case: `.a2a/config.yaml` is tracked (the a2a channel config) and the rest
+# of the directory (cache, tools) is not. So the directory is not excluded, its children are,
+# and rsync takes the first rule that matches: the `+` line for the tracked file goes before
+# the `- /.a2a/*` line. A new tracked file under `.a2a/` needs its own `+` line above it; the
+# deleted-files check below refuses the run until it has one.
 cat > "$excludes" <<'EXCL'
-/.a2a/
++ /.a2a/config.yaml
+- /.a2a/*
 /dist/
 /a2a
 /coverage.out
@@ -104,10 +113,12 @@ fi
 # exclusion, because reinstalling 350MB per run buys nothing and its absence is
 # not the fidelity being bought.
 echo "parity: removing untracked files — CI checks out, it does not inherit a working tree"
-# .a2a holds GOCACHE (see the Dockerfile's setup-go contract note). CI arrives
+# .cache holds GOCACHE (see the Dockerfile's setup-go contract note). CI arrives
 # with that cache restored by actions/setup-go, so keeping it IS the parity;
-# cleaning it would rebuild the world every run for no fidelity gained.
-git -C "$WORK" clean -ffdxq -e web/node_modules -e .a2a
+# cleaning it would rebuild the world every run for no fidelity gained. .a2a
+# holds verify.sh's own caches and stays for the same reason; its one tracked file,
+# config.yaml, is synced above and is never what `git clean` removes.
+git -C "$WORK" clean -ffdxq -e web/node_modules -e .a2a -e .cache
 # What provisioning below must leave alone. Compared, not asserted empty: a host
 # working tree with edits is a legitimate subject when iterating on a parity red.
 # --full-index because the bare form abbreviates the blob ids to a length git picks
@@ -143,7 +154,7 @@ if [ -f "$lock" ]; then
 fi
 
 # CI provisions the module cache with `go mod download` before any gate runs;
-# `make check` then sets GOPROXY=off deliberately, so the ceiling is offline.
+# `make ceiling-check` then sets GOPROXY=off deliberately, so the ceiling is offline.
 # Without this the container reached all 37 repo gates green and then died on
 # "module lookup disabled by GOPROXY=off" — a provisioning gap reported as a
 # build failure. The bare form, as CI runs it: `all` added 363 lines to go.sum on

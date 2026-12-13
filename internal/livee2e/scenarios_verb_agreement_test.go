@@ -25,7 +25,7 @@ var verbAgreementProofRefPattern = regexp.MustCompile(`^(.+\.go):([A-Za-z0-9_]+)
 // verbAgreementContainsString is a package-local helper — deliberately not
 // named containsString, which scenarios_operational_confidence_live.go
 // already defines behind //go:build livee2e; this file must build both
-// tagged and untagged (make check runs the plain suite, this wave's own
+// tagged and untagged (make ceiling-check runs the plain suite, this wave's own
 // self-verify adds the tagged one), so it cannot share that symbol.
 func verbAgreementContainsString(list []string, want string) bool {
 	for _, v := range list {

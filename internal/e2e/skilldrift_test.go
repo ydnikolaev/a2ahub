@@ -12,20 +12,20 @@ import (
 )
 
 // TestSkillReferenceIsByteCurrent moves the `skill-drift` guarantee from
-// CI-only into `make check`.
+// CI-only into `make ceiling-check`.
 //
 // Why this test exists at all. `skill/a2ahub/reference/commands.md` and
 // `reference/authoring/*.md` are GENERATED from the binary, and SKILL.md tells
 // every agent they are "the source of truth for invocation syntax". A CI job
 // (.github/workflows/ci.yml, `skill-drift`) regenerates and byte-diffs them —
-// but that job is not in `REPO_GATES` and not in `make check`, so the documented
+// but that job is not in `REPO_GATES` and not in `make ceiling-check`, so the documented
 // ceiling for "done" passed while the branch was red. That is filed in
 // docs/validator-backlog.md (2026-07-24, "gate reachability") with the exact
 // consequence: "a lead can honestly declare a phase done on a red branch." It
 // happened: P35 shipped a new sub-verb and the committed reference went stale.
 //
 // A Go test is the right shape rather than a new script — it rides
-// `go test ./...` inside `make check` with no new gate surface, the same
+// `go test ./...` inside `make ceiling-check` with no new gate surface, the same
 // reasoning the epic recorded for the AC-401.2 schema-pairing gate. The CI job
 // stays: it is the belt for a checkout that cannot build.
 //

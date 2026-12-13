@@ -1591,7 +1591,7 @@ func (c *SpaceCommand) spaceValidateSeededManifest(files []space.FileWrite, stdi
 	return 0
 }
 
-// spaceInitLocalRerun is the re-run branch (AGENTS.md idempotency): the target
+// spaceInitLocalRerun is the re-run branch (go-conventions.md idempotency): the target
 // is non-empty, so it is either this space's own local repository, which only
 // needs its guard (re)installed, or somebody else's directory, which is
 // refused exactly as `space init` refuses any non-empty target.

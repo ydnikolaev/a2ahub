@@ -8,7 +8,7 @@
 // ADR-001 import row, unchanged by ADR-023 (docs/decisions.md): operational
 // alone, reached only through injected consumer interfaces — this is the
 // sole loopback HTTP exception in the tree (ADR-001's Rules paragraph), and
-// nothing else may depend on it (see .golangci.yml's
+// nothing else may depend on it (see .golangci.project.yml's
 // internal-frontend-boundary depguard rule, which denies every internal/
 // package except cli/mcp/localserver's own and internal/livee2e's
 // build-tagged live drivers from importing internal/localserver at all).

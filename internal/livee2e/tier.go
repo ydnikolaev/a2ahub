@@ -13,7 +13,7 @@ import (
 //
 // UNTAGGED on purpose, matching completeness.go's and familyset.go's own
 // precedent: the RULE is pure, so it lives where the plain
-// `go test ./internal/livee2e/` suite `make check` runs covers it — nothing
+// `go test ./internal/livee2e/` suite `make ceiling-check` runs covers it — nothing
 // here touches the network or the livee2e build tag, and a gate that only
 // runs during a 40-minute live run is a gate nobody runs.
 //

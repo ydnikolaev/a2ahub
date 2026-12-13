@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Guards the pre-P5 trust-boundary decision: G204/G304 may be suppressed only
-# by the exact path rules in .golangci.yml, never globally.
+# by the exact path rules in .golangci.project.yml, never globally.
 #
 # lane-inputs:
-#   .golangci.yml
+#   .golangci.project.yml
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CONFIG="$ROOT/.golangci.yml"
+CONFIG="$ROOT/.golangci.project.yml"
 
 check_config() {
   if grep -Eq '^[[:space:]]*-[[:space:]]*G(204|304)([[:space:]#]|$)' \

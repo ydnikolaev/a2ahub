@@ -1,7 +1,7 @@
 // Package gitfixture is the SSOT for making every git process a test
 // spawns die with the test that spawned it.
 //
-// `make check` reds at random: git spawns background maintenance
+// `make ceiling-check` reds at random: git spawns background maintenance
 // (`gc --auto`) inside a fixture repo and is still writing to
 // .git/objects when t.TempDir()'s cleanup runs RemoveAll on the same
 // tree, producing "unlinkat …/.git/objects: directory not empty" — a

@@ -16,7 +16,7 @@
 # The caller job is named `a2a-validate` so the surfaced check is
 # `a2a-validate / validate` — the exact context a migrated space's branch
 # protection binds to. This job is NOT (and need not be) a required check on
-# a2ahub itself; `make check` (ci.yml) remains a2ahub's own gate.
+# a2ahub itself; `make ceiling-check` (ci.yml) remains a2ahub's own gate.
 name: a2a-validate-dogfood
 
 on:
@@ -38,6 +38,10 @@ jobs:
     # this work lives on the reusable workflow's OWN job
     # (a2a-validate-reusable.yml, `validate`), which is where it can be declared and
     # where it actually applies (P13 AC3).
+    #
+    # `if:` is allowed beside `uses:`. The public-repository guard (FREE-PUSH,
+    # D-5, LR-25): a private pull request spends no runner minutes.
+    if: github.repository == 'ydnikolaev/a2ahub'
     uses: ./.github/workflows/a2a-validate-reusable.yml
     with:
       mode: v3-full-repo

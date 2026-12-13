@@ -8,7 +8,7 @@ import (
 )
 
 // Load scans root for every `lane-inputs:` declaration under D-1's four
-// homes: a gate script's header (scripts/*.sh, .agents/scripts/*.sh), the
+// homes: a gate script's header (scripts/*.sh), the
 // Makefile (a block above a target with no separate backing script, e.g.
 // workflow-lint), scripts/verify.sh (a block above a wrapping function or
 // a bare run_phase statement), and a Go package's doc.go.
@@ -73,7 +73,7 @@ func validateAll(decls []Declaration) error {
 	return nil
 }
 
-// loadScriptHeaders scans every scripts/*.sh and .agents/scripts/*.sh file
+// loadScriptHeaders scans every scripts/*.sh file
 // (top level only — scripts/tests/** and scripts/lib/** are test helpers
 // and libraries, not gates) for a header lane-inputs block, resolving its
 // Phase via scriptPhase (D-2's corpus-restricted reverse map). verify.sh
@@ -83,11 +83,7 @@ func loadScriptHeaders(root string, scriptPhase map[string]string, verifyPath st
 	var decls []Declaration
 	var errs []error
 
-	var candidates []string
-	for _, dir := range []string{"scripts", ".agents/scripts"} {
-		matches, _ := filepath.Glob(filepath.Join(root, dir, "*.sh"))
-		candidates = append(candidates, matches...)
-	}
+	candidates, _ := filepath.Glob(filepath.Join(root, "scripts", "*.sh"))
 
 	for _, path := range candidates {
 		if path == verifyPath {

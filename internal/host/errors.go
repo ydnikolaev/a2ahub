@@ -93,7 +93,7 @@ var (
 	// local-space marker probe failed for a reason other than "this repository
 	// has no marker" (a timeout, a git that could not run, a path git does not
 	// read as a repository). Such a path is never opened as a GitHub host: a
-	// failed read is not a resolved "unmarked" (AGENTS.md anti-pattern #22).
+	// failed read is not a resolved "unmarked" (go-conventions.md anti-pattern #22).
 	ErrSpaceKindUnknown = errors.New("host: cannot tell whether the path is a local space")
 
 	// ErrSpacePathMissing REFINES ErrSpaceKindUnknown: the locator's path does

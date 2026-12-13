@@ -12,7 +12,7 @@
 # Wired into REPO_GATES in the same commit that adjudicated the coverage
 # residue into scripts/lib/lane-ungated.txt, and not one commit earlier:
 # joining the ceiling with 318 unadjudicated refusals outstanding would have
-# reddened `make check` for every checkout, including a concurrent session's.
+# reddened `make ceiling-check` for every checkout, including a concurrent session's.
 # Its own declaration below had to land in that same commit for the mirror
 # reason — D-2 resolves a script to a phase only once a REPO_GATES target
 # invokes it, so a declaration ahead of the wiring makes Load() refuse the
@@ -33,8 +33,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # run_check runs `go run internal/lane/lanecheck.go --verify` against
 # LANE_ROOT (default: this repo). LANE_ROOT is the root seam --teeth uses
 # to point the SAME command at a fixture tree — README_PATH
-# (check-readme.sh) and FEATURES_DIR (epic_docs_drift.sh) are the same
-# idiom. `go run`'s module path only resolves from the repo root, so this
+# (check-readme.sh) is the same idiom. `go run`'s module path only resolves from the repo root, so this
 # always `cd`s there first, independent of where LANE_ROOT points.
 run_check() {
   local target="${LANE_ROOT:-$ROOT}"

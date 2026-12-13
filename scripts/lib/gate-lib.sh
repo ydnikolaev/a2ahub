@@ -4,10 +4,9 @@
 # Source it from a script in scripts/:
 #     source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 #
-# Deliberately a NEW lib under scripts/lib/ rather than reusing
-# .agents/scripts/lib/common.sh — live `check` gates must NOT depend on the
-# `.agents/` tree the pipeline epic is deprecating (removal hazard / dependency
-# direction). NOT auto-exec — source only.
+# Deliberately a lib under scripts/lib/ that is part of this repository — live
+# `check` gates must NOT depend on a tree this repository does not track (removal
+# hazard / dependency direction). NOT auto-exec — source only.
 #
 # Adopted by ALL 15 scripts/check-*.sh (migration completed 2026-06-20, done in
 # verified batches — never a big-bang rewrite, since a bug here would fail every gate
@@ -195,6 +194,79 @@ gate_summary() {
   return 0
 }
 
+# sparse_materialize <root> [pathspec] — read a sparse-skipped tracked path from
+# git's INDEX, never from disk. Shared by every whole-tree gate that reads a path a
+# lane tree leaves off disk (card-content, notify-secrets, operational-confidence).
+#
+# A devkit lane tree is a sparse worktree: docs/features/archive/ stays tracked
+# and carries the skip-worktree bit, but has no file on disk (devkit rule R-307:
+# "the archive's readers ask git objects"). Opening those paths from disk calls
+# every one of them unreadable and reports UNMEASURED about a tree that is
+# complete in git — a red `make ceiling-check` in every lane that touched none of it.
+#
+# Every tracked path under <root> whose index entry has the skip-worktree bit
+# (`git ls-files -t` tag `S`) AND that has no file on disk is checked out ONCE
+# into a fresh `mktemp -d` directory with `git checkout-index --prefix` (git
+# refuses a skip-worktree path without --ignore-skip-worktree-bits; the prefix
+# keeps the write out of the working tree), which keeps the repository-relative
+# layout: SPARSE_DIR/<tracked path>. Sets
+# SPARSE_DIR ("" when nothing needed it) and SPARSE_COUNT. Idempotent per
+# (root, pathspec).
+#
+# It must NOT widen into the case the gates exist to catch: a tracked path that
+# is absent WITHOUT the skip-worktree bit — a rename that went through the plain
+# rename command — is not materialized and stays unreadable. A non-git root, a
+# failed checkout or a missing git leaves SPARSE_DIR empty, so the caller's missing-path
+# refusal still fires: this can turn an UNMEASURED into a measurement, never
+# a measurement into a pass. The directory is removed by sparse_cleanup (an EXIT
+# trap on the gate's main path, an explicit call after each --teeth fixture).
+# sparse_skipped_paths <root> [pathspec] prints, NUL-terminated and relative to
+# <root>, every tracked path whose index entry carries the skip-worktree bit and
+# which has no file on disk: the paths a sparse tree lists but does not hold. A
+# non-git root prints nothing. The names alone, for a reader that needs a path
+# to ask git about (git log, git show) rather than a file to open.
+sparse_skipped_paths() { # $1 = root, $2 = pathspec (optional)
+  local root="$1" spec="${2:-.}" entry path
+  ( cd "$root" 2>/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1 ) || return 0
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      "S "*)
+        path="${entry#S }"
+        [ -e "$root/$path" ] || [ -L "$root/$path" ] || printf '%s\0' "$path"
+        ;;
+    esac
+  done < <(cd "$root" && git -c core.quotePath=false ls-files -t -z -- "$spec" 2>/dev/null)
+  return 0
+}
+
+SPARSE_DIR=""
+SPARSE_COUNT=0
+_SPARSE_BASE=""
+_SPARSE_KEY=""
+sparse_materialize() { # $1 = root, $2 = pathspec (optional)
+  local root="$1" spec="${2:-.}" path dest paths=()
+  [ "$_SPARSE_KEY" = "$root|$spec" ] && return 0
+  SPARSE_DIR=""; SPARSE_COUNT=0
+  _SPARSE_KEY="$root|$spec"
+  while IFS= read -r -d '' path; do paths+=("$path"); done < <(sparse_skipped_paths "$root" "$spec")
+  [ "${#paths[@]}" -gt 0 ] || return 0
+  if [ -z "$_SPARSE_BASE" ]; then
+    _SPARSE_BASE="$(mktemp -d)" || { _SPARSE_BASE=""; return 1; }
+  fi
+  dest="$(mktemp -d "$_SPARSE_BASE/XXXXXX")" || return 1
+  if ( cd "$root" && printf '%s\0' "${paths[@]}" | git checkout-index --ignore-skip-worktree-bits --prefix="$dest/" --stdin -z ) >/dev/null 2>&1; then
+    SPARSE_DIR="$dest"
+    SPARSE_COUNT="${#paths[@]}"
+    return 0
+  fi
+  return 1
+}
+
+sparse_cleanup() {
+  [ -z "$_SPARSE_BASE" ] || rm -rf -- "$_SPARSE_BASE"
+  _SPARSE_BASE=""; _SPARSE_KEY=""; SPARSE_DIR=""; SPARSE_COUNT=0
+}
+
 # ── --teeth: this lib's own self-test ────────────────────────────────────
 #
 # GUARDED ON BASH_SOURCE, NEVER ON "$1". Inside a SOURCED file the positional
@@ -220,7 +292,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   # Line 32 above is `${BASH_SOURCE[0]%/*}`, which dash refuses outright —
   # `/bin/sh: Bad substitution`. On macOS `/bin/sh` IS bash 3.2, so a recipe
   # that sourced this worked here and died on every Linux host: CI's runners,
-  # the parity container, and therefore `make check` and `make release-check`.
+  # the parity container, and therefore `make ceiling-check` and `make release-check`.
   # Three recipes were written that way on 2026-08-23 and reproduced under
   # `/bin/dash` before this entry point existed.
   #

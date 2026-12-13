@@ -155,7 +155,7 @@ usage_workflow_dump() { # $1 = catalogue verbs (newline-separated), $2 = absolut
   local dump
   dump="$(mktemp -d)/usage-workflow-dump.txt" || return 1
   if ! ( cd "$GATE_ROOT" && GOWORK=off USAGE_WORKFLOW_SRC_DIR="$src_dir" USAGE_WORKFLOW_CATALOGUE="$catalogue" USAGE_WORKFLOW_DUMP="$dump" \
-      go test ./internal/cli/... -run '^TestUsageWorkflowDump$' -count=1 ) >&2; then
+      go test ./internal/cli/... -run '^TestUsageWorkflowDump$' ) >&2; then
     return 1
   fi
   if [ ! -s "$dump" ]; then

@@ -322,7 +322,7 @@ func TestEvidenceFileGate(t *testing.T) {
 // function independently recomputes from Catalogue() at validation time.
 // Printing only when asked, matching TestEvidenceFileGate's own convention
 // immediately above, keeps this a no-op during every ordinary
-// `go test ./...` and `make check` run: the real marker is emitted exactly
+// `go test ./...` and `make ceiling-check` run: the real marker is emitted exactly
 // once, by the logic lane itself (TestLogicMatrix), never by this bridge.
 func TestLogicTierRowsDigestBridge(t *testing.T) {
 	t.Parallel()

@@ -7,6 +7,7 @@
 #   Makefile
 #   .github/workflows/**
 #   !scripts/tests/**
+#   !scripts/kit/**
 #
 # WHY, and it is one incident wearing two costumes.
 #
@@ -167,7 +168,7 @@ tool_guard_excuse() { # $1 = repo-relative path; echoes the reason, or returns 1
 tool_guards() { # -> one `path:line` per match
   git -C "$ROOT" ls-files 'scripts/*.sh' 'Makefile' |
     while IFS= read -r f; do
-      case "$f" in scripts/tests/*) continue ;; esac
+      case "$f" in scripts/tests/*|scripts/kit/*) continue ;; esac
       [ -f "$ROOT/$f" ] || continue
       code_of "$ROOT/$f" |
         grep -nE 'command -v' |
@@ -184,6 +185,10 @@ producers() { # -> one repo-relative path per line
       case "$f" in
         *.md|*.txt|*.tsv|*.json|*.Dockerfile) continue ;;
         scripts/tests/*) continue ;;
+        # devkit's managed copies (devkit-adoption-2026-12 C-19): devkit owns
+        # them and reports an unmeasured run its own way (check-select's exit
+        # 3); they are never edited here, so this gate cannot ask them to.
+        scripts/kit/*) continue ;;
       esac
       [ -f "$ROOT/$f" ] || continue
       has_shape "$(code_of "$ROOT/$f")" "$PRODUCER_RE" || continue
@@ -240,7 +245,7 @@ run_check() {
   # about something it never measured. `workflow-lint` said
   # "FAIL — actionlint missing" — which reads as "the workflows were linted and
   # found wanting", when nothing was linted; and `check_lint` said the same
-  # about golangci-lint. Both are reachable from `make check` and therefore
+  # about golangci-lint. Both are reachable from `make ceiling-check` and therefore
   # from ci.yml. Found by a ground sweep on 2026-08-23, not by check 1.
   #
   # SINGLE-LINE FORM ONLY. `check_lint`'s multi-line `if ! command -v …; then`
@@ -270,7 +275,7 @@ run_check() {
   #
   # On macOS `/bin/sh` IS bash 3.2, so it worked on the machine it was written
   # on and died on every Linux host: CI's runners, the parity container, and
-  # therefore `make check` and `make release-check`. `workflow-lint` is a
+  # therefore `make ceiling-check` and `make release-check`. `workflow-lint` is a
   # REPO_GATES member, so the ceiling itself was red everywhere it matters.
   # Reproduced with `make SHELL=/bin/dash workflow-lint` before this check
   # existed; the Makefile's own header had stated the rule all along —
@@ -450,7 +455,7 @@ run_teeth() {
   fi
 
   # T8 — A RECIPE THAT SOURCES gate-lib IS REFUSED, and T9 is its inverse.
-  # This is the shape that made `make check` red on every Linux host while
+  # This is the shape that made `make ceiling-check` red on every Linux host while
   # passing on the machine it was written on.
   printf 'x:\n\t@. scripts/lib/gate-lib.sh; gate_unmeasured "nope"\n' >"$tmp/Makefile"
   _t

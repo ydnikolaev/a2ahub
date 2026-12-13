@@ -11,8 +11,8 @@ package cache
 // read through readBounded, this package's two reviewed seams for both.
 //
 // No goroutines: one loop tracks a next-poll time per space and sleeps until
-// the earliest, so there is nothing to own, recover or leak (AGENTS.md
-// concurrency rail).
+// the earliest, so there is nothing to own, recover or leak (go-conventions.md
+// Concurrency).
 //
 // D-014: WaitEvent has no free-text field. A counterparty's note body or title
 // is never decoded into anything this file returns, so no renderer can leak it.
@@ -91,7 +91,7 @@ const (
 	WhySubject = "subject"
 	// WhyUnresolved: the event's subject is not in the mirror, so whether it
 	// concerns me could not be judged. It is reported, never dropped: an event
-	// that could not be JUDGED is not an event that was EXCLUDED (AGENTS.md
+	// that could not be JUDGED is not an event that was EXCLUDED (go-conventions.md
 	// anti-pattern 22).
 	WhyUnresolved = "unresolved"
 )
@@ -157,8 +157,8 @@ type WaitRequest struct {
 	Selector WaitSelector
 	// Notify receives one diagnostic line at a time (a cursor that is not an
 	// ancestor of main, an undecodable event file and its path, ...). It is
-	// required: core packages return or hand off, they never log (AGENTS.md
-	// error flow), and a diagnostic with nowhere to go would be silent.
+	// required: core packages return or hand off, they never log (go-conventions.md
+	// Error flow), and a diagnostic with nowhere to go would be silent.
 	Notify func(string)
 }
 

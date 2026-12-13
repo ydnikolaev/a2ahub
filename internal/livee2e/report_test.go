@@ -434,7 +434,7 @@ func TestRecordAllowsSkippedProviderOnAProviderRowInALogicRun(t *testing.T) {
 
 // TestLogicRunExitsZeroWithProviderRowsSkipped is the wave's central design
 // problem (report.go:ExitCode doc): a logic run must be able to be green
-// inside `make check` even though its provider rows are never judged there.
+// inside `make ceiling-check` even though its provider rows are never judged there.
 func TestLogicRunExitsZeroWithProviderRowsSkipped(t *testing.T) {
 	t.Parallel()
 	run := NewRunFor("org", "repo", []Scenario{
@@ -451,7 +451,7 @@ func TestLogicRunExitsZeroWithProviderRowsSkipped(t *testing.T) {
 	}
 
 	if code := run.Report().ExitCode(); code != 0 {
-		t.Fatalf("ExitCode = %d, want 0 — a logic run must be able to be green inside make check", code)
+		t.Fatalf("ExitCode = %d, want 0 — a logic run must be able to be green inside make ceiling-check", code)
 	}
 }
 

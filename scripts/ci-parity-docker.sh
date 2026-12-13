@@ -14,12 +14,34 @@
 #
 # Usage:
 #   bash scripts/ci-parity-docker.sh                 # the full parity suite
-#   bash scripts/ci-parity-docker.sh make check      # one gate, same image
+#   bash scripts/ci-parity-docker.sh make ceiling-check      # one gate, same image
 #   bash scripts/ci-parity-docker.sh bash            # a shell, to reproduce a red
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+
+# A LINKED WORKTREE'S `.git` IS A FILE: `gitdir: <main>/.git/worktrees/<name>`, an absolute
+# HOST path. Mounting only $ROOT at /src leaves that pointer dangling in the container, so
+# git there sees no repository. Prints the common git dir when it lies outside $ROOT (the
+# linked-worktree case) so it can be mounted read-only at the SAME absolute path, which is
+# what makes the pointer resolve; prints nothing for a main checkout (its .git is inside
+# $ROOT, already mounted). Class: any checkout whose git data lives outside its top level.
+parity_git_common_dir() {
+  local common
+  common="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+  case "$common/" in
+    "$ROOT"/*) ;;
+    *) printf '%s\n' "$common" ;;
+  esac
+}
+# Teeth seam (scripts/tests/ci_parity_docker_worktree_test.sh): name the extra mount and
+# stop, before docker or the SSOT derivations below are reached.
+if [ "${PARITY_PRINT_GIT_MOUNT:-}" = 1 ]; then
+  parity_git_common_dir
+  exit 0
+fi
+GIT_COMMON_DIR="$(parity_git_common_dir)"
 
 # shellcheck source=lib/gate-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
@@ -67,7 +89,7 @@ GITLEAKS_VERSION="$(grep -oE 'GITLEAKS_VERSION:[[:space:]]*[0-9]+(\.[0-9]+)*' .g
 
 GOLANGCI_VERSION="$(grep -hoE 'golangci-lint/v[0-9]+(\.[0-9]+)*/install\.sh' .github/workflows/*.yml \
   | sed -E 's#golangci-lint/(v[0-9.]+)/install\.sh#\1#' | sort -u)"
-[ -n "$GOLANGCI_VERSION" ] || die "no workflow installs golangci-lint — \`make check\` refuses without it, so the image needs the version CI uses."
+[ -n "$GOLANGCI_VERSION" ] || die "no workflow installs golangci-lint — \`make ceiling-check\` refuses without it, so the image needs the version CI uses."
 [ "$(printf '%s\n' "$GOLANGCI_VERSION" | wc -l | tr -d ' ')" = 1 ] \
   || die "workflows disagree on the golangci-lint version ($(printf '%s' "$GOLANGCI_VERSION" | tr '\n' ' '))."
 
@@ -135,7 +157,7 @@ fi
 # it at /work, and the entrypoint opens by running `rsync -a --delete "$SRC/"
 # "$WORK/"` plus `git clean -ffdxq`. So a second container does not merely
 # perturb the first — it rewrites the working directory the first is running
-# `make check` inside, mid-run, and deletes the git worktree registrations the
+# `make ceiling-check` inside, mid-run, and deletes the git worktree registrations the
 # projection depends on. Observed that day: a release gate and a forensics loop
 # ran together, the projection's worktree registration was destroyed under it,
 # `git ls-files` printed `fatal: not a git repository`, and a gate turned that
@@ -169,7 +191,7 @@ fi
 # judges what publishes, while the host judges a working tree carrying
 # generated, gitignored files).
 #
-# An explicit argument still wins, so `bash scripts/ci-parity-docker.sh make check`
+# An explicit argument still wins, so `bash scripts/ci-parity-docker.sh make ceiling-check`
 # and `... bash` keep working exactly as documented above.
 if [ "$#" -eq 0 ]; then
   set -- bash scripts/ci-parity.sh --suite
@@ -190,7 +212,7 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # makes docker create its mountpoint inside the bind before the container runs
 # anything, so on a fresh directory verify.sh met a non-empty root with no marker and
 # refused it. Since that volume landed on 2026-10-27 only a checkout carrying an older
-# marker could run the ship gate; a fresh clone died at `make check` within seconds.
+# marker could run the ship gate; a fresh clone died at `make ceiling-check` within seconds.
 [ -f "$ROOT/.a2a/cache/parity-container/.a2ahub-verify-cache-v1" ] \
   || verify_cache_marker /work >"$ROOT/.a2a/cache/parity-container/.a2ahub-verify-cache-v1"
 
@@ -210,9 +232,10 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # this run. Outside the queue (HEAVY_RUN_CORES unset) the container is
 # unbounded, as before. The owner labels are what a cleanup may delete by.
 #
-# Twin runs are not possible here by construction, not by the queue: a
-# worktree's `.git` is a file, so the entrypoint refuses anything but the main
-# checkout, and the shared work volume above allows one container at a time.
+# Twin runs are not possible here by construction, not by the queue: the shared
+# work volume above allows one container at a time. A linked worktree is run
+# from too (its common git dir is mounted read-only at its host path, see
+# parity_git_common_dir), so the merged tree to judge need not be the main checkout.
 # The volumes carry the owner label from creation, so a cleanup can find them
 # by label and never by name pattern. `dev` volumes are warm caches worth
 # keeping; `test` ones hold a run's tree and state. Docker cannot label an
@@ -234,7 +257,7 @@ parity_volume() { # $1 name, $2 stack
 # The container above is refused while running, so nothing has the volume open.
 PARITY_WORK_CAP_MB="${PARITY_WORK_CAP_MB:-8192}"
 if [ "$(docker volume inspect --format '{{index .Labels "dev.a2ahub.owner"}}' "$WORK_VOLUME" 2>/dev/null)" = a2ahub ]; then
-  work_mb="$(docker run --rm --entrypoint du -v "$WORK_VOLUME":/w:ro "$IMAGE" -sm /w 2>/dev/null | cut -f1)"
+  work_mb="$(docker run --rm --label dev.a2ahub.owner=a2ahub --label dev.a2ahub.stack=test --label dev.a2ahub.lifecycle=on-demand --entrypoint du -v "$WORK_VOLUME":/w:ro "$IMAGE" -sm /w 2>/dev/null | cut -f1)"
   if [ -n "$work_mb" ] && [ "$work_mb" -gt "$PARITY_WORK_CAP_MB" ]; then
     printf 'ci-parity-docker: %s is %s MB, over its %s MB ceiling; removing it, this run starts cold.\n' \
       "$WORK_VOLUME" "$work_mb" "$PARITY_WORK_CAP_MB" >&2
@@ -254,10 +277,12 @@ exec docker run --rm -i --shm-size=2g \
   --label "heavy.run=${HEAVY_RUN_SLOT:-}" \
   --label dev.a2ahub.owner=a2ahub \
   --label dev.a2ahub.stack=test \
+  --label dev.a2ahub.lifecycle=on-demand \
   ${HEAVY_RUN_CORES:+--cpus "$HEAVY_RUN_CORES" -e "GOMAXPROCS=$HEAVY_RUN_CORES"} \
   ${LANE_FILES:+-e LANE_FILES} \
   ${PARITY_TTY:+-t} \
   -v "$ROOT:/src:ro" \
+  ${GIT_COMMON_DIR:+-v "$GIT_COMMON_DIR:$GIT_COMMON_DIR:ro"} \
   -v "$WORK_VOLUME":/work \
   -v "$ROOT/.a2a/cache/parity-container:/work/.a2a/cache/verify" \
   -v /work/.a2a/cache/verify/golangci-lint \

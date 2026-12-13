@@ -1,11 +1,68 @@
 package privatecorpus
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
+
+// sparseRoot is the one git work tree TestExistsOrSparseSkipped reads, built
+// once by TestMain (#build-once): present.md on disk, skipped.md tracked with
+// the skip-worktree bit and off disk, renamed.md tracked and off disk without
+// the bit. sparseErr names why it is empty when the build failed.
+var sparseRoot, sparseErr string
+
+func TestMain(m *testing.M) {
+	os.Exit(runWithSparseFixture(m))
+}
+
+// runWithSparseFixture builds sparseRoot, runs the package's tests, and
+// removes it. A failed build leaves sparseRoot empty, so the one test that
+// reads it fails naming sparseErr instead of the whole package dying here.
+func runWithSparseFixture(m *testing.M) int {
+	gitfixture.HardenEnv()
+	dir, err := os.MkdirTemp("", "privatecorpus-sparse-")
+	if err != nil {
+		sparseErr = err.Error()
+		return m.Run()
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := buildSparseFixture(dir); err != nil {
+		sparseErr = err.Error()
+	} else {
+		sparseRoot = dir
+	}
+	return m.Run()
+}
+
+func buildSparseFixture(root string) error {
+	for _, rel := range []string{"present.md", "skipped.md", "renamed.md"} {
+		if err := os.WriteFile(filepath.Join(root, rel), []byte("x\n"), 0o644); err != nil {
+			return fmt.Errorf("seed %s: %w", rel, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", "present.md", "skipped.md", "renamed.md"},
+		{"update-index", "--skip-worktree", "--", "skipped.md"},
+	} {
+		cmd := exec.Command("git", gitfixture.Args(append([]string{"-C", root}, args...)...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("git %v: %w\n%s", args, err, out)
+		}
+	}
+	for _, rel := range []string{"skipped.md", "renamed.md"} {
+		if err := os.Remove(filepath.Join(root, rel)); err != nil {
+			return fmt.Errorf("take %s off disk: %w", rel, err)
+		}
+	}
+	return nil
+}
 
 // TestSkipWithoutPrivateCorpusSkipsWhenAbsent is the public-checkout arm:
 // the exact path passed does not exist, so the test must skip, announcing
@@ -110,5 +167,30 @@ func TestSkipWithoutPrivateCorpusOnlyExaminesTheGivenPath(t *testing.T) {
 
 	if sub.Skipped() {
 		t.Fatalf("SkipWithoutPrivateCorpus skipped for a present-but-empty directory — it must judge only os.Stat(path), never the directory's contents")
+	}
+}
+
+// TestExistsOrSparseSkipped proves the three states a tracked path can be in
+// and the one that is not tracked: on disk, skip-worktree and off disk (the
+// devkit lane tree), off disk WITHOUT the bit (a rename git never saw), and
+// not in the index at all. Only the second is new: the bit is the exemption,
+// never the absence.
+func TestExistsOrSparseSkipped(t *testing.T) {
+	root := sparseRoot
+	if root == "" {
+		t.Fatalf("the sparse fixture was not built: %s", sparseErr)
+	}
+
+	if err := ExistsOrSparseSkipped(root, "present.md"); err != nil {
+		t.Errorf("a file on disk was refused: %v", err)
+	}
+	if err := ExistsOrSparseSkipped(root, "skipped.md"); err != nil {
+		t.Errorf("a tracked skip-worktree path with no file was refused: %v", err)
+	}
+	if err := ExistsOrSparseSkipped(root, "renamed.md"); !os.IsNotExist(err) {
+		t.Errorf("a tracked path absent WITHOUT the skip-worktree bit must still be missing, got %v", err)
+	}
+	if err := ExistsOrSparseSkipped(root, "never-tracked.md"); !os.IsNotExist(err) {
+		t.Errorf("an untracked absent path must be missing, got %v", err)
 	}
 }

@@ -118,7 +118,7 @@ func (h *harness) ResetSpace(ctx context.Context) (retErr error) {
 	// The body is ProtectionBody()'s, not a literal here: it is the same data
 	// space-template/BRANCH-PROTECTION.md is checked against on every commit
 	// (protection.go, protection_test.go). A literal in this tagged file is
-	// invisible to `make check`, which is how the checklist and reality came to
+	// invisible to `make ceiling-check`, which is how the checklist and reality came to
 	// disagree in three places at once.
 	if err := h.Prov.PutProtection(ctx, h.Org, h.Repo, "main", ProtectionBody()); err != nil {
 		return fmt.Errorf("livee2e: ResetSpace: arm protection: %w", err)

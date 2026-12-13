@@ -5,20 +5,15 @@
 # releases. Repo Settings → Pages → Source must be set to "GitHub Actions" once.
 name: Pages
 
+# The site deploys on a release tag or a dispatch, never on a push of main
+# (FREE-PUSH, D-5, LR-24): a push of main would make `devkit push` stop on a
+# deploy, and the private main spends no runner minutes. A release deploys the
+# site from its tag push alone (GitHub does not evaluate `paths` for a tag
+# push); `publish-to-public.sh --site` dispatches this workflow on public main
+# after its push (`gh workflow run pages.yml --ref main`).
 on:
   push:
-    branches: [main]
     tags: ["v*.*.*"]
-    paths:
-      - "web/**"
-      - "ui/**"
-      - "skill/a2ahub/**"
-      - "internal/html/testdata/demo.json"
-      - "releasenotes/**"
-      - "scripts/install.sh"
-      - "SECURITY.md"
-      - ".sporo/exports/a2a.md"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:

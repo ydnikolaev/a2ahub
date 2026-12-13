@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -87,15 +86,26 @@ func runTestMain(m *testing.M) int {
 		return 1
 	}
 
-	if supplied := os.Getenv("A2A_VERIFY_BINARY"); supplied != "" {
-		info, statErr := os.Stat(supplied)
-		if statErr != nil {
-			fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY:", statErr)
+	// buildLocalBinary builds ./cmd/a2a stamped as a local delivery build into
+	// dir/a2a-local. It returns 0 on success, else the exit code TestMain should
+	// return. The compile is shared with the main build through the Go build
+	// cache, so this costs one more link. A closure here, not a helper, so the
+	// build stays inside the TestMain path the worlds check reads.
+	buildLocalBinary := func(root, dir string) int {
+		ldflags := "-X main.version=" + harnessStampedVersion + " -X main.commit=" + localBuildCommit + " -X main.channel=local"
+		cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(dir, localBinaryName), "./cmd/a2a")
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "internal/e2e: TestMain: go build %s: %v\n%s\n", localBinaryName, err, out)
 			return 1
 		}
-		if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
-			fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY is not an executable regular file:", supplied)
-			return 1
+		return 0
+	}
+
+	if supplied := os.Getenv("A2A_VERIFY_BINARY"); supplied != "" {
+		if code := checkSuppliedBinary(supplied); code != 0 {
+			return code
 		}
 		binDir = filepath.Dir(supplied)
 		if code := buildLocalBinary(root, binDir); code != 0 {
@@ -134,17 +144,16 @@ func runTestMain(m *testing.M) int {
 	return m.Run()
 }
 
-// buildLocalBinary builds ./cmd/a2a stamped as a local delivery build into
-// dir/a2a-local. It returns 0 on success, else the exit code TestMain should
-// return. The compile is shared with the main build through the Go build
-// cache, so this costs one more link.
-func buildLocalBinary(root, dir string) int {
-	ldflags := "-X main.version=" + harnessStampedVersion + " -X main.commit=" + localBuildCommit + " -X main.channel=local"
-	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(dir, localBinaryName), "./cmd/a2a")
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOWORK=off")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "internal/e2e: TestMain: go build %s: %v\n%s\n", localBinaryName, err, out)
+// checkSuppliedBinary validates the shared A2A_VERIFY_BINARY and returns 0, else
+// the exit code TestMain should return.
+func checkSuppliedBinary(supplied string) int {
+	info, statErr := os.Stat(supplied)
+	if statErr != nil {
+		fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY:", statErr)
+		return 1
+	}
+	if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+		fmt.Fprintln(os.Stderr, "internal/e2e: TestMain: shared A2A_VERIFY_BINARY is not an executable regular file:", supplied)
 		return 1
 	}
 	return 0
@@ -162,11 +171,9 @@ func testListRequested(args []string) bool {
 // repoRoot resolves the product repo root from this source file's own
 // location (internal/e2e/main_test.go -> ../.. is the repo root).
 func repoRoot() (string, error) {
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		return "", fmt.Errorf("runtime.Caller failed")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	root := filepath.Join("..", "..")
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return "", err

@@ -80,7 +80,7 @@ on:
         # is opt-in and out-of-band, and an opt-in gate is one somebody skips.
         # internal/notes' TestReusableRefDefaultMatchesTheNewestAuthoredVersion
         # holds this value equal to the newest authored release-notes
-        # version on every `make check`, offline.
+        # version on every `make ceiling-check`, offline.
         default: "v0.27.6"
       space-path:
         description: "Working directory of the space content to validate (default: repo root)."
@@ -144,10 +144,10 @@ jobs:
         if: inputs.a2a-ref == ''
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          # Pinned to a2a's own toolchain (go.mod `go 1.26.11`); bumped with
+          # Pinned to a2a's own toolchain (go.mod `go 1.26.12`); bumped with
           # the release. A space repo has no go.mod, so go-version-file is not
           # usable here — the version is named explicitly.
-          go-version: "1.26.11"
+          go-version: "1.26.12"
 
       # cosign verifies the downloaded binary's keyless signature. Same action,
       # same SHA pin, as the release workflow that PRODUCES the signature —

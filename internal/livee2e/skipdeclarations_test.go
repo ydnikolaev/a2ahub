@@ -15,7 +15,7 @@ import (
 // skipdeclarations_test.go is skipdeclarations.go's own gate — P8's AC5
 // (spec 08-paths.md §8, US-3). Deliberately UNTAGGED, same reasoning
 // skipdeclarations.go's own doc comment states: this runs on the plain
-// `go test ./internal/livee2e/...` suite `make check` already executes on
+// `go test ./internal/livee2e/...` suite `make ceiling-check` already executes on
 // every commit, never only under a `-tags=livee2e` run nobody triggers by
 // hand.
 //

@@ -44,7 +44,7 @@ VERIFY_ID="checkout-$(printf '%s' "$VERIFY_ROOT" | shasum -a 256 | awk '{print s
 # independently-typed copy that could silently drift from it.
 LOGIC_TIER_DIGEST="$(
   cd "$ROOT" && A2A_LIVE_E2E_PRINT_LOGIC_TIER_DIGEST=1 \
-    go test ./internal/livee2e/ -run '^TestLogicTierRowsDigestBridge$' -count=1 -v |
+    go test ./internal/livee2e/ -run '^TestLogicTierRowsDigestBridge$' -v |
     grep -E '^sha256:[0-9a-f]{64}$'
 )"
 [ -n "$LOGIC_TIER_DIGEST" ] || fail "could not obtain LOGIC_TIER_ROWS_SHA256 from TestLogicTierRowsDigestBridge"

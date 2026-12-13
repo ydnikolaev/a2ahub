@@ -11,7 +11,7 @@ import (
 //
 // It lives in an UNTAGGED file, beside branchmatch.go's own pure matching
 // rule and for the same reason: the RULE is testable by `go test
-// ./internal/livee2e/` — which is what `make check` runs — while the
+// ./internal/livee2e/` — which is what `make ceiling-check` runs — while the
 // network-touching runner that calls it stays behind the livee2e build tag.
 // A filter whose only test is a live run is a filter nobody tests.
 //

@@ -68,7 +68,7 @@
 # the ceiling moves") means passing --since/--until explicitly for a new
 # window, not moving the default.
 #
-# WHY THIS SCRIPT IS UNREACHABLE FROM `make check` / `make lane-run`. It
+# WHY THIS SCRIPT IS UNREACHABLE FROM `make ceiling-check` / `make lane-run`. It
 # calls the network (gh api against api.github.com). Per this wave's brief
 # it is deliberately NOT wired into the Makefile, scripts/verify.sh, or a
 # `lane-inputs:` header block — the Makefile is lead-reserved this wave, and
@@ -483,7 +483,7 @@ write_timeouts_tsv() {
 # configuration.
 #
 # RE-DERIVE AFTER THE CEILING MOVES. Spec §3.6: once a wave relocates the
-# private repo's \`make check\` off push-to-main, this table's tail (today
+# private repo's \`make ceiling-check\` off push-to-main, this table's tail (today
 # dominated by that traffic) will fall, and every timeout sized from it
 # becomes over-generous until it is regenerated against the new window —
 # pass --since/--until explicitly rather than moving this file's default.

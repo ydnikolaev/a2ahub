@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -95,11 +94,9 @@ func privateReleaseControlRail(repoRoot string) string {
 
 func TestCandidateRunbookEmitsParserMarkersWhenReleaseControlIsPresent(t *testing.T) {
 	t.Parallel()
-	_, sourceFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	repoRoot := filepath.Join(filepath.Dir(sourceFile), "..", "..")
+	// `go test` runs in the package directory; the kit's -trimpath leaves
+	// runtime.Caller a module-relative path no stat can open.
+	repoRoot := filepath.Join("..", "..")
 	runbook := filepath.Join(repoRoot, "docs", "runbooks", "live-e2e", "candidate.sh")
 	raw, err := os.ReadFile(runbook)
 	if err != nil {
@@ -122,7 +119,7 @@ func TestCandidateRunbookEmitsParserMarkersWhenReleaseControlIsPresent(t *testin
 		t.Fatalf("candidate runbook exists without private release-control rail: %v", err)
 	}
 	// Every assertion below reads the script's CODE, never its prose. A
-	// comment that happens to spell `make check` — and the --check-only flag's
+	// comment that happens to spell `make ceiling-check` — and the --check-only flag's
 	// own doc comment does, because explaining the flag requires naming what
 	// it runs — otherwise lands earlier in the file than the real invocation
 	// and inverts the ordering check below. That is a guard failing on an
@@ -143,9 +140,9 @@ func TestCandidateRunbookEmitsParserMarkersWhenReleaseControlIsPresent(t *testin
 	}
 	install := strings.Index(text, "npm --prefix web ci --ignore-scripts")
 	marker := strings.Index(text, `echo "WEB_DEPS_READY=true"`)
-	check := strings.Index(text, "make check")
+	check := strings.Index(text, "make ceiling-check")
 	if !strings.Contains(text, "set +e\n  (\n    set -e") || install < 0 || marker < install || check < marker {
-		t.Fatalf("candidate runbook must fail fast in npm ci before marking dependencies ready and running make check")
+		t.Fatalf("candidate runbook must fail fast in npm ci before marking dependencies ready and running make ceiling-check")
 	}
 
 	detached := filepath.Join(repoRoot, "docs", "runbooks", "live-e2e", "detached.sh")

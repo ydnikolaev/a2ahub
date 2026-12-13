@@ -123,7 +123,7 @@ type Config struct {
 	// CandidateSHA is the immutable public product commit under test.
 	CandidateSHA string
 	// CandidateRoot is the second fresh detached execution checkout. It is
-	// never the verification checkout that ran make check.
+	// never the verification checkout that ran make ceiling-check.
 	CandidateRoot string
 	// CandidateTree is the publisher-reported tree for CandidateSHA.
 	CandidateTree string

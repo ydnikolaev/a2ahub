@@ -178,7 +178,7 @@ func TestResolveFeedbackFreshness_RefusesWhenNoHubConfigured(t *testing.T) {
 // A2A_FEEDBACK_HUB_URL. Without the guard, an environment variable is an
 // arbitrary-command channel into a verb agents run unattended.
 //
-// It is also what makes this file's G702 entry in .golangci.yml honest:
+// It is also what makes this file's G702 entry in .golangci.project.yml honest:
 // gosec's taint pass cannot see the guard, so the suppression rests on this
 // test existing and failing when the guard does not.
 func TestResolveFeedbackFreshness_RefusesATransportHelperHub(t *testing.T) {

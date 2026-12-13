@@ -594,7 +594,7 @@ not drifted from the plan wording it quotes.
 - [x] Every prose row above is ticked, or an un-ticked row has a written reason
       and a follow-up filed.
 - [x] The `skill-drift` CI job is green on the exact release candidate tree
-      under `make check` (confirms the generated
+      under `make ceiling-check` (confirms the generated
       `reference/**` tree matches the binary/schemas — separate from this
       prose review).
       **v0.21.0**: run 31681211419 on `a2a-candidate/f2a0b54e57ca`, job `check`
@@ -613,7 +613,7 @@ be true in its own release.
 
 Why that matters rather than being a formality: the private-tree review and
 local gates do not prove the filtered public SHA, and on `v0.19.9` they
-demonstrably did not. The FIRST candidate reddened its own `make check` while
+demonstrably did not. The FIRST candidate reddened its own `make ceiling-check` while
 the private tree was green, over `scripts/lib/` being stripped as a directory.
 
 **What this review was, exactly (v0.19.10).** Not a delta read. It was a whole
