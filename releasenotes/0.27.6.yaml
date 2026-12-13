@@ -302,3 +302,39 @@ changes:
       Nothing to do for a new repository. A repository onboarded earlier with no
       `adapted_through` sets it by hand to the release that onboarded it, runs
       `a2a adapt`, and records `a2a adapt --done`.
+- id: RN-02706-14
+  kind: feat
+  impact: normal
+  subject: a2a contract lag lists who is pinned below a provider's latest major, and exits 1 when one is past the provider's grace
+  detail: >
+    A consumer pinned below a provider's latest major showed only as `behind`
+    on the dashboard, with no date and no word on whether the provider still
+    allowed it. `a2a contract lag` lists every such pairing this system is on
+    either side of: as consumer, each `consumes.yaml` entry whose provider has
+    published a newer major; as provider, each system that adopted one of its
+    contracts on an older major. Each row gives the pinned major, the latest
+    version, when the first newer major was published, and the grace state: none
+    declared, within grace until a date, or past grace since a date. A provider
+    declares the grace with `x_lag_grace_days: <days>` (a whole number from 0 to
+    3650, counted from that first newer publish) in the descriptor's
+    frontmatter; `a2a validate` refuses any other value as POL-030. A pin on a
+    deprecated or retired major still counts. The verb reads the local mirror,
+    never fetches, and marks a stale space, naming `a2a sync`. It exits 0 when
+    every pairing was measured and none is past grace, 1 when one is past, 2 on
+    a usage error, and 3 when none is past but something could not be measured.
+    `--json` prints the same report. MCP serves it as `a2a_contract` with
+    `action: lag`, and `a2a doctor` has an advisory row, `contract lag`, that
+    never changes its exit code.
+  affects: [cli, mcp]
+  action:
+    scope: none
+    why: >
+      Nothing to do. A provider may add `x_lag_grace_days` to a contract
+      descriptor to say how long an older major stays fine, and a CI step may run
+      `a2a contract lag` and fail on exit 1.
+  roadmap:
+    visibility: shipped
+    why: >
+      A provider can see who still reads an old major of its contract, and a
+      consumer can see which contracts it has fallen behind on, with a date
+      for each.
