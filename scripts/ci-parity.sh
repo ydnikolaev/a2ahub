@@ -3594,7 +3594,7 @@ STUB
   rm -rf "$d41"
 
   # T44 - THE IMAGE KEEPS THE KIT'S GO CACHES, never its own (devkit R-356: one central cache
-  # standard on every host, CI and the container too). mk/kit-go.mk exports GOCACHE and
+  # standard on every host, CI and the container too). The kit's kit-go.mk fragment exports GOCACHE and
   # GOMODCACHE under ~/.devkit/cache with `:=`, so an ENV of the image's own, or a MAKEFLAGS
   # that forces other paths, would send make's builds to caches the run does not mount. The
   # tooth reads the Dockerfile and fails when it sets either cache or MAKEFLAGS, or when
@@ -3605,7 +3605,7 @@ STUB
   grep -qF 'a2ahub-parity-gocache:/root/.devkit/cache/go-build ' "$ROOT/scripts/ci-parity-docker.sh" || ok44=0
   grep -qF 'a2ahub-parity-gomod:/root/.devkit/cache/go-mod ' "$ROOT/scripts/ci-parity-docker.sh" || ok44=0
   if [ "$ok44" -ne 1 ]; then
-    printf 'ci-parity --teeth: FAIL — T44: scripts/ci-parity.Dockerfile must not set ENV GOCACHE, GOMODCACHE or MAKEFLAGS, and ci-parity-docker.sh must mount a2ahub-parity-gocache and a2ahub-parity-gomod at /root/.devkit/cache/go-build and /root/.devkit/cache/go-mod, the paths mk/kit-go.mk exports\n' >&2
+    printf 'ci-parity --teeth: FAIL — T44: scripts/ci-parity.Dockerfile must not set ENV GOCACHE, GOMODCACHE or MAKEFLAGS, and ci-parity-docker.sh must mount a2ahub-parity-gocache and a2ahub-parity-gomod at /root/.devkit/cache/go-build and /root/.devkit/cache/go-mod, the paths the go fragment of the kit exports\n' >&2
     teeth_fail=1
   else
     printf 'ci-parity --teeth: T44 — the image sets no Go cache of its own; the volumes sit at the kit'"'"'s paths\n'
