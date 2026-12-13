@@ -30,9 +30,11 @@ import (
 // ceilings (DefaultMaxShellBytes, DefaultMaxDashboardBytes) stay where they
 // are: compression is what buys the room, not a raised limit.
 const (
-	// maximumDashboardDocumentBlockBytes is the base64 byte budget of the
-	// document block. Documents are admitted newest-first until the next one
-	// would cross it; the window then says how many are readable offline.
+	// maximumDashboardDocumentBlockBytes is the CAP on the base64 byte budget
+	// of the document block; documentBlockBudget lowers it to what the shell
+	// ceiling leaves (document_budget.go). Documents are admitted newest-first
+	// until the next one would cross the budget; the window then says how many
+	// are readable offline.
 	maximumDashboardDocumentBlockBytes = 640 << 10
 
 	// maximumPackedJSONBytes bounds what Unpack* will inflate. It is a
