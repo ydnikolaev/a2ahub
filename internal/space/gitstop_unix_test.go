@@ -4,6 +4,7 @@ package space
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,16 +50,26 @@ func installGitShim(t *testing.T, script string) {
 // git whose context ended was SIGKILLed, which git cannot clean up after, so a
 // checkout killed mid-write left .git/index.lock and every later write to the
 // mirror refused. The stop must be a signal git handles (SIGTERM), and a git
-// that honours it must not have to wait out the kill grace.
+// that honours it must exit by its own status, not be SIGKILLed after the
+// grace. The claim is read from how git ended (its own exit 143, not a
+// signal), never from a wall-clock bound against the grace: on a loaded host
+// the shim's stop can lag, and a timing assertion would then fail a correct
+// stop path (post-merge run at 80ad08e1: 2.001s, the grace to the nanosecond).
+//
+// The shim holds no background child. A `sleep 30 &` inherits the stdout pipe,
+// and its stop was a race: the shell's trap kills "$child" while that child
+// may still be between fork and exec, where it has the shell's trap
+// disposition and swallows the TERM, so it outlived the shell and held the
+// pipe until WaitDelay closed it, exactly one grace later. A foreground
+// short sleep per tick cannot outlive the shell by more than one tick.
 func TestRunGitOutputStopsGitWithSIGTERM(t *testing.T) {
 	// reason: installGitShim sets PATH, which is process-wide; t.Setenv forbids t.Parallel.
 	marks := t.TempDir()
 	started, term := filepath.Join(marks, "started"), filepath.Join(marks, "term")
 	installGitShim(t, "#!/bin/sh\n"+
-		"trap 'printf term > \""+term+"\"; kill \"$child\" 2>/dev/null; exit 143' TERM\n"+
-		"sleep 30 &\nchild=$!\n"+
+		"trap 'printf term > \""+term+"\"; exit 143' TERM\n"+
 		": > \""+started+"\"\n"+
-		"wait \"$child\"\n")
+		"while :; do sleep 0.01; done\n")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -69,7 +80,6 @@ func TestRunGitOutputStopsGitWithSIGTERM(t *testing.T) {
 	}()
 	waitForFile(t, started, 10*time.Second)
 
-	stoppedAt := time.Now()
 	cancel()
 	var err error
 	select {
@@ -83,8 +93,9 @@ func TestRunGitOutputStopsGitWithSIGTERM(t *testing.T) {
 	if raw, readErr := os.ReadFile(term); readErr != nil || string(raw) != "term" {
 		t.Fatalf("git was not sent SIGTERM on cancellation (marker %q, %v); err = %v", raw, readErr, err)
 	}
-	if elapsed := time.Since(stoppedAt); elapsed >= gitStopGrace {
-		t.Fatalf("a git that exits on SIGTERM took %s to stop, want < gitStopGrace (%s): it waited for the kill", elapsed, gitStopGrace)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 143 {
+		t.Fatalf("git did not exit on SIGTERM by its own status 143 (a kill reports -1): err = %v", err)
 	}
 }
 
