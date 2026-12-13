@@ -36,16 +36,12 @@ const kidIndent = 2
 // from it, so they take it as a consumer-side recorder and never import this
 // package.
 type phaseClock struct {
-	verb string
-	noun string
-	// now is the time source: time.Now in production, a driven clock in tests, so
-	// a row is the time the test advanced and never the milliseconds a loaded
-	// host spent between two calls.
-	now   func() time.Time
-	start time.Time
-	last  time.Time
-	order []string
-	spent map[string]time.Duration
+	verb, noun string
+	now        func() time.Time // time.Now in production, a driven clock in tests
+	start      time.Time
+	last       time.Time
+	order      []string
+	spent      map[string]time.Duration
 	// group is the open group, if any (Enter); kids holds the stages marked
 	// while a group was open, per group, and kidOrder their first-seen order.
 	group    string
@@ -53,16 +49,12 @@ type phaseClock struct {
 	kidOrder map[string][]string
 }
 
-// newPhaseClock starts a clock. verb prefixes the unasked line and noun names
-// what was slow in it ("a2a html: this render took ...").
+// newPhaseClock starts a clock on time.Now. verb prefixes the unasked line and
+// noun names what was slow in it ("a2a html: this render took ..."). A test
+// swaps the now field for a driven source and restarts start and last on it.
 func newPhaseClock(verb, noun string) *phaseClock {
-	return newPhaseClockFrom(verb, noun, time.Now)
-}
-
-// newPhaseClockFrom starts a clock that reads time from now.
-func newPhaseClockFrom(verb, noun string, now func() time.Time) *phaseClock {
-	start := now()
-	return &phaseClock{verb: verb, noun: noun, now: now, start: start, last: start, spent: map[string]time.Duration{}}
+	now := time.Now()
+	return &phaseClock{verb: verb, noun: noun, now: time.Now, start: now, last: now, spent: map[string]time.Duration{}}
 }
 
 // Mark closes the phase named by label. Phases are measured as the gap since

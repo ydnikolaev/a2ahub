@@ -30,13 +30,23 @@ func (c *drivenClock) advance(d time.Duration) { c.at = c.at.Add(d) }
 // newDrivenPhaseClock starts a phase clock on a driven time source.
 func newDrivenPhaseClock(verb, noun string) (*phaseClock, *drivenClock) {
 	src := &drivenClock{at: time.Date(2026, time.December, 13, 12, 0, 0, 0, time.UTC)}
-	return newPhaseClockFrom(verb, noun, src.now), src
+	p := newPhaseClock(verb, noun)
+	p.now, p.start, p.last = src.now, src.at, src.at
+	return p, src
 }
 
 func reportLines(p *phaseClock, requested bool) []string {
 	var buf bytes.Buffer
 	p.report(&buf, requested)
 	return strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")
+}
+
+// wantLines fails with both sides in full when the report rows differ.
+func wantLines(t *testing.T, got, want []string) {
+	t.Helper()
+	if g, w := strings.Join(got, "\n"), strings.Join(want, "\n"); g != w {
+		t.Fatalf("report =\n%s\nwant\n%s", g, w)
+	}
 }
 
 // A fast render must stay quiet unless asked. A diagnostic that prints on
@@ -67,9 +77,7 @@ func TestPhaseClock_PrintsWhenAsked(t *testing.T) {
 		"  TOTAL          50ms",
 	}
 	got := reportLines(p, true)
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("--timing output =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
+	wantLines(t, got, want)
 }
 
 // THE POINT OF THE WHOLE FILE: a render slow enough to notice explains itself
@@ -87,9 +95,7 @@ func TestPhaseClock_SlowRenderExplainsItselfUnasked(t *testing.T) {
 		"  assemble         6s",
 		"  TOTAL            6s",
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("a slow render must explain itself without --timing:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
+	wantLines(t, got, want)
 }
 
 // The threshold is inclusive: a run of exactly slowPhaseThreshold is slow.
@@ -137,9 +143,7 @@ func TestPhaseClock_HTMLReportBytesUnchanged(t *testing.T) {
 		"  snapshot        4ms",
 		"  TOTAL            6s",
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("report bytes changed:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
+	wantLines(t, got, want)
 }
 
 // The clock is shared, so the unasked line has to name WHICH run was slow: a
@@ -201,9 +205,7 @@ func TestPhaseClock_RecordAddsAPhaseThatEndedBeforeTheClockStarted(t *testing.T)
 		"  sync             2s",
 		"  TOTAL            2s",
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("want one sync row of 2s then TOTAL of 2s, got:\n%s", strings.Join(got, "\n"))
-	}
+	wantLines(t, got, want)
 }
 
 // A group keeps its place in the table with its wall time, and the stages
@@ -234,9 +236,7 @@ func TestPhaseClock_GroupRowIsWallTimeAndStagesPrintBeneathIt(t *testing.T) {
 		"  snapshot         0s",
 		"  TOTAL         1.15s",
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("group report =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
+	wantLines(t, got, want)
 }
 
 // A mark made after the group closed is an ordinary row again.
