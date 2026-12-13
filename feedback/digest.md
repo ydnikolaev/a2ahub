@@ -214,3 +214,7 @@ release flip, not a re-triage.
 
 - fb-20261030-ed79b2 (still accepted): asks 2 and 3 fixed in b2620adf (RN-02706-7)
 - fb-20260802-e6d436 (still accepted): the format half fixed in 4ca4ce6a (RN-02706-9); authoring remains
+
+## 2026-12-13 Triage
+
+- fb-20261211-30cf37 (feature -> accepted): no check that a consumer's registered major lags the provider's latest

@@ -60,3 +60,12 @@ items:
         - internal/space/mirror.go
         - internal/cache/refresh.go
       date: "2026-12-04"
+    - id: fb-20261211-30cf37
+      kind: feature
+      severity: minor
+      title: no check that a consumer's registered major lags the provider's latest
+      verdict: accepted
+      route: backlog
+      refs:
+        - internal/contract
+      date: "2026-12-13"

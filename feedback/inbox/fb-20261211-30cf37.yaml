@@ -17,4 +17,10 @@ checks:
     not_space_specific: true
     no_sensitive_content: true
     duplicates_checked: true
-status: new
+resolution: >-
+    Accepted. The CLI reports no major lag between a consumer's registered major
+    and the provider's latest published major; only the local dashboard shows
+    it. A read verb a gate can call is a new public surface, so it goes through
+    discovery (owner ruling 2026-12-12: after the devkit cutover, via
+    /devkit:discover).
+status: accepted
