@@ -153,7 +153,7 @@ pin_go_toolchain() {
 }
 
 configure_go_cache() {
-  local expected workspace_root cache_root
+  local expected cache_root
   if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
     pin_go_toolchain
     export GOCACHE="${GOCACHE:-$HOME/.devkit/cache/go-build}"
@@ -164,27 +164,28 @@ configure_go_cache() {
     fail "GITHUB_ACTIONS=true but GITHUB_WORKSPACE is empty"
     return 1
   fi
-  expected="$GITHUB_WORKSPACE/.cache/ci-go-build"
+  # The kit's path, the one mk/kit-go.mk exports on every host and in CI too (devkit R-356):
+  # CI restores it with actions/cache, setup-go's own cache is off.
+  expected="$HOME/.devkit/cache/go-build"
   if [ "${GOCACHE:-}" != "$expected" ]; then
-    fail "GitHub GOCACHE must equal setup-go's project path $expected (got ${GOCACHE:-<empty>})"
+    fail "GitHub GOCACHE must equal the kit's cache path $expected (got ${GOCACHE:-<empty>})"
     return 1
   fi
-  if [ -L "$GITHUB_WORKSPACE" ] || [ -L "$expected" ]; then
+  if [ -L "$HOME/.devkit" ] || [ -L "$HOME/.devkit/cache" ] || [ -L "$expected" ]; then
     fail "GitHub cache path may not be a symlink ($expected)"
     return 1
   fi
-  mkdir -p "$GITHUB_WORKSPACE" "$expected"
-  workspace_root="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+  mkdir -p "$expected"
   cache_root="$(cd "$expected" && pwd -P)"
   case "$cache_root" in
-    "$workspace_root"/*) ;;
+    "$(cd "$HOME" && pwd -P)"/*) ;;
     *)
-      fail "GitHub cache resolved outside GITHUB_WORKSPACE: $cache_root"
+      fail "GitHub cache resolved outside HOME: $cache_root"
       return 1
       ;;
   esac
   export GOCACHE="$cache_root"
-  echo "verify: GOCACHE=$GOCACHE (owned by actions/setup-go for this ephemeral runner)"
+  echo "verify: GOCACHE=$GOCACHE (the kit's cache, restored by actions/cache for this ephemeral runner)"
 }
 
 # THE RECORD GAINS A TREE IDENTITY (release-cost-2026-08 P2). Every reader
@@ -1076,29 +1077,31 @@ run_teeth() {
     return 1
   fi
 
-  mkdir -p "$tmp/workspace"
+  mkdir -p "$tmp/workspace" "$tmp/home"
   if ! out="$(
-    GITHUB_ACTIONS=true \
+    HOME="$tmp/home" \
+      GITHUB_ACTIONS=true \
       GITHUB_WORKSPACE="$tmp/workspace" \
-      GOCACHE="$tmp/workspace/.cache/ci-go-build" \
+      GOCACHE="$tmp/home/.devkit/cache/go-build" \
       VERIFY_ROOT="$fixture_root/.a2a/cache/verify" \
       configure_go_cache 2>&1
   )"; then
-    echo "verify --teeth: FAIL — exact setup-go cache path was refused:" >&2
+    echo "verify --teeth: FAIL — the kit's cache path was refused under GitHub Actions:" >&2
     echo "$out" >&2
     return 1
   fi
   set +e
   out="$(
-    GITHUB_ACTIONS=true \
+    HOME="$tmp/home" \
+      GITHUB_ACTIONS=true \
       GITHUB_WORKSPACE="$tmp/workspace" \
-      GOCACHE="$tmp/outside" \
+      GOCACHE="$tmp/workspace/.cache/ci-go-build" \
       VERIFY_ROOT="$fixture_root/.a2a/cache/verify" \
       configure_go_cache 2>&1
   )"
   rc=$?
   set -e
-  if [ "$rc" -eq 0 ] || ! grep -q "must equal setup-go's project path" <<<"$out"; then
+  if [ "$rc" -eq 0 ] || ! grep -q "must equal the kit's cache path" <<<"$out"; then
     echo "verify --teeth: FAIL — an unrelated GitHub GOCACHE was accepted:" >&2
     echo "$out" >&2
     return 1

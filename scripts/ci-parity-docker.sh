@@ -21,28 +21,6 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-# A LINKED WORKTREE'S `.git` IS A FILE: `gitdir: <main>/.git/worktrees/<name>`, an absolute
-# HOST path. Mounting only $ROOT at /src leaves that pointer dangling in the container, so
-# git there sees no repository. Prints the common git dir when it lies outside $ROOT (the
-# linked-worktree case) so it can be mounted read-only at the SAME absolute path, which is
-# what makes the pointer resolve; prints nothing for a main checkout (its .git is inside
-# $ROOT, already mounted). Class: any checkout whose git data lives outside its top level.
-parity_git_common_dir() {
-  local common
-  common="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
-  case "$common/" in
-    "$ROOT"/*) ;;
-    *) printf '%s\n' "$common" ;;
-  esac
-}
-# Teeth seam (scripts/tests/ci_parity_docker_worktree_test.sh): name the extra mount and
-# stop, before docker or the SSOT derivations below are reached.
-if [ "${PARITY_PRINT_GIT_MOUNT:-}" = 1 ]; then
-  parity_git_common_dir
-  exit 0
-fi
-GIT_COMMON_DIR="$(parity_git_common_dir)"
-
 # shellcheck source=lib/gate-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"
 
@@ -217,7 +195,7 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
   || verify_cache_marker /work >"$ROOT/.a2a/cache/parity-container/.a2ahub-verify-cache-v1"
 
 # THE LINT CACHE STARTS EMPTY EVERY RUN, because CI's does. actions/setup-go
-# restores GOCACHE and the module cache, never the golangci-lint cache, so a
+# restores the Go build and module caches, never the golangci-lint cache, so a
 # warm one here judges something CI never sees. And it judged it wrong:
 # 2026-10-27 a run on a lint cache the previous run had warmed reported 52
 # SA5011 (`if v == nil { t.Fatalf(...) }`) that a cold cache, the same tree and
@@ -232,10 +210,9 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # this run. Outside the queue (HEAVY_RUN_CORES unset) the container is
 # unbounded, as before. The owner labels are what a cleanup may delete by.
 #
-# Twin runs are not possible here by construction, not by the queue: the shared
-# work volume above allows one container at a time. A linked worktree is run
-# from too (its common git dir is mounted read-only at its host path, see
-# parity_git_common_dir), so the merged tree to judge need not be the main checkout.
+# Twin runs are not possible here by construction, not by the queue: a
+# worktree's `.git` is a file, so the entrypoint refuses anything but the main
+# checkout, and the shared work volume above allows one container at a time.
 # The volumes carry the owner label from creation, so a cleanup can find them
 # by label and never by name pattern. `dev` volumes are warm caches worth
 # keeping; `test` ones hold a run's tree and state. Docker cannot label an
@@ -249,9 +226,10 @@ parity_volume() { # $1 name, $2 stack
     docker volume create --label dev.a2ahub.owner=a2ahub --label "dev.a2ahub.stack=$2" "$1" >/dev/null
   fi
 }
-# THE WORK VOLUME HAS A CEILING. It holds the run's tree and CI's GOCACHE, and
-# nothing else removes it: measured 2026-11-10 at 4,786 MB after 12 days, 3,725
-# of them the Go build cache. Over PARITY_WORK_CAP_MB it is removed by its exact
+# THE WORK VOLUME HAS A CEILING. It holds the run's tree and, until the Go caches
+# moved to their own volumes at the kit's paths, held CI's GOCACHE, and nothing
+# else removes it: measured 2026-11-10 at 4,786 MB after 12 days, 3,725 of them
+# the Go build cache. Over PARITY_WORK_CAP_MB it is removed by its exact
 # name, only when it carries our owner label, and recreated cold; the next run
 # pays the cold Go build once. The probe costs ~2 s (`docker system df -v`, 19 s).
 # The container above is refused while running, so nothing has the volume open.
@@ -282,11 +260,10 @@ exec docker run --rm -i --shm-size=2g \
   ${LANE_FILES:+-e LANE_FILES} \
   ${PARITY_TTY:+-t} \
   -v "$ROOT:/src:ro" \
-  ${GIT_COMMON_DIR:+-v "$GIT_COMMON_DIR:$GIT_COMMON_DIR:ro"} \
   -v "$WORK_VOLUME":/work \
   -v "$ROOT/.a2a/cache/parity-container:/work/.a2a/cache/verify" \
   -v /work/.a2a/cache/verify/golangci-lint \
   -v a2ahub-parity-state:/parity-state \
-  -v a2ahub-parity-gocache:/root/.cache/go-build \
-  -v a2ahub-parity-gomod:/root/go/pkg/mod \
+  -v a2ahub-parity-gocache:/root/.devkit/cache/go-build \
+  -v a2ahub-parity-gomod:/root/.devkit/cache/go-mod \
   "$IMAGE" "$@"

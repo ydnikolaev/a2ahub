@@ -3593,23 +3593,22 @@ STUB
   fi
   rm -rf "$d41"
 
-  # T44 - THE IMAGE HANDS MAKE ITS OWN GO CACHES (devkit FB-1566, LR-28). The kit's
-  # kit-go.mk fragment exports GOCACHE and GOMODCACHE with `:=`, which beats the image's ENV, so a
-  # `make check-full` in the container would build into the kit's paths and leave
-  # the mounted volumes unread. A command-line variable beats that assignment, and
-  # ENV MAKEFLAGS carries one to every make and sub-make. The tooth reads the
-  # Dockerfile and fails when the MAKEFLAGS line is missing, or when it or the
-  # GOMODCACHE line names a cache the run does not mount.
+  # T44 - THE IMAGE KEEPS THE KIT'S GO CACHES, never its own (devkit R-356: one central cache
+  # standard on every host, CI and the container too). mk/kit-go.mk exports GOCACHE and
+  # GOMODCACHE under ~/.devkit/cache with `:=`, so an ENV of the image's own, or a MAKEFLAGS
+  # that forces other paths, would send make's builds to caches the run does not mount. The
+  # tooth reads the Dockerfile and fails when it sets either cache or MAKEFLAGS, or when
+  # ci-parity-docker.sh stops mounting the two volumes at the kit's paths under the container
+  # user's home.
   local df44="$ROOT/scripts/ci-parity.Dockerfile" ok44=1
-  grep -qxF 'ENV GOCACHE=/work/.cache/ci-go-build' "$df44" || ok44=0
-  grep -qxF 'ENV GOMODCACHE=/root/go/pkg/mod' "$df44" || ok44=0
-  grep -qxF 'ENV MAKEFLAGS="GOCACHE=${GOCACHE} GOMODCACHE=${GOMODCACHE}"' "$df44" || ok44=0
-  grep -qF 'a2ahub-parity-gomod:/root/go/pkg/mod ' "$ROOT/scripts/ci-parity-docker.sh" || ok44=0
+  ! grep -qE '^ENV[[:space:]]+(GOCACHE|GOMODCACHE|MAKEFLAGS)[= ]' "$df44" || ok44=0
+  grep -qF 'a2ahub-parity-gocache:/root/.devkit/cache/go-build ' "$ROOT/scripts/ci-parity-docker.sh" || ok44=0
+  grep -qF 'a2ahub-parity-gomod:/root/.devkit/cache/go-mod ' "$ROOT/scripts/ci-parity-docker.sh" || ok44=0
   if [ "$ok44" -ne 1 ]; then
-    printf 'ci-parity --teeth: FAIL — T44: scripts/ci-parity.Dockerfile must set ENV GOMODCACHE=/root/go/pkg/mod (the volume ci-parity-docker.sh mounts) and ENV MAKEFLAGS="GOCACHE=${GOCACHE} GOMODCACHE=${GOMODCACHE}", or mk/kit-go.mk overrides the image'"'"'s caches\n' >&2
+    printf 'ci-parity --teeth: FAIL — T44: scripts/ci-parity.Dockerfile must not set ENV GOCACHE, GOMODCACHE or MAKEFLAGS, and ci-parity-docker.sh must mount a2ahub-parity-gocache and a2ahub-parity-gomod at /root/.devkit/cache/go-build and /root/.devkit/cache/go-mod, the paths mk/kit-go.mk exports\n' >&2
     teeth_fail=1
   else
-    printf 'ci-parity --teeth: T44 — the image hands make its own Go caches through ENV MAKEFLAGS, which beats mk/kit-go.mk'"'"'s export\n'
+    printf 'ci-parity --teeth: T44 — the image sets no Go cache of its own; the volumes sit at the kit'"'"'s paths\n'
   fi
 
   if [ "$teeth_fail" -ne 0 ]; then

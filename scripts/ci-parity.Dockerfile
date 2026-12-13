@@ -131,29 +131,27 @@ RUN chmod +x /usr/local/bin/parity-entrypoint
 # the Actions API and a token this container does not have" — was wrong about
 # what actually reads it here: scripts/lib/gate-lib.sh switches its output
 # format on it (`::error::`/`::warning::` on stdout instead of FAIL/WARN on
-# stderr), and scripts/verify.sh keys its setup-go cache contract to it. With
+# stderr), and scripts/verify.sh keys its Go cache contract to it. With
 # the flag unset this image reproduced ubuntu while reproducing a laptop's
 # gate-lib, and a tooth that greps a gate's message passed here and failed on
 # the runner.
 #
 # The contract is all-or-nothing: verify.sh refuses GITHUB_ACTIONS=true unless
-# GITHUB_WORKSPACE is set AND GOCACHE is exactly $GITHUB_WORKSPACE/.cache/
-# ci-go-build, which is the path actions/setup-go uses. Setting one without the
-# others is a refusal, by design.
+# GITHUB_WORKSPACE is set AND GOCACHE is exactly the kit's $HOME/.devkit/cache/
+# go-build. Setting one without the other is a refusal, by design.
+#
+# THE GO CACHES ARE NOT SET HERE. mk/kit-go.mk exports GOCACHE and GOMODCACHE under
+# $HOME/.devkit/cache on every host and in CI, and nothing overrides them (devkit R-356);
+# ci-parity-docker.sh mounts its two named volumes at those paths under /root, and the
+# entrypoint exports the same paths for the steps that run outside make. -trimpath comes
+# from the kit's own GOFLAGS, exported to every recipe. T44 of ci-parity.sh --teeth
+# guards that no ENV here names a cache of its own.
 #
 # GITHUB_TOKEN stays unset — that is the credential, and nothing here should
 # have one.
 ENV CI=true
 ENV GITHUB_ACTIONS=true
 ENV GITHUB_WORKSPACE=/work
-ENV GOCACHE=/work/.cache/ci-go-build
-# Workaround for devkit FB-1566 (LR-28, LR-32): mk/kit-go.mk's `export GOCACHE :=` and
-# `export GOMODCACHE :=` override this image's caches in every recipe, so make would build
-# into the kit's paths and not into the volumes ci-parity-docker.sh mounts. A command-line
-# variable, which MAKEFLAGS hands to every make and sub-make, wins over that assignment.
-# Remove both lines when devkit honours a runner's own caches. T44 of ci-parity.sh --teeth guards them.
-ENV GOMODCACHE=/root/go/pkg/mod
-ENV MAKEFLAGS="GOCACHE=${GOCACHE} GOMODCACHE=${GOMODCACHE}"
 
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/parity-entrypoint"]

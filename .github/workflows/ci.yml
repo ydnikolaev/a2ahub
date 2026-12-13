@@ -216,10 +216,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tier == 'ceiling' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
-    env:
-      # setup-go restores this exact build cache; verify.sh accepts an external
-      # cache only on GitHub and only at this checkout-owned CI path.
-      GOCACHE: ${{ github.workspace }}/.cache/ci-go-build
     steps:
       # fetch-depth: 0 — `check-feedback-corpus` RESOLVES COMMIT REFERENTS.
       # A record whose status is `shipped` may only name a commit or a version,
@@ -262,11 +258,33 @@ jobs:
             https://github.com/ydnikolaev/a2ahub.git 'refs/tags/*:refs/tags/*' || true
           echo "tags now visible: $(git tag --list 'v[0-9]*' | wc -l | tr -d ' ')"
 
+      # THE GO CACHES ARE THE KIT'S, in CI too (devkit R-356).
+      # mk/kit-go.mk exports GOCACHE and GOMODCACHE under ~/.devkit/cache on every
+      # host and nothing may override them, so setup-go's own cache is off and
+      # actions/cache restores those two directories. The env step makes the steps
+      # that run outside make (`go mod download`, the deadcode prime) fill the
+      # same module cache `make` then reads with GOPROXY=off.
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
+
+      - name: Point Go at the kit's caches
+        run: |
+          echo "GOCACHE=$HOME/.devkit/cache/go-build" >> "$GITHUB_ENV"
+          echo "GOMODCACHE=$HOME/.devkit/cache/go-mod" >> "$GITHUB_ENV"
+
+      - name: Restore the Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.devkit/cache/go-build
+            ~/.devkit/cache/go-mod
+          key: ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
 
       - name: Install validation tools
         run: |
@@ -288,7 +306,7 @@ jobs:
         run: go mod download
 
       # The deadcode oracle resolves its OWN module graph, so `go mod download`
-      # above never fetches it and setup-go's go.sum-keyed cache never restores
+      # above never fetches it and the go.sum-keyed Go cache never restores
       # it. The gate reads it offline through a file:// view of the module
       # cache, which is correct — but nothing was responsible for filling that
       # cache on a runner, and on 2026-08-30 the cached copy aged out and
@@ -378,8 +396,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tier == 'lane' && github.repository == 'ydnikolaev/a2ahub'
     runs-on: ubuntu-latest
-    env:
-      GOCACHE: ${{ github.workspace }}/.cache/ci-go-build
     steps:
       # fetch-depth: 0 — `check-feedback-corpus` RESOLVES COMMIT REFERENTS.
       # A record whose status is `shipped` may only name a commit or a version,
@@ -422,11 +438,33 @@ jobs:
             https://github.com/ydnikolaev/a2ahub.git 'refs/tags/*:refs/tags/*' || true
           echo "tags now visible: $(git tag --list 'v[0-9]*' | wc -l | tr -d ' ')"
 
+      # THE GO CACHES ARE THE KIT'S, in CI too (devkit R-356).
+      # mk/kit-go.mk exports GOCACHE and GOMODCACHE under ~/.devkit/cache on every
+      # host and nothing may override them, so setup-go's own cache is off and
+      # actions/cache restores those two directories. The env step makes the steps
+      # that run outside make (`go mod download`, the deadcode prime) fill the
+      # same module cache `make` then reads with GOPROXY=off.
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
+
+      - name: Point Go at the kit's caches
+        run: |
+          echo "GOCACHE=$HOME/.devkit/cache/go-build" >> "$GITHUB_ENV"
+          echo "GOMODCACHE=$HOME/.devkit/cache/go-mod" >> "$GITHUB_ENV"
+
+      - name: Restore the Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.devkit/cache/go-build
+            ~/.devkit/cache/go-mod
+          key: ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
 
       - name: Install validation tools
         run: |
@@ -441,7 +479,7 @@ jobs:
         run: go mod download
 
       # The deadcode oracle resolves its OWN module graph, so `go mod download`
-      # above never fetches it and setup-go's go.sum-keyed cache never restores
+      # above never fetches it and the go.sum-keyed Go cache never restores
       # it. The gate reads it offline through a file:// view of the module
       # cache, which is correct — but nothing was responsible for filling that
       # cache on a runner, and on 2026-08-30 the cached copy aged out and
