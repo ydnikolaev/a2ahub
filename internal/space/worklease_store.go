@@ -73,10 +73,6 @@ type WorkLeaseStore struct {
 	clock       workreport.Clock
 }
 
-type heldWorkLeaseLock struct {
-	file *os.File
-}
-
 // NewWorkLeaseStore opens cacheRoot and creates its private work-leases
 // directory when absent. cacheRoot itself must already exist and must not be a
 // symbolic link; selection and creation of that trusted cache root belongs to
@@ -413,54 +409,6 @@ func (s *WorkLeaseStore) readRegularStable(ctx context.Context, name string) ([]
 	return nil, err
 }
 
-type workLeaseEntryKind uint8
-
-const (
-	workLeaseEntryInvalid workLeaseEntryKind = iota
-	workLeaseEntryLease
-	workLeaseEntryLock
-	workLeaseEntryTemporary
-)
-
-func classifyWorkLeaseEntry(name string) (string, workLeaseEntryKind) {
-	if key, ok := canonicalWorkLeaseName(name); ok {
-		return key, workLeaseEntryLease
-	}
-	if strings.HasSuffix(name, ".lock") {
-		if _, ok := canonicalWorkLeaseName(strings.TrimSuffix(name, ".lock")); ok {
-			return "", workLeaseEntryLock
-		}
-	}
-	const temporaryMarker = ".tmp-"
-	if marker := strings.LastIndex(name, temporaryMarker); marker >= 0 {
-		base, token := name[:marker], name[marker+len(temporaryMarker):]
-		if _, ok := canonicalWorkLeaseName(base); ok && len(token) == 32 && isLowerHex(token) {
-			return "", workLeaseEntryTemporary
-		}
-	}
-	return "", workLeaseEntryInvalid
-}
-
-func canonicalWorkLeaseName(name string) (string, bool) {
-	if len(name) != sha256.Size*2+len(".json") || !strings.HasSuffix(name, ".json") {
-		return "", false
-	}
-	hexPart := strings.TrimSuffix(name, ".json")
-	if !isLowerHex(hexPart) {
-		return "", false
-	}
-	return "sha256:" + hexPart, true
-}
-
-func isLowerHex(value string) bool {
-	for _, character := range []byte(value) {
-		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
 // CompareAndSwap is part of the public package API.
 func (s *WorkLeaseStore) CompareAndSwap(ctx context.Context, key string, expected workreport.Revision, next *workreport.Lease) (revision workreport.Revision, retErr error) {
 	name, err := workLeaseFilename(key)
@@ -620,130 +568,6 @@ func (s *WorkLeaseStore) writeAtomic(name string, raw []byte) error {
 	}
 	cleanup = false
 	return s.syncDirectory()
-}
-
-func (s *WorkLeaseStore) acquire(ctx context.Context, name string) (heldWorkLeaseLock, error) {
-	file, err := s.openLockFile(name)
-	if err != nil {
-		return heldWorkLeaseLock{}, err
-	}
-	locked := false
-	defer func() {
-		if !locked {
-			_ = file.Close() // reason: preserve the acquisition or context error
-		}
-	}()
-	deadline := time.Now().Add(workLeaseLockWait)
-	for {
-		if err := ctx.Err(); err != nil {
-			return heldWorkLeaseLock{}, err
-		}
-		err := tryLockWorkLeaseFile(file)
-		if err == nil {
-			locked = true
-			return heldWorkLeaseLock{file: file}, nil
-		}
-		if !isWorkLeaseLockContended(err) {
-			return heldWorkLeaseLock{}, fmt.Errorf("space: lock work lease: %w", err)
-		}
-		if !time.Now().Before(deadline) {
-			return heldWorkLeaseLock{}, workreport.ErrSequenceConflict
-		}
-		timer := time.NewTimer(workLeasePoll)
-		select {
-		case <-ctx.Done():
-			if !timer.Stop() {
-				<-timer.C
-			}
-			return heldWorkLeaseLock{}, ctx.Err()
-		case <-timer.C:
-		}
-	}
-}
-
-func (s *WorkLeaseStore) openLockFile(name string) (*os.File, error) {
-	before, statErr := s.root.Lstat(name)
-	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-		return nil, fmt.Errorf("space: inspect work lease lock: %w", statErr)
-	}
-	if statErr == nil && !validWorkLeaseRegularFile(before) {
-		return nil, fmt.Errorf("%w: work lease lock failed platform regular-file checks", workreport.ErrInvalidLease)
-	}
-	file, err := s.root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
-	expected := before
-	if errors.Is(err, os.ErrExist) {
-		expected, err = s.root.Lstat(name)
-		if err != nil {
-			return nil, fmt.Errorf("space: inspect existing work lease lock: %w", err)
-		}
-		if !validWorkLeaseRegularFile(expected) {
-			return nil, fmt.Errorf("%w: work lease lock failed platform regular-file checks", workreport.ErrInvalidLease)
-		}
-		file, err = s.root.OpenFile(name, os.O_RDWR, 0)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("space: open work lease lock: %w", err)
-	}
-	opened, err := file.Stat()
-	if err != nil {
-		_ = file.Close() // reason: preserve the stat error
-		return nil, fmt.Errorf("space: inspect opened work lease lock: %w", err)
-	}
-	after, err := s.root.Lstat(name)
-	if err != nil {
-		_ = file.Close() // reason: preserve the rooted re-inspection error
-		return nil, fmt.Errorf("space: re-inspect work lease lock: %w", err)
-	}
-	if !validWorkLeaseRegularFile(opened) || !validWorkLeaseRegularFile(after) || !os.SameFile(opened, after) ||
-		(expected != nil && !os.SameFile(expected, opened)) || (statErr == nil && !os.SameFile(before, opened)) {
-		_ = file.Close() // reason: the invalid lock handle is never returned
-		return nil, fmt.Errorf("%w: work lease lock changed while opening", workreport.ErrInvalidLease)
-	}
-	return file, nil
-}
-
-func (s *WorkLeaseStore) release(lock heldWorkLeaseLock) error {
-	if lock.file == nil {
-		return nil
-	}
-	unlockErr := unlockWorkLeaseFile(lock.file)
-	closeErr := lock.file.Close()
-	if unlockErr != nil || closeErr != nil {
-		return fmt.Errorf("space: release work lease lock: %w", errors.Join(unlockErr, closeErr))
-	}
-	return nil
-}
-
-func (s *WorkLeaseStore) readLock(name string) ([]byte, error) {
-	info, err := s.root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !validWorkLeaseRegularFile(info) {
-		return nil, fmt.Errorf("%w: work lease lock failed platform regular-file checks", workreport.ErrInvalidLease)
-	}
-	f, err := s.root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = f.Close() // reason: reads report their primary error; the descriptor is read-only
-	}()
-	opened, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("space: inspect opened work lease lock: %w", err)
-	}
-	if !validWorkLeaseRegularFile(opened) || !os.SameFile(info, opened) {
-		return nil, fmt.Errorf("%w: work lease lock changed while opening", workreport.ErrInvalidLease)
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, 1025))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > 1024 {
-		return nil, fmt.Errorf("%w: work lease lock payload exceeds 1024 bytes", workreport.ErrInvalidLease)
-	}
-	return raw, nil
 }
 
 func workLeaseRandomToken() (string, error) {
