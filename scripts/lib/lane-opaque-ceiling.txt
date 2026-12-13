@@ -1,6 +1,6 @@
 # scripts/lib/lane-opaque-ceiling.txt — P1 (computed-not-listed-2026-08)'s
 # ceiling on "lane-reads-opaque" phase-instances across the whole corpus
-# (internal/lane.HonestyCheck's opaqueCount, printed by `make lane-declarations`).
+# (internal/lane.HonestyCheck's opaqueCount, printed by `make lane-declarations-check`).
 # One integer, alone on its own line. It may only FALL (a construct resolved
 # to a literal path, or narrowed enough that the extractor resolves it) or
 # stay the same; a tree whose opaqueCount exceeds it reds. The directive
@@ -84,7 +84,7 @@
 #      .a2a/release-gate/, both built from "$ROOT" so the teeth can point the
 #      script at a fixture checkout, plus the shared identity formula it
 #      sources from scripts/lib/. Measured: deleting the directive turns
-#      `make lane-declarations` red on four such reads (deliver.sh:33, :257,
+#      `make lane-declarations-check` red on four such reads (deliver.sh:33, :257,
 #      :262, :310). No declared glob could cover them, because none of them is
 #      tracked. The header above was restored by hand after the reseed, again.
 # ---- 2026-10-30: RAISED 58 -> 59 (release-speed-2026-11 P8) ----
@@ -100,6 +100,6 @@
 # ---- 2026-12-10: LOWERED 59 -> 58 (devkit-adoption-2026-12, MATE-OUT) ----
 # -1  epic-drift was retired with its script (ruling LR-13), so the one phase
 #     whose directive lived in an untracked tree is gone. The count is now the
-#     same in every checkout: `make lane-declarations` printed 58 in a worktree
+#     same in every checkout: `make lane-declarations-check` printed 58 in a worktree
 #     before this change and prints 58 in the main checkout after it.
 58

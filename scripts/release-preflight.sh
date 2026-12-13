@@ -25,7 +25,7 @@
 #       version by the time you preflight the NEXT release. Pre-tag, the floor
 #       cannot name the version being cut (runbook Phase 1 step 4: it still
 #       names the previous release); it is only raised, to the version JUST
-#       published, by `make space-template-baseline` AFTER the tag (runbook
+#       published, by `make space-template-ratchet` AFTER the tag (runbook
 #       Phase 4 step 15). So `floor == version-being-cut` is structurally
 #       impossible to demand pre-tag, and the earliest moment this can be
 #       judged is the NEXT preflight — this assertion catches a skipped or
@@ -38,7 +38,7 @@
 # the `git fetch` of the release remote. Everything after it is a pure local git
 # read of the fetched refs — which is exactly what `--teeth` exercises offline
 # against a fixture repo. Because it needs the network, this is NOT part of
-# `make ceiling-check`; it is its own target, like `make vulncheck`.
+# `make ceiling-check`; it is its own target, like `make vuln-scan`.
 #
 # Usage:
 #   bash scripts/release-preflight.sh v0.6.0        # before cutting v0.6.0
@@ -160,7 +160,7 @@ assert_pins_resolve() { # $1 = repo, $2 = version being cut (for the message)
 
       ok "release-preflight: pin @$ref does not carry $wf_path, and neither does any published
     tag — the workflow is NEW IN $version. Pre-tag this is the only legal state (runbook
-    Phase 1 step 4 forbids moving the pin). \`make space-template-baseline\` (Phase 4 step 15)
+    Phase 1 step 4 forbids moving the pin). \`make space-template-ratchet\` (Phase 4 step 15)
     is MANDATORY after the tag, or the template ships a caller nothing resolves."
       continue
     fi
@@ -365,7 +365,7 @@ assert_floor_moves_with_schema() { # $1 = repo, $2 = version (vX.Y.Z or X.Y.Z) a
 $formatted
     — but $TEMPLATE_MANIFEST's min_binary_version is ${floor:-<unset>}, not $want. $prev shipped
     a schema no binary released before it can decode, so ITS release should have raised the
-    write floor to $want (runbook Phase 4 step 15, \`make space-template-baseline\`) — or
+    write floor to $want (runbook Phase 4 step 15, \`make space-template-ratchet\`) — or
     \`a2a space update\` propagates a row no older binary can validate. Fix: set
     min_binary_version: \"$want\" in $TEMPLATE_MANIFEST before cutting $version.
     (This check runs one release late, by design: pre-tag the floor cannot yet name $version
@@ -741,7 +741,7 @@ teeth() {
   grep -q "NEW IN v0.3.0" <<<"$out" || {
     echo "release-preflight --teeth: FAILED — green, but it did not name the first-release case" >&2
     echo "$out" >&2; exit 1; }
-  grep -q "space-template-baseline" <<<"$out" || {
+  grep -q "space-template-ratchet" <<<"$out" || {
     echo "release-preflight --teeth: FAILED — the first-release pass did not name step 15" >&2
     echo "$out" >&2; exit 1; }
   ok "teeth 4a: reusable workflow new in the release being cut → GREEN, naming step 15"

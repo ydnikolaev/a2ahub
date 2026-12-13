@@ -4,7 +4,7 @@
 // and exits non-zero if any package — or the global aggregate — is below
 // its threshold in the coveragepolicy SSOT. It lives here (not scripts/,
 // which is private harness) so the PUBLIC repo and CI can run it. Invoked
-// by `make coverage`:
+// by `make coverage-test`:
 //
 //	go test -race -covermode=atomic -coverprofile=coverage.out ./... && \
 //	  go run internal/coveragepolicy/covercheck.go coverage.out

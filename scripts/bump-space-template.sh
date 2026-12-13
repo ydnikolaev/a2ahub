@@ -177,7 +177,7 @@ bump() {
       echo "  floor: $floor   pins: $(printf '%s ' $pins)" >&2
       echo "They are one decision — the release this template targets — and a space scaffolded from a" >&2
       echo "split pair validates with a different binary than its own floor demands." >&2
-      echo "Run 'make space-template-baseline' (release runbook Phase 4 step 15)." >&2
+      echo "Run 'make space-template-ratchet' (release runbook Phase 4 step 15)." >&2
       return 1
     fi
     if [ "$(printf '%s\n%s\n' "$floor" "$version" | sort -V | tail -1)" = "$floor" ] && [ "$floor" != "$version" ]; then

@@ -125,7 +125,7 @@ bind_scenario_log SCENARIO_LE_OC_07_SHA "$WORK/evidence/logs/le-oc-07.log"
 bind_scenario_log SCENARIO_LE_OC_08_SHA "$WORK/evidence/logs/le-oc-08.log"
 bind_scenario_log SCENARIO_LE_OC_08_UNSUPPORTED_SHA "$WORK/evidence/logs/le-oc-08-unsupported.log"
 
-make --no-print-directory -C "$ROOT" live-e2e-evidence EVIDENCE="$VALID" >/dev/null || fail "complete control manifest is not green through the release target"
+make --no-print-directory -C "$ROOT" live-e2e-evidence-check EVIDENCE="$VALID" >/dev/null || fail "complete control manifest is not green through the release target"
 
 missing_row="$WORK/missing-row.json"
 cp "$VALID" "$missing_row"

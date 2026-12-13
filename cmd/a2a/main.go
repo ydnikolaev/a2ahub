@@ -28,7 +28,7 @@ import (
 var (
 	version = "dev"
 	commit  = ""
-	// channel is set only by `make deliver` (-X main.channel=local); a
+	// channel is set only by `make deliver-install` (-X main.channel=local); a
 	// release binary keeps it empty (D-040).
 	channel = ""
 )

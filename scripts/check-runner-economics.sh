@@ -89,7 +89,7 @@
 # the SAME "print a number and call it a bound" defect A5 already caught one
 # layer up (spec 13 §3.6) — a made-up floor is not a measured one. So an
 # unmeasured identity PASSES rule 3 with a NAMED WARNING in the summary
-# rather than a silent skip, matching `make lane`'s own "no estimate (n=k)"
+# rather than a silent skip, matching `make lane-list`'s own "no estimate (n=k)"
 # discipline (job-timeouts.tsv's own header, line ~20) rather than inventing
 # a third behaviour. Rule 4 (the 60-minute cap) still applies to an
 # unmeasured identity — it needs no measurement, only the declared value.

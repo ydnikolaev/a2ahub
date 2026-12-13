@@ -51,8 +51,8 @@ mkfx() {
   printf 'module example.com/fx\n\ngo 1.26\n' >"$fx/go.mod"
   printf 'package version\n\nconst OperationalConfidenceFloor = "0.19.0"\n' >"$fx/internal/version/operationalconfidence.go"
   {
-    printf '_print-repo-gates:\n\t@echo "%s"\n' "$2"
-    printf '_print-repo-gates-slow:\n\t@echo "%s"\n' "$3"
+    printf 'repo-gates-list:\n\t@echo "%s"\n' "$2"
+    printf 'repo-gates-slow-list:\n\t@echo "%s"\n' "$3"
     printf '_print-early-go-tests:\n\t@echo ""\n'
     for g in $2; do
       printf '%s:\n\t@case " $$FX_UNMEASURED " in *" %s "*) echo "unmeasured" >>"$$A2A_UNMEASURED_MARKER"; exit 3;; esac\n\t@case " $$FX_RED " in *" %s "*) echo "FAIL %s" >&2; exit 1;; esac\n' "$g" "$g" "$g" "$g"

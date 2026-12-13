@@ -9,7 +9,7 @@ import (
 
 // TestInfoFor is T5's table: a release build keeps Info's answer byte for
 // byte, a local build never gets an update advisory but does get a required
-// notice that names `make deliver`.
+// notice that names `make deliver-install`.
 func TestInfoFor(t *testing.T) {
 	t.Parallel()
 	const sha = "0123456789abcdef0123456789abcdef01234567"
@@ -30,7 +30,7 @@ func TestInfoFor(t *testing.T) {
 		{name: "local, latest newer: no advisory", build: local, latest: "0.28.0", wantGrade: GradeNone},
 		{name: "release, floor above", build: release, latest: "0.28.0", floor: "0.28.0", space: "axon", wantAvail: true, wantReq: true, wantGrade: GradeRequired, sentenceHas: "run 'a2a update'"},
 		{name: "local, floor above", build: local, latest: "0.28.0", floor: "0.28.0", space: "axon", wantReq: true, wantGrade: GradeRequired,
-			sentenceHas: "axon pins v0.28.0; this local build is v0.27.0 — run `make deliver` in the a2ahub checkout", sentenceLacks: "a2a update", segHas: "UPDATE REQUIRED"},
+			sentenceHas: "axon pins v0.28.0; this local build is v0.27.0 — run `make deliver-install` in the a2ahub checkout", sentenceLacks: "a2a update", segHas: "UPDATE REQUIRED"},
 		{name: "local, floor met", build: local, latest: "0.27.0", floor: "0.27.0", space: "axon", wantGrade: GradeNone},
 		{name: "release, latest empty", build: release, wantGrade: GradeNone},
 		{name: "local, latest empty and floor empty", build: local, wantGrade: GradeNone},

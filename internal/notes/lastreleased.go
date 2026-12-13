@@ -2,7 +2,7 @@
 
 // lastreleased prints the last published release: the highest version among
 // the dated release notes under the given directory (adoption.LastReleased).
-// `make deliver` (scripts/deliver.sh) stamps a local build with it (D-040), so
+// `make deliver-install` (scripts/deliver.sh) stamps a local build with it (D-040), so
 // the stamp follows from the commit being built alone: no tag and no network
 // are read, and no second YAML parser lives in shell (detectcheck.go's
 // precedent). Exit 1 with a message on stderr when no note is dated.

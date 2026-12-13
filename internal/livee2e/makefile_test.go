@@ -208,7 +208,7 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 		t.Errorf("no file carries the %q constraint — the build tag guards nothing and `make live-e2e` would exit 0 unconfigured", buildTagDirective)
 	}
 
-	// (c) REPO_GATES is the single list both `check` and `check-validators`
+	// (c) REPO_GATES is the single list both `check` and `validators-check`
 	// consume — the one place a live target would leak into both at once.
 	var gates string
 	for _, line := range lines {
@@ -224,9 +224,9 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 		t.Errorf("live-e2e is in REPO_GATES: %q", gates)
 	}
 
-	// (d) …and neither `ceiling-check` nor `check-validators` may reach it by any
+	// (d) …and neither `ceiling-check` nor `validators-check` may reach it by any
 	// other route: not as a prerequisite, not from inside the recipe.
-	for _, target := range []string{"ceiling-check", "check-validators"} {
+	for _, target := range []string{"ceiling-check", "validators-check"} {
 		prereqs, recipe, found := targetRecipe(lines, target)
 		if !found {
 			t.Fatalf("no `%s` target in the Makefile", target)
@@ -343,7 +343,7 @@ func TestLiveTierIsNotAMergeGate(t *testing.T) {
 	// first lane's filter is still exactly right. At least one filter must
 	// also reach TestLogicMatrix — not every filter, since a later lane
 	// scoped to a different logic entry point is legitimate — or a typo
-	// that matches nothing anywhere would make the whole lane green because
+	// that matches nothing anywhere would turn the whole lane green because
 	// it silently ran zero tests.
 	sawLogicMatrix := false
 	for _, inv := range filtered {

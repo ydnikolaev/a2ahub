@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # ci-parity-docker.sh — run the CI-parity suite under ubuntu + GNU userland.
 #
-# `make ci-parity` answers "does every command CI runs also run here?".
+# `make ci-parity-check` answers "does every command CI runs also run here?".
 # This answers the question underneath it: "and does running it there give the
 # same verdict?" See scripts/ci-parity.Dockerfile for exactly what that proves
 # and — just as important — what it does not (it is not amd64 parity, and it is
 # not the macos-15 half of CI, which the host run covers).
 #
-# NOT auto-selectable by `make lane`: it needs a Docker daemon, it pulls a base
+# NOT auto-selectable by `make lane-list`: it needs a Docker daemon, it pulls a base
 # image on first build, and it runs the full ceiling inside the container.
-# Reached only through `make ci-parity-docker`, and named in the release runbook
+# Reached only through `make ci-parity-check-docker`, and named in the release runbook
 # as a ship gate, never a commit gate.
 #
 # Usage:
@@ -157,7 +157,7 @@ fi
 #
 # The Dockerfile's `CMD ["make", "ci-parity"]` was the default until
 # 2026-08-21, and it stopped being the right one when the macos-15 delta became
-# an executed step rather than an excuse: `make ci-parity` is now audit + the
+# an executed step rather than an excuse: `make ci-parity-check` is now audit + the
 # portable suite + the macOS delta, and the macOS delta cannot run on Linux —
 # it would refuse here, correctly and uselessly, every run.
 #
@@ -204,7 +204,7 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # ~100 s of lint, measured cold 110 s against warm 11 s.
 
 # THE HOST QUEUE'S CONTRACT (~/Developer/_ops/doctrines/heavy-run.md rules 4
-# and 5). `make ci-parity-docker` queues itself through GNUmakefile, and the
+# and 5). `make ci-parity-check-docker` queues itself through GNUmakefile, and the
 # grant reaches the container: `--cpus` and GOMAXPROCS never exceed
 # HEAVY_RUN_CORES, and `heavy.run` lets the queue charge the container's CPU to
 # this run. Outside the queue (HEAVY_RUN_CORES unset) the container is

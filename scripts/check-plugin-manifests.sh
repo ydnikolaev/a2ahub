@@ -144,7 +144,7 @@
 # git path the plugins/** glob does not cover. An edit to, say, the
 # credential sentence in skill/a2ahub/troubleshooting.md changes this
 # gate's verdict and must select it; without this line that edit would be
-# invisible to `make lane` the same way the two facts this whole brief
+# invisible to `make lane-list` the same way the two facts this whole brief
 # exists to fix were invisible to the ORIGINAL manifest-only checked side.
 # lane-reads-opaque: `source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-lib.sh"`
 #   below self-locates scripts/lib/gate-lib.sh from this script's own path,

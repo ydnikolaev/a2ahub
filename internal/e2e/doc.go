@@ -4,7 +4,7 @@
 // its own coverage profile (see internal/coveragepolicy's exclusion list).
 //
 // The declaration below exists because this package's verdict depends on repo
-// files that are NOT Go source, and `make check-validators` runs no Go tests at
+// files that are NOT Go source, and `make validators-check` runs no Go tests at
 // all. Without it, an edit to cc-coverage.yaml — the CC-###-to-test
 // traceability table TestCCCoverageGate enforces — would derive a lane with no
 // Go phase in it and report green while the gate that judges that very file
@@ -20,7 +20,7 @@
 // regeneration, and skillverbatim_test.go pins the exact bytes of the plan
 // quotations loops.md carries. A prose edit is a docs-only commit, so the
 // derived lane selected no Go phase at all — measured, not supposed:
-// `make lane LANE_FILES="skill/a2ahub/loops.md"` returned eleven phases and
+// `make lane-list LANE_FILES="skill/a2ahub/loops.md"` returned eleven phases and
 // not one of them was go-test. Every one of those three gates was unreachable
 // from precisely the commit that would break it, and only `make ceiling-check` — the
 // ceiling, which an ordinary commit does not run — would have caught a lossy

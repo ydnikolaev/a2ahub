@@ -42,7 +42,7 @@
 #      digits out of the 404 page itself).
 #   7. the space template's write floor and every reusable-workflow pin
 #      name the published tag (runbook Phase 4 step 15,
-#      `make space-template-baseline`) — this assertion is what makes that
+#      `make space-template-ratchet`) — this assertion is what makes that
 #      step's omission visible, since nothing else runs after it.
 #
 # Reused from release-preflight.sh (sourced below, never edited): REMOTE,
@@ -76,14 +76,14 @@
 #   bash scripts/release-postflight.sh --teeth     # offline self-test
 #
 # The declaration below was deliberately withheld until the Makefile target
-# existed: `make lane`'s loader refuses the WHOLE repo's derivation when a
+# existed: `make lane-list`'s loader refuses the WHOLE repo's derivation when a
 # script declares lane-inputs and no recipe invokes it, and this phase's
 # implementer verified that empirically before leaving the note. The lead wired
-# `make release-postflight` afterwards, so it belongs here now.
+# `make release-postflight-check` afterwards, so it belongs here now.
 #
-# NO lane-inputs HERE, and that is not an oversight: `make lane`'s loader
+# NO lane-inputs HERE, and that is not an oversight: `make lane-list`'s loader
 # refuses the WHOLE repo's derivation when a script declares lane-inputs and no
-# CORPUS PHASE's recipe invokes it. `make release-postflight` is a ceremony
+# CORPUS PHASE's recipe invokes it. `make release-postflight-check` is a ceremony
 # target, not a phase — the same position release-preflight.sh sits in, which
 # carries no declaration either. Both need the network and a published tag, so
 # no diff could select them anyway.
@@ -248,7 +248,7 @@ $head
 "*) printf '%s\n' "$head"; return 0 ;;
   esac
   # HEAD MOVED, and that is the ordinary case rather than the exception: this
-  # gate runs at runbook step 15b, after `make space-template-baseline`, and
+  # gate runs at runbook step 15b, after `make space-template-ratchet`, and
   # nothing forces that bump to stay uncommitted until then. Reading HEAD alone
   # would therefore write "unrecorded" on almost every real release — a field
   # that exists to end an hour of archaeology, inert on its first use.
@@ -270,7 +270,7 @@ $head
 # judge_template_names_tag: does the write floor equal $2, and does every
 # workflow pin in $3.. equal $2? (Stricter than release-preflight.sh's own
 # assert_floor_not_ahead, which only demands floor <= version — this
-# assertion is POST-tag, after `make space-template-baseline` should have
+# assertion is POST-tag, after `make space-template-ratchet` should have
 # run, so "not ahead" is no longer enough; it must now equal the tag just
 # published.)
 judge_template_names_tag() { # $1=floor $2=version, then every pin found
@@ -414,7 +414,7 @@ _RELEASE_JSON_KEY=""
 
 # _ensure_release_json fetches `gh release view` exactly once PER (slug,
 # version) PAIR (memoized) so assertions 2, 3 and 4 do not triple the API
-# calls a single `make release-postflight` makes, while still reporting each
+# calls a single `make release-postflight-check` makes, while still reporting each
 # as its own independent PASS/FAIL/UNMEASURED row. Keyed on "$1/$2", not on
 # "has this ever been fetched" — an earlier draft memoized unconditionally
 # (any non-empty _RELEASE_JSON_RC short-circuited every later call), which is
@@ -743,9 +743,9 @@ assert_template_names_tag() { # $1=repo $2=version
   fi
   gate_fail "postflight: space-template does not yet name $version everywhere:
 $problems
-    This is runbook Phase 4 step 15 (\`make space-template-baseline\`) — it must run AFTER every tag, and this
+    This is runbook Phase 4 step 15 (\`make space-template-ratchet\`) — it must run AFTER every tag, and this
     assertion is what makes its omission visible instead of silently lagging.
-    Fix: run \`make space-template-baseline VERSION=$version\`."
+    Fix: run \`make space-template-ratchet VERSION=$version\`."
   return 1
 }
 

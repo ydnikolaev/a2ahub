@@ -22,7 +22,7 @@
 # scripts/rewrite-server-json.sh and scripts/build-mcpb.sh — neither carries
 # one either. That block belongs to a GATE PHASE a Makefile recipe invokes;
 # this is release tooling reached by a workflow and by its own --teeth, so
-# declaring `NEVER` makes `make lane` refuse ("declares lane-inputs but no
+# declaring `NEVER` makes `make lane-list` refuse ("declares lane-inputs but no
 # corpus phase's Makefile recipe invokes this script directly"). The file
 # itself is covered: `scripts/**` selects the harness-teeth phase, which runs
 # scripts/tests/check_mcp_publish_preconditions_test.sh, which runs the teeth

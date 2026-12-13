@@ -2,7 +2,7 @@
 
 REPO_GATES := classify-guard readme-lint feature-lint
 
-_print-repo-gates:
+repo-gates-list:
 	@echo "$(REPO_GATES)"
 
 check-validators:

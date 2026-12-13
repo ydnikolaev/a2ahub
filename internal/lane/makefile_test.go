@@ -30,6 +30,31 @@ func TestCorpusFromMakefileSkipsPresenceGatedAbsentScript(t *testing.T) {
 	}
 }
 
+// An old goal name kept for one release is the rule `<old>: <new>` with no
+// recipe (standards/make.md §1 Renames). It runs nothing of its own, so it
+// is no phase: admitting it would let a verify.sh phase that shares the old
+// name (`projection`) resolve to a recipe-less Makefile target.
+func TestCorpusFromMakefileSkipsAliasRules(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFixture(t, dir, "Makefile", "REPO_GATES := readme-lint\n\nreadme-lint:\n\t@bash scripts/check-readme.sh\n\n"+
+		"wrap: readme-lint\n\t@echo wrapped\n\nold-name: readme-lint\n")
+	phases, _, err := corpusFromMakefile(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	names := map[string]bool{}
+	for _, p := range phases {
+		names[p.Name] = true
+	}
+	if names["old-name"] {
+		t.Errorf("the alias rule old-name became a phase: %v", phases)
+	}
+	if !names["wrap"] || !names["readme-lint"] {
+		t.Errorf("wrap and readme-lint should stay phases, got %v", phases)
+	}
+}
+
 func TestCorpusFromMakefileMissingRepoGatesTargetErrors(t *testing.T) {
 	_, _, err := corpusFromMakefile("testdata/fixture-bad-target")
 	if err == nil {

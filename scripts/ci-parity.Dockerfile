@@ -2,7 +2,7 @@
 #
 # ci-parity.Dockerfile — the GNU-userland half of the release gate.
 #
-# Why this image exists. `make ci-parity` proves that every command CI runs is
+# Why this image exists. `make ci-parity-check` proves that every command CI runs is
 # also run locally. It cannot prove that running it produces the same verdict,
 # because it runs on darwin/arm64 with BSD userland while every non-notifier CI
 # job runs on ubuntu-latest with GNU userland. That gap has cost real work in
@@ -20,7 +20,7 @@
 #     bought here — userland, not instruction set — is identical on both.
 #   • NOT the macOS half of CI. Two jobs run on `macos-15` (`macos-notifier` in
 #     ci.yml, and the darwin build in release.yml). Those are covered by running
-#     `make ci-parity` on the host, which is why the runbook keeps both.
+#     `make ci-parity-check` on the host, which is why the runbook keeps both.
 #
 # NO TOOLCHAIN VERSION IS WRITTEN IN THIS FILE. Every one arrives as a build
 # arg that scripts/ci-parity-docker.sh derives from the repository's own SSOT —
@@ -155,4 +155,4 @@ ENV GITHUB_WORKSPACE=/work
 
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/parity-entrypoint"]
-CMD ["make", "ci-parity"]
+CMD ["make", "ci-parity-check"]

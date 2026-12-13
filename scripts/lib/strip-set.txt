@@ -128,7 +128,7 @@ scripts/tests/check_map_scripts_boundary_test.sh
 #
 # check-import-rule-coverage.sh compares ADR-001's table against the depguard
 # rules, and that table lives in docs/decisions.md — which this list strips
-# wholesale. `make projection` proved it: the gate reported UNMEASURED in the
+# wholesale. `make projection-check` proved it: the gate reported UNMEASURED in the
 # public projection and reddened `make ceiling-check` in every public checkout, while
 # this tree stayed green. That is the v0.19.9 shape exactly.
 #

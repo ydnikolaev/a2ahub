@@ -1,5 +1,5 @@
 # Accepted govulncheck findings. Each bare GO-ID line is a CALLED vulnerability we have
-# consciously accepted, with the reason above it. `make vulncheck` (and the CI scan) fail on
+# consciously accepted, with the reason above it. `make vuln-scan` (and the CI scan) fail on
 # any called vuln NOT listed here — so a NEW vulnerability is always loud, while an unfixable
 # one doesn't hold the gate permanently red. Review on every dependency bump; delete an entry
 # the moment its vuln becomes fixable.

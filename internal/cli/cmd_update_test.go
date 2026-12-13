@@ -1335,7 +1335,7 @@ func TestUpdate_LocalBuild_LeavesTheBinaryAlone(t *testing.T) {
 			}
 			continue
 		}
-		want := "a2a: local build a2a 0.27.0 (local, " + sha[:12] + ") — left in place; new code arrives with make deliver. To return to the released binary: sh scripts/install.sh\n"
+		want := "a2a: local build a2a 0.27.0 (local, " + sha[:12] + ") — left in place; new code arrives with make deliver-install. To return to the released binary: sh scripts/install.sh\n"
 		if out != want {
 			t.Fatalf("args %v: stdout = %q, want %q", args, out, want)
 		}

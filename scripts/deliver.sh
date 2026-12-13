@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # deliver.sh — put a GATED build of private main on this machine's PATH as the
 # one `a2a`, stamped `a2a <last-release> (local, <sha>)` (D-040, fast-loop-2026-10
-# P1; specs/01-local-delivery.md T1 + T2). `make deliver` runs it.
+# P1; specs/01-local-delivery.md T1 + T2). `make deliver-install` runs it.
 #
 # It is an installer, not a gate: it reads verdicts that already exist
 # (.a2a/cache/verify/telemetry.jsonl, .a2a/release-gate/<sha>.json) and judges
@@ -52,7 +52,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "$#" -ne 0 ]; then
-  echo "usage: bash scripts/deliver.sh   (no arguments; make deliver)" >&2
+  echo "usage: bash scripts/deliver.sh   (no arguments; make deliver-install)" >&2
   exit 2
 fi
 
@@ -79,16 +79,16 @@ json_field() {
 # --- T1.1 main, clean --------------------------------------------------------
 head_ref="$(g symbolic-ref -q HEAD || true)"
 if [ "$head_ref" != "refs/heads/main" ]; then
-  refuse "HEAD is ${head_ref:-detached}, not refs/heads/main" "git switch main in the main checkout, then make deliver"
+  refuse "HEAD is ${head_ref:-detached}, not refs/heads/main" "git switch main in the main checkout, then make deliver-install"
 fi
 gitdir="$(g rev-parse --absolute-git-dir)"
 commondir="$(g rev-parse --path-format=absolute --git-common-dir)"
 if [ "$(cd "$gitdir" && pwd -P)" != "$(cd "$commondir" && pwd -P)" ]; then
-  refuse "$ROOT is a linked worktree, not the main checkout" "run make deliver in the main checkout after merging"
+  refuse "$ROOT is a linked worktree, not the main checkout" "run make deliver-install in the main checkout after merging"
 fi
 dirty="$(g status --porcelain=v1 --untracked-files=all | sed -n '1,5p')"
 if [ -n "$dirty" ]; then
-  refuse "the working tree is dirty; first paths: $(printf '%s' "$dirty" | tr '\n' ';')" "commit or stash them, then make deliver"
+  refuse "the working tree is dirty; first paths: $(printf '%s' "$dirty" | tr '\n' ';')" "commit or stash them, then make deliver-install"
 fi
 HEAD_SHA="$(g rev-parse HEAD)"
 
@@ -165,7 +165,7 @@ warn_bookkeeping() {
   local -a cmd
   # shellcheck disable=SC2206 # the seam is a command prefix, split on purpose
   cmd=(${A2A_DELIVER_GATE_CMD:-make --no-print-directory -s})
-  for gate in release-notes-freshness release-note-detect feature-lint; do
+  for gate in release-notes-freshness-check release-note-detect-check feature-lint; do
     if ! (cd "$ROOT" && "${cmd[@]}" "$gate") >/dev/null 2>&1; then
       reds="${reds:+$reds, }$gate"
     fi
@@ -374,7 +374,7 @@ for i in "${!CHAIN[@]}"; do
   fi
 done
 if [ "$ANCHOR_IDX" -lt 0 ]; then
-  refuse "no commit within the last ${#CHAIN[@]} on main is fully proven (no release receipt, no clean-tree make ceiling-check pass, no delivered build)" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver"
+  refuse "no commit within the last ${#CHAIN[@]} on main is fully proven (no release receipt, no clean-tree make ceiling-check pass, no delivered build)" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver-install"
 fi
 
 # Walk forward from the anchor (oldest first). proven[] is index-aligned to CHAIN.
@@ -414,7 +414,7 @@ if [ "${PROVEN[0]:-0}" != 1 ]; then
   # Name the first unproven commit (oldest), its subject and the build inputs it changes.
   bad="${CHAIN[$FIRST_UNPROVEN]}"
   inputs="$(changed_inputs "${CHAIN[$((FIRST_UNPROVEN + 1))]}" "$bad" | sed -n '1,5p' | tr '\n' ' ')"
-  refuse "commit $(sha12 "$bad") ($(g log -1 --format=%s "$bad")) has no passing record; build inputs it changes: ${inputs:-none (but the chain above it is unproven)}" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver"
+  refuse "commit $(sha12 "$bad") ($(g log -1 --format=%s "$bad")) has no passing record; build inputs it changes: ${inputs:-none (but the chain above it is unproven)}" "run make ceiling-check on this clean HEAD (it then anchors the chain), then make deliver-install"
 fi
 LINKS=$((ANCHOR_IDX))
 
@@ -428,7 +428,7 @@ STAGED="$(mktemp "$TARGET_DIR/.a2a-deliver.XXXXXX")"
 if ! (cd "$ROOT" && go build -buildvcs=false -trimpath \
   -ldflags "-s -w -X main.version=$VERSION -X main.commit=$HEAD_SHA -X main.channel=local" \
   -o "$STAGED" ./cmd/a2a); then
-  refuse "go build ./cmd/a2a failed" "fix the build, commit, and re-run make deliver"
+  refuse "go build ./cmd/a2a failed" "fix the build, commit, and re-run make deliver-install"
 fi
 
 # --- T1.8 smoke ----------------------------------------------------------------

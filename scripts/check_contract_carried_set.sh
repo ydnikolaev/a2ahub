@@ -831,7 +831,7 @@ GO
 # swallows a passing test's own stdout (fmt.Println/Printf included, not only
 # t.Log) and prints only "ok". The "contract-carried-set: ok — N roles, ..."
 # summary is written with a plain fmt.Printf specifically so a human running
-# `make contract-carried-set` sees the derived counts confirmed, not just a
+# `make contract-carried-set-check` sees the derived counts confirmed, not just a
 # bare "ok" — verified empirically: identical run without -v produced no
 # summary line at all. A FAILING test's t.Errorf output is unaffected by -v
 # either way (go test always shows FAIL output), so this flag changes

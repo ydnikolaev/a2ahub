@@ -9,7 +9,7 @@
 #   sed/grep read here — both resolve, at run time, to paths the
 #   internal/localserver/*.go and internal/localserver/**/*.go entries above
 #   already cover. Separately, line 41 delegates a real read to a Go test
-#   ("make -s -C "$ROOT" test-scoped PKG=./internal/localserver/..." running
+#   ("make -s -C "$ROOT" scoped-test PKG=./internal/localserver/..." running
 #   TestRouterExactRouteAndMethodInventory) rather than reading the router
 #   source itself — that test's own package is internal/localserver, also
 #   already covered.
@@ -47,7 +47,7 @@ grep -Fq 'validateRequestHost(request.Host' "$ROUTER" ||
 # the production handler and probes the exact route/method matrix. Teeth trees
 # omit the Go module and exercise the source guard independently.
 if [[ "${LOCALSERVER_READONLY_SKIP_RUNTIME:-0}" != "1" && -f "$ROOT/go.mod" ]]; then
-  if ! A2A_VERIFY_TEST_RUN='^TestRouterExactRouteAndMethodInventory$' make -s -C "$ROOT" test-scoped PKG=./internal/localserver/... >/dev/null; then
+  if ! A2A_VERIFY_TEST_RUN='^TestRouterExactRouteAndMethodInventory$' make -s -C "$ROOT" scoped-test PKG=./internal/localserver/... >/dev/null; then
     fail "constructed production router does not satisfy the frozen route/method matrix"
   fi
 fi

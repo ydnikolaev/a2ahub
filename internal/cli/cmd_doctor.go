@@ -1007,7 +1007,7 @@ func (c *DoctorCommand) doctorCheckVersions(cfg space.ProjectConfig, machine spa
 			if c.build.IsLocal() {
 				// A local build's floor moves with the next delivery, not with
 				// `a2a update`, which leaves a local build in place (D-040).
-				failure += " (run make deliver from the a2ahub checkout once main carries the release that raised it)"
+				failure += " (run make deliver-install from the a2ahub checkout once main carries the release that raised it)"
 			}
 			failures = append(failures, failure)
 		}
@@ -1017,7 +1017,7 @@ func (c *DoctorCommand) doctorCheckVersions(cfg space.ProjectConfig, machine spa
 		// A gated build of private main, not a published release (D-040). The
 		// floors above were compared against its stamped release version; the
 		// release advisories below are not for it, because new code reaches it
-		// with `make deliver` and `a2a update` leaves it in place.
+		// with `make deliver-install` and `a2a update` leaves it in place.
 		detail += fmt.Sprintf(" · local build of %s (%s); floors compared as %s", c.build.Version, shortSHA(c.build.Commit), c.build.Version)
 		return ok, c.versionsTemplateAdvisory(detail, cfg, mirrorDirs)
 	}

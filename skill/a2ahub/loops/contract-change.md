@@ -364,7 +364,7 @@ sees you, and that deprecation still reaches your inbox.
    `a2a space update --space <id>`, which writes to the space and needs
    `--approve` in a confirm space, then run `--done` again.
 
-   **A local build owes what it carries.** A binary from `make deliver` is
+   **A local build owes what it carries.** A binary from `make deliver-install` is
    stamped with the last published release and embeds the notes written since,
    so `adapt` lists those too. They have no release for `adapted_through` to
    name, so `--done` records their change ids under `adapted_ahead` beside it.
@@ -374,7 +374,7 @@ sees you, and that deprecation still reaches your inbox.
 
    **You do not have to remember to run it.** The binary is per machine and
    adoption is per repository, so a binary that arrives without `a2a update`
-   — `make deliver`, a package manager, another repository's update — used to
+   — `make deliver-install`, a package manager, another repository's update — used to
    reach this repository with nothing said. Now every other verb that
    succeeds ends with one `note:` on stderr (an `adoption_notice` object
    under `--json`), and every MCP tool adds the same sentence to its text

@@ -7,7 +7,7 @@
 # 55.6% of it one macOS job, 33.7% of it per-job minute rounding — came from
 # a hand-run query against the GitHub API. A saving nobody can re-measure is
 # a claim, not a fact (spec §3.9): "CI got cheaper" has to be a re-run and a
-# diff, the same discipline `make lane` already applies to its own medians
+# diff, the same discipline `make lane-list` already applies to its own medians
 # (it prints "no estimate (n=k)" below three samples rather than a guessed
 # number — this script applies the same rule to job-timeout sizing below).
 #
@@ -262,7 +262,7 @@ completed_jobs as $jobs
 # (P13 §3.6, B1): the max term is load-bearing, not decorative — a p99-only
 # rule sized Pages/deploy at 26 minutes and would have cancelled an observed
 # 1768 s SUCCESSFUL run. Identities with fewer than three samples are
-# dropped rather than guessed, matching `make lane`'s own "no estimate
+# dropped rather than guessed, matching `make lane-list`'s own "no estimate
 # (n=k)" discipline.
 # shellcheck disable=SC2016 # jq program text — see JQ_PRELUDE's note above.
 JQ_P99="$JQ_PRELUDE"'

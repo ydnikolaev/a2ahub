@@ -1,6 +1,6 @@
 # Official Go vulnerability scanner. Runs daily (vulns are disclosed over time, not per
 # commit), on PRs that touch Go/deps, and on demand. Gated by .govulncheck-allow.txt via
-# `make vulncheck`, so it's green on accepted findings and loud on new ones.
+# `make vuln-scan`, so it's green on accepted findings and loud on new ones.
 name: govulncheck
 
 on:
@@ -44,4 +44,4 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest
-      - run: make vulncheck
+      - run: make vuln-scan

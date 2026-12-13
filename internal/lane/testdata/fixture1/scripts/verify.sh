@@ -9,7 +9,7 @@ run_phase() {
 
 run_repo_gates() {
   local gate gates
-  gates="$(make --no-print-directory -s _print-repo-gates)"
+  gates="$(make --no-print-directory -s repo-gates-list)"
   for gate in $gates; do
     run_phase "$gate" make --no-print-directory "$gate"
   done

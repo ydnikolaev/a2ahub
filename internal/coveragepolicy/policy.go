@@ -2,11 +2,11 @@
 // coverage thresholds — one global floor plus per-package minimums — shared
 // by two consumers: the coverage gate that runs under `go test`
 // (policy_test.go) and the CI/local checker (covercheck.go, run by
-// `make coverage`). Keeping the numbers in one Go package means a threshold
+// `make coverage-test`). Keeping the numbers in one Go package means a threshold
 // can never drift between the local gate and CI.
 //
 // Ratchet policy: raise a threshold when a package clears it with margin;
-// NEVER lower one to make a red gate green — that silently forfeits coverage
+// NEVER lower one to turn a red gate green — that silently forfeits coverage
 // the project already earned.
 package coveragepolicy
 

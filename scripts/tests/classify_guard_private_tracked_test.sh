@@ -10,7 +10,7 @@
 #
 # One base repository is built once, and each case is a local clone of it. Every
 # gate run in this file points CLASSIFY_GUARD_ROOT at one of those clones. None
-# runs over the real tree: `make classify-guard` owns that run, once per gate
+# runs over the real tree: `make classify-check` owns that run, once per gate
 # (#once-per-gate). Case 1 reads the real strip-set.txt and .gitignore with grep
 # and `git check-ignore` only.
 #

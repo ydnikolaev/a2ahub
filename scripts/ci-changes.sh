@@ -17,7 +17,7 @@
 # RUNS is not worth the seconds it saves. This asks the GitHub API through
 # `gh`, which the workflows already use.
 #
-# WHY IT ALSO EMITS `files`. §3.2 again: this is `make lane`'s own
+# WHY IT ALSO EMITS `files`. §3.2 again: this is `make lane-list`'s own
 # computation. The set is resolved once and feeds BOTH the macOS gate and
 # `LANE_FILES=`, so the terminal and the runner answer "given this diff, what
 # runs" from one derivation rather than two. K4 is the consumer of the second
@@ -252,7 +252,7 @@ run_report() {
 # make the runner obey it too.
 #
 #   ceiling  — `make ceiling-check`, the ~15-minute ship gate
-#   lane     — `make lane-run-strict`, priced off the diff
+#   lane     — `make lane-strict-run`, priced off the diff
 #   none     — nothing to verify (the weekly macOS net; see AC2)
 #
 # WHAT A PULL REQUEST BUYS, and why it stopped being one answer (AC11b).
@@ -568,7 +568,7 @@ run_teeth() {
     CI_EVENT_NAME=schedule CI_SCHEDULE='17 6 * * 1' CI_REPOSITORY=ydnikolaev/a2ahub GITHUB_OUTPUT=
 
   # (q) AC9's own case: an unresolvable push falls to the CEILING, never to
-  # the lane. `make lane-run-strict` would refuse an empty input set — which
+  # the lane. `make lane-strict-run` would refuse an empty input set — which
   # is correct and loud — but the honest tier for "I do not know what changed"
   # is the one that checks everything.
   expect_tier "an unresolvable push falls to the ceiling, not the lane" ceiling \

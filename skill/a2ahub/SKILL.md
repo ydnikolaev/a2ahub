@@ -239,10 +239,10 @@ it reads the cache the background check already wrote:
   is named.
 
 **A local build is not a release.** A binary put on this machine by the a2ahub
-checkout's `make deliver` (a gated build of unpublished `main`) says so: the
+checkout's `make deliver-install` (a gated build of unpublished `main`) says so: the
 stamp line on stdout reads `a2a <version> (local, <sha>)` instead of
 `a2a <version> (<sha>)`, the `binary` row on stderr adds `local build of
-<version> (<sha>) — delivered by make deliver; not a published release`, and
+<version> (<sha>) — delivered by make deliver-install; not a published release`, and
 `a2a version --json` carries a `build` object with `channel` (`release`,
 `local` or `dev`) and `commit` (`unknown` when not stamped). Its floors are
 compared as its stamped release version, and it is never told an update is
@@ -282,9 +282,9 @@ remedy). Both are advisory.
 
 A local build only ever sees the second grade, and its remedy is not
 `a2a update`: the statusline reads `UPDATE REQUIRED (<space> pins <floor>; run
-make deliver)`, and `a2a update` (with or without `--check`, `--yes` or
+make deliver-install)`, and `a2a update` (with or without `--check`, `--yes` or
 `--json`) downloads and swaps nothing. It prints `a2a: local build a2a
-<version> (local, <sha>) — left in place; new code arrives with make deliver.
+<version> (local, <sha>) — left in place; new code arrives with make deliver-install.
 To return to the released binary: sh scripts/install.sh` and exits `0`
 (`--json` prints `current` and `"local_build": true`). So an instruction to run
 `a2a update --yes` on a local build does nothing by design; report it to your

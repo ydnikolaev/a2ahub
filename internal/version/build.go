@@ -26,7 +26,7 @@ type Build struct {
 func IsDevBuild(v string) bool { return v == devVersion }
 
 // NewBuild composes a Build. A "dev" version is always the dev channel; the
-// channel var "local" (set only by `make deliver`) selects the local channel;
+// channel var "local" (set only by `make deliver-install`) selects the local channel;
 // anything else is a release.
 func NewBuild(ver, commit, channelVar string) Build {
 	ch := ChannelRelease

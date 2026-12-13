@@ -331,7 +331,7 @@ run_check() {
   for e in ${EXCUSED[@]+"${EXCUSED[@]}"}; do
     arm="${e%%|*}"
     # AN ABSENT FILE IS NOT A STALE EXCUSE. The publisher strips a path set from
-    # the public product, and `make projection` runs this gate inside that
+    # the public product, and `make projection-check` runs this gate inside that
     # projection — so "the file this excuses is not here" is a fact about the
     # checkout, not about the excuse. Reading it as staleness is the exact
     # class that made four private gates red in every public checkout while the

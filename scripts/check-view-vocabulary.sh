@@ -159,7 +159,7 @@ state_equality_chains() { # $1 = scan root
   # So this function returned nothing at all on Linux, the stderr redirect
   # that used to follow the walk swallowed the refusal, and the whole AC6
   # inline-equality-chain rule was inert in CI while its teeth passed locally.
-  # Found 2026-08-20 by the container lane (`make ci-parity-docker`), which
+  # Found 2026-08-20 by the container lane (`make ci-parity-check-docker`), which
   # exists for exactly this. Both halves are now gone: nothing is silenced,
   # and the walk's exit status is reported instead of discarded.
   #

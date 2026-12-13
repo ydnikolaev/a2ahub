@@ -3689,8 +3689,8 @@ func TestDoctorCheckVersions_LocalBuild(t *testing.T) {
 			return []byte("schema: space/v1\nspace: getvisa\nmin_binary_version: 9.9.9\nparticipants: []\n"), nil
 		}
 		ok, detail := cmd.doctorCheckVersions(space.ProjectConfig{Spaces: []space.Ref{{ID: "getvisa"}}}, space.MachineConfig{})
-		if ok || !strings.Contains(detail, "9.9.9") || !strings.Contains(detail, "run make deliver") {
-			t.Fatalf("ok=%v detail=%q, want a failure naming the floor and make deliver", ok, detail)
+		if ok || !strings.Contains(detail, "9.9.9") || !strings.Contains(detail, "run make deliver-install") {
+			t.Fatalf("ok=%v detail=%q, want a failure naming the floor and make deliver-install", ok, detail)
 		}
 	})
 

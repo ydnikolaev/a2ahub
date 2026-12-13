@@ -235,7 +235,7 @@ func runWriteOpaqueCeiling(root string) int {
 	}
 	const header = `# scripts/lib/lane-opaque-ceiling.txt — P1 (computed-not-listed-2026-08)'s
 # ceiling on "lane-reads-opaque" phase-instances across the whole corpus
-# (internal/lane.HonestyCheck's opaqueCount, printed by ` + "`make lane-declarations`" + `).
+# (internal/lane.HonestyCheck's opaqueCount, printed by ` + "`make lane-declarations-check`" + `).
 # One integer, alone on its own line. It may only FALL (a construct resolved
 # to a literal path, or narrowed enough that the extractor resolves it) or
 # stay the same; a tree whose opaqueCount exceeds it reds. The directive

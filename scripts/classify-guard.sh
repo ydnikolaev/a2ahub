@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # classify-guard.sh — the publish-boundary gate (make-ABI: wired into `make ceiling-check`
-# and `make check-validators`).
+# and `make validators-check`).
 #
 # Invariant: the a2ahub repo tracks ONLY public (product) paths — plus the
 # private-but-tracked classes below, stripped at publish — and every

@@ -52,9 +52,9 @@ type Tier int
 const (
 	// TierCommit is the default: the derived lane runs it.
 	TierCommit Tier = iota
-	// TierShip is selected by the derivation and REPORTED by `make lane`,
+	// TierShip is selected by the derivation and REPORTED by `make lane-list`,
 	// but executed only by a ship lane (`make release-check`, which runs
-	// `make projection` as a phase-1 member, or the target by hand).
+	// `make projection-check` as a phase-1 member, or the target by hand).
 	// `lane-run` NAMES it as deferred — never silently drops it, which is
 	// exactly what the hand-written runner roster did until 2026-08-21.
 	TierShip

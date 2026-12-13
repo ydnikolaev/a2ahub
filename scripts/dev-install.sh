@@ -3,10 +3,10 @@
 # tree — no release download, no manual reinstall after each edit.
 #
 # It is deliberately NOT called `a2a`. `a2a` is the machine's one binary: a
-# release, or a gated build of private main put there by `make deliver` (D-040),
+# release, or a gated build of private main put there by `make deliver-install` (D-040),
 # and every write it makes names its build in the commit message. `a2a-dev` is
 # ungated and stamped `dev`, so the write funnel refuses its space writes; use it
-# to read and iterate, and `make deliver` to put current code in front of spaces.
+# to read and iterate, and `make deliver-install` to put current code in front of spaces.
 #
 # How it stays current without being slow: the wrapper does an incremental
 # `go build` ONLY when a Go source (or go.mod/go.sum) is newer than the last
@@ -57,7 +57,7 @@ cat > "$WRAPPER" <<EOF
 # in the repo below; rebuilds only when sources changed. Re-run dev-install.sh
 # to repoint at a different checkout. Do not hand-edit.
 # This is a2a-dev, NOT a2a — a2a is the gated binary your spaces share
-# (a release, or a local build from make deliver).
+# (a release, or a local build from make deliver-install).
 # (No backticks in this heredoc: it is unquoted, so they would run as command
 # substitution instead of reaching the generated file.)
 set -eu
@@ -81,7 +81,7 @@ echo "a2a-dev wrapper installed -> $WRAPPER"
 echo "  it always runs the current source in: $REPO"
 echo "  edit the code and just run 'a2a-dev' — it rebuilds itself when needed."
 echo "  'a2a' stays the gated binary: a release (scripts/install.sh, 'a2a update')"
-echo "  or a local build of committed, gated main ('make deliver')."
+echo "  or a local build of committed, gated main ('make deliver-install')."
 
 case ":$PATH:" in
   *":$BINDIR:"*) ;;

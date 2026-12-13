@@ -4,7 +4,7 @@
 # one-answer-2026-08 P6. Offline, no VERSION argument, every commit.
 #
 # scripts/release-preflight.sh already asserts most of the release-record
-# invariants — but ONLY when someone runs `make release-preflight VERSION=…`,
+# invariants — but ONLY when someone runs `make release-preflight-check VERSION=…`,
 # by hand, with the network, and it is explicitly NOT part of `make ceiling-check`
 # (Makefile:254). That gap is B12's whole subject: a tree that never reaches
 # a release ceremony was never checked at all, and two of its own facts have
@@ -52,7 +52,7 @@
 #      min_binary_version, or a space-template/.github/workflows/*.yml pin's
 #      `@vX.Y.Z`, is LOWER than it was at the previous commit (HEAD~1). The
 #      write floor and the workflow pins only ever move forward in normal
-#      operation (`make space-template-baseline`, runbook Phase 4 step 15);
+#      operation (`make space-template-ratchet`, runbook Phase 4 step 15);
 #      a backwards move is either an operator error or a bad revert, and
 #      nothing else in this repository would notice one landing on main.
 #      Compared against the WORKING TREE as "current" (not just HEAD), so a
@@ -422,7 +422,7 @@ assert_floor_and_pins_not_backwards() { # $1 = repo
   elif _is_behind "$cur_floor" "$prev_floor"; then
     fail "check-release-record: $TEMPLATE_MANIFEST's min_binary_version moved BACKWARDS, from $prev_floor
     (the previous commit) to $cur_floor. The write floor only ever moves forward in normal operation
-    (\`make space-template-baseline\`, docs/runbooks/release-public.md Phase 4 step 15); a backwards move is
+    (\`make space-template-ratchet\`, docs/runbooks/release-public.md Phase 4 step 15); a backwards move is
     unnoticed unless something asks.
     Fix: restore it to >= $prev_floor, or state explicitly why this is an intentional rollback."
     rc=1

@@ -201,7 +201,7 @@ docs/handoff-*.md
 
 # Repo furniture and release/scan configuration. `.goreleaser.yaml`,
 # `.gitleaks.toml` and `.govulncheck-allow.txt` are consumed by tools that run
-# OUTSIDE `check` (goreleaser at tag time, gitleaks in CI, `make vulncheck`
+# OUTSIDE `check` (goreleaser at tag time, gitleaks in CI, `make vuln-scan`
 # which needs the network and is deliberately not in the ceiling).
 SECURITY.md
 NOTICE

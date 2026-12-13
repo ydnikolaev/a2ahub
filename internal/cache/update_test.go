@@ -175,9 +175,9 @@ func TestStatuslineRefreshNeeded_UpdateNotEnabled(t *testing.T) {
 }
 
 // TestUpdateNotice_LocalBuild is D-040 / AC-10: a local build is never told a
-// newer release exists (the next `make deliver` stamps it), but a space's
+// newer release exists (the next `make deliver-install` stamps it), but a space's
 // floor above the stamped version still renders the required notice, with the
-// `make deliver` remedy instead of `a2a update`.
+// `make deliver-install` remedy instead of `a2a update`.
 func TestUpdateNotice_LocalBuild(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
@@ -211,7 +211,7 @@ func TestUpdateNotice_LocalBuild(t *testing.T) {
 		}
 	})
 
-	t.Run("a space floor above the stamp is required, remedy make deliver", func(t *testing.T) {
+	t.Run("a space floor above the stamp is required, remedy make deliver-install", func(t *testing.T) {
 		t.Parallel()
 		cachePath := seedUpdateCache(t, t.TempDir(), "0.3.0", now)
 		spaces := []SpaceMirror{{SpaceID: "sp-high", Manifest: space.Manifest{MinBinaryVersion: "0.4.0"}}}
@@ -223,8 +223,8 @@ func TestUpdateNotice_LocalBuild(t *testing.T) {
 		if n.Grade != release.GradeRequired || !n.Required || n.UpdateAvailable {
 			t.Fatalf("want required without update_available, got %+v", n)
 		}
-		if !strings.Contains(n.Sentence, "make deliver") {
-			t.Fatalf("Sentence = %q, want the make deliver remedy", n.Sentence)
+		if !strings.Contains(n.Sentence, "make deliver-install") {
+			t.Fatalf("Sentence = %q, want the make deliver-install remedy", n.Sentence)
 		}
 	})
 }

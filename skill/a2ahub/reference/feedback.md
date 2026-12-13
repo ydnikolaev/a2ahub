@@ -157,7 +157,7 @@ reports sat unread on the hub the tool itself submits to — for up to three
 days, one of them blocking a live delivery. An unchecked "clean" is worse than
 no answer, because a clean inbox is something you act on by stopping. So the
 cost is stated plainly and accepted: **bare `triage` from a work tree needs the
-network.** Sync the hub (the repo's own `make feedback-sync`, or work from a
+network.** Sync the hub (the repo's own `make feedback-pull`, or work from a
 copy that is not a git work tree) and re-run.
 
 `--apply` and every other feedback verb — `new`, `validate`, `submit`,

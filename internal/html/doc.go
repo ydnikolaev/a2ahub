@@ -7,7 +7,7 @@
 // exists with no manifest section, and two policy tests assert that specific
 // agent-operating rules are still written somewhere in the shipped tree. All of
 // that judges `skill/a2ahub/**`, and none of it is selected by a diff that
-// touches only prose — `make check-validators` runs no Go tests at all.
+// touches only prose — `make validators-check` runs no Go tests at all.
 //
 // It was missing until 2026-08-12, and the cost was immediate rather than
 // theoretical: P13 split `skill/a2ahub/loops.md` into eight pages, both policy

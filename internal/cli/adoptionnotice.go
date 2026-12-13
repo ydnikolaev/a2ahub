@@ -19,7 +19,7 @@ import (
 //
 // The binary is per machine and adoption is per repository, so before this
 // only `a2a update` ran `adapt`, and only in the repository it was invoked in:
-// `make deliver` reached every repository with no adoption at all. Asking at
+// `make deliver-install` reached every repository with no adoption at all. Asking at
 // use makes the arrival path irrelevant. No project config means this is not
 // an a2a repository, and a corpus that will not load is `a2a adapt`'s to
 // name: both are silent here, as is a dev build.

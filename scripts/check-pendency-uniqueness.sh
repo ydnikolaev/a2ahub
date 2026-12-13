@@ -187,7 +187,7 @@ run_check() { # $1 = scan root (repo root, or a --teeth fixture tree)
   # clones the PUBLIC repo into `.a2a/cache/feedback-repo/<slug>/` — a full
   # copy of this codebase, whose `internal/cache/inbox.go` then trips this
   # gate against itself. Found 2026-08-12 by running the feedback loop
-  # end-to-end: `make check-validators` went red on any machine that had ever
+  # end-to-end: `make validators-check` went red on any machine that had ever
   # read feedback, naming a file nobody had edited. The walk is by filesystem,
   # not by `git ls-files`, so being gitignored was no protection at all.
   #

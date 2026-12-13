@@ -144,7 +144,7 @@ these, all fixed from the code:
 2. Local builds were documented nowhere: `SKILL.md` did not say what a local
    build reports or that `a2a update` leaves it in place (exit `0`);
    `troubleshooting.md`'s `versions` row knew only the literal `dev`, not the
-   local-build advisory or the `make deliver` suffix on a floor failure; the
+   local-build advisory or the `make deliver-install` suffix on a floor failure; the
    `A2A-Built-By:` paragraph and the `a2a await` local-build hint had no page.
 3. `a2a space delete --local` and all its refusals were in no page but the
    rename recipe's one line.

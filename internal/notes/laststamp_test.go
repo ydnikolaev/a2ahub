@@ -10,7 +10,7 @@ import (
 )
 
 // lastReleasedStamp is the code path `go run internal/notes/lastreleased.go
-// <dir>` runs for `make deliver`'s local-build stamp (D-040): load the corpus
+// <dir>` runs for `make deliver-install`'s local-build stamp (D-040): load the corpus
 // with CorpusPattern, then adoption.LastReleased. The tool itself is a
 // `//go:build ignore` main, so this test calls the same two steps in order.
 func lastReleasedStamp(fsys fstest.MapFS) (string, error) {

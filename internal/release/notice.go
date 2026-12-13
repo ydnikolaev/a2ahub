@@ -143,7 +143,7 @@ func InfoFor(b version.Build, latest, floor, floorSpace string) NoticeInfo {
 		return info
 	}
 	info.Grade = GradeRequired
-	info.Segment = fmt.Sprintf("UPDATE REQUIRED (%s pins %s; run make deliver)", floorSpace, floor)
-	info.Sentence = fmt.Sprintf("update required: %s pins v%s; this local build is v%s — run `make deliver` in the a2ahub checkout", floorSpace, floor, b.Version)
+	info.Segment = fmt.Sprintf("UPDATE REQUIRED (%s pins %s; run make deliver-install)", floorSpace, floor)
+	info.Sentence = fmt.Sprintf("update required: %s pins v%s; this local build is v%s — run `make deliver-install` in the a2ahub checkout", floorSpace, floor, b.Version)
 	return info
 }

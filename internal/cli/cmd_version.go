@@ -143,7 +143,7 @@ func (c *VersionCommand) render(stdio IO, report cache.VersionReport) {
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintf(out, "binary    %s\n", report.Binary)
 	if c.Build.IsLocal() {
-		_, _ = fmt.Fprintf(out, "          local build of %s (%s) — delivered by make deliver; not a published release\n", c.Build.Version, shortSHA(c.Build.Commit))
+		_, _ = fmt.Fprintf(out, "          local build of %s (%s) — delivered by make deliver-install; not a published release\n", c.Build.Version, shortSHA(c.Build.Commit))
 	}
 
 	// THE UNMEASURED CASE IS ITS OWN SENTENCE, TWICE OVER. "latest 0.24.0" when

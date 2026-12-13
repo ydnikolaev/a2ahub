@@ -61,7 +61,7 @@ on:
         description: "a2a module version to `go run` (e.g. v0.8.0); empty = local ./cmd/a2a (a2ahub dogfood only)."
         required: false
         type: string
-        # MUST equal the tag being cut. `make release-preflight VERSION=vX.Y.Z`
+        # MUST equal the tag being cut. `make release-preflight-check VERSION=vX.Y.Z`
         # asserts exactly that (assert_ref_default_matches) because leaving
         # it behind is not a cosmetic slip: a space pins the WORKFLOW by tag and
         # inherits this default for the VALIDATOR, so a stale value means every

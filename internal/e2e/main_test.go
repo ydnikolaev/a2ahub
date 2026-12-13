@@ -37,7 +37,7 @@ var binDir string
 const harnessStampedVersion = contract.ContractPublicationFloor
 
 // localBinaryName and localBuildCommit describe the SECOND binary TestMain
-// builds beside `a2a`: the same source stamped as a `make deliver` build
+// builds beside `a2a`: the same source stamped as a `make deliver-install` build
 // (-X main.channel=local, D-040), so a script can drive a local build through
 // the real executable. It sits in binDir, which every script already has on
 // $PATH, so `exec a2a-local ...` reaches it. The commit is a fixed, fake

@@ -68,6 +68,22 @@ func parseMakefile(content string) (*makefileDoc, error) {
 	return doc, nil
 }
 
+// isAlias reports whether t is an old goal name kept for one release: the
+// rule `<old>: <new>` with no recipe, whose one prerequisite is a target of
+// this Makefile (standards/make.md §1 Renames). It runs nothing of its own.
+func (doc *makefileDoc) isAlias(t *makeTarget) bool {
+	if len(t.Recipe) > 0 {
+		return false
+	}
+	_, rest, _ := strings.Cut(doc.Lines[t.HeaderIdx], ":")
+	prereqs := strings.Fields(rest)
+	if len(prereqs) != 1 {
+		return false
+	}
+	_, ok := doc.Targets[prereqs[0]]
+	return ok
+}
+
 // presenceGateScript reports the script a target's recipe presence-gates
 // itself on ("if [ -f scripts/check-feature-lint.sh ]; then …"), and
 // whether it found one at all. A target with no such guard is not
@@ -132,6 +148,9 @@ func corpusFromMakefile(root string) ([]Phase, *makefileDoc, error) {
 			continue
 		}
 		t := doc.Targets[name]
+		if doc.isAlias(t) {
+			continue
+		}
 		phases = append(phases, Phase{
 			Name:     name,
 			Source:   fmt.Sprintf("Makefile:%d", t.HeaderIdx+1),

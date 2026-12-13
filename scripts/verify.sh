@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 VERIFY_ROOT="$ROOT/.a2a/cache/verify"
 MARKER="$VERIFY_ROOT/.a2ahub-verify-cache-v1"
-# Pinned tools (`make tools`), the main checkout's; prepare_cache_root resolves it.
+# Pinned tools (`make tools-install`), the main checkout's; prepare_cache_root resolves it.
 TOOLS_BIN="$ROOT/.a2a/tools/bin"
 # Cap from devkit standards/dev-env.md §1: linter 1 GB. The Go build cache is
 # devkit's (~/.devkit/cache/go-build) and scripts/kit/cache-trim.sh bounds it.
@@ -311,7 +311,7 @@ run_phase() {
   # Every REPO_GATES member is dispatched below as `make <gate>`, so make has
   # already turned the gate's exit 3 into its own exit 2 by the time it reaches
   # here — measured 2026-08-23: check-operational-confidence.sh alone exits 3,
-  # `make operational-confidence-guard` exits 2. So this branch NEVER fired for
+  # `make operational-confidence-check` exits 2. So this branch NEVER fired for
   # a repo gate and every one of them was filed as `fail`. The comment above
   # says the telemetry has to carry the distinction because the exit code
   # cannot; it was not carrying it, for the same reason, one layer up.
@@ -422,7 +422,7 @@ cheaper_than() { # $1 = mode
   case "$1" in
     full)       echo "make lane-run — it judges what THIS tree's edits can actually reach, and refuses a path no gate claims rather than falling to the ceiling" ;;
     validators) echo "make lane-run — the derivation selects only the repo gates this diff can actually reach" ;;
-    lane-run)   echo "the scoped test for the package you touched: make test-scoped PKG=./internal/<pkg>/..." ;;
+    lane-run)   echo "the scoped test for the package you touched: make scoped-test PKG=./internal/<pkg>/..." ;;
     logic-e2e)  echo "ONE path instead of the catalogue: go test -tags=livee2e ./internal/livee2e/ -run '^TestLogicMatrix\$/^paths\$/^group-[0-9]+\$/^<path-id>\$' (local host: ^local-group-[0-9]+\$; one family group: '^TestLogicMatrix\$/^family-A\$', family-B, family-C)" ;;
     projection) echo "bash scripts/check-projection.sh --template-only — the sub-second half, which rehearses the publisher's template projection alone" ;;
     harness)    echo "the one gate's own --teeth: bash scripts/check-<gate>.sh --teeth" ;;
@@ -478,7 +478,7 @@ repeat_guard() {
   # THE IDENTITY IS COMPUTED FIRST, because only the REFUSAL is the runner's to
   # skip. Returning before it left RUN_TREE empty, and finish() writes no
   # `run:<mode>` row without one, so nothing in the container ever recorded a
-  # pass and `make deliver` could not accept `make lane-run-docker`: 0 such rows
+  # pass and `make deliver-install` could not accept `make lane-run-docker`: 0 such rows
   # in 2000, read on 2026-10-30 while a stub-fed test said the seam worked.
   RUN_TREE="$(run_tree_identity 2>/dev/null || true)"
   if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
@@ -595,7 +595,7 @@ check_lint() {
     fi
   fi
   # The packages to lint are the arguments (`verify.sh lint ./pkg...`, what
-  # `make go-project-gates` hands it for a light check); none means the whole module.
+  # `make go-project-check` hands it for a light check); none means the whole module.
   if [ "$#" -eq 0 ]; then
     set -- ./...
   fi
@@ -609,7 +609,7 @@ ci_golangci_version() {
 }
 
 # THE STATIC BLOCK (release-speed P2, spec 02 T1). One roster, two cost tiers:
-# REPO_GATES is the membership (`make _print-repo-gates`), REPO_GATES_SLOW only
+# REPO_GATES is the membership (`make repo-gates-list`), REPO_GATES_SLOW only
 # decides which tier a member runs in. Reds are collected across a tier
 # (STATIC_COLLECT, see run_phase) and judged at its boundary.
 STATIC_REDS=()
@@ -623,8 +623,8 @@ STATIC_SLOW_GATES=""
 # roster.
 split_repo_gates() {
   local gate slow
-  STATIC_ALL_GATES="$(make --no-print-directory -s _print-repo-gates)"
-  slow="$(make --no-print-directory -s _print-repo-gates-slow)"
+  STATIC_ALL_GATES="$(make --no-print-directory -s repo-gates-list)"
+  slow="$(make --no-print-directory -s repo-gates-slow-list)"
   for gate in $slow; do
     case " $STATIC_ALL_GATES " in
       *" $gate "*) ;;
@@ -910,7 +910,7 @@ run_logic_tests() {
 #     gate "logic-spawns:<verb>" (duration_ms = total) and
 #     gate "logic-spawns-n:<verb>" whose duration_ms carries the COUNT.
 # No such line, no row. The sink is read by people and by P3/P4, never by
-# `make lane`'s medians.
+# `make lane-list`'s medians.
 logic_stage_rows() {
   local log="$1" gate verdict ms sink
   [ -f "$log" ] || return 0
@@ -1068,7 +1068,7 @@ run_teeth() {
     return 1
   fi
 
-  # `lint [./pkg...]` (what `make go-project-gates` calls): the packages reach the
+  # `lint [./pkg...]` (what `make go-project-check` calls): the packages reach the
   # project config's run unchanged, none means the whole module, and a flag-shaped
   # or absolute package is refused before any linter runs.
   printf '#!/bin/sh\nprintf "%%s\\n" "$*" >"$0.args"\n' >"$lint_fx/bin/golangci-lint"
@@ -1174,7 +1174,7 @@ run_teeth() {
   # self-test must not do. Runs the real, on-disk script against the real
   # project ROOT (not a fixture): the empty-set branch returns before
   # touching anything beyond the owned cache root it already prepares for
-  # every mode, and the non-empty branch is exactly what `make lane` does.
+  # every mode, and the non-empty branch is exactly what `make lane-list` does.
   set +e
   out="$(LANE_FILES=" " bash "$ROOT/scripts/verify.sh" lane --require-nonempty 2>&1)"
   rc=$?
@@ -1229,7 +1229,7 @@ run_teeth() {
   #
   # Until 2026-08-21 `lane-run` filtered the derived phases through a
   # hand-written roster and printed its own truncated count as the lane's
-  # size: `make lane` derived 12, the runner executed 10, and the green line
+  # size: `make lane-list` derived 12, the runner executed 10, and the green line
   # said "10 derived phase(s) green". `projection` was one of the two it threw
   # away, so a gate declared on nearly every commit had been executed by a lane
   # exactly zero times since it was written.
@@ -1293,7 +1293,7 @@ run_teeth() {
   # A one-off enumeration missed it because the enumeration used the same
   # proxy. This asserts the invariant against the REAL predicate instead.
   local undispatchable="" g
-  for g in $(make --no-print-directory -s -C "$ROOT" _print-repo-gates); do
+  for g in $(make --no-print-directory -s -C "$ROOT" repo-gates-list); do
     phase_is_dispatchable "$g" || undispatchable="$undispatchable $g"
   done
   if [ -n "$undispatchable" ]; then
@@ -1358,7 +1358,7 @@ run_teeth() {
   # every REPO_GATES member as `make <gate>`, so GNU make had already collapsed
   # that 3 into its own 2. Measured 2026-08-23:
   # `bash scripts/check-operational-confidence.sh` with no ripgrep exits 3;
-  # `make operational-confidence-guard` on the same PATH exits 2. So the branch
+  # `make operational-confidence-check` on the same PATH exits 2. So the branch
   # never fired for a repo gate, and the distinction this file's own comment
   # says "the TELEMETRY has to carry" was not in the telemetry.
   #
@@ -1532,7 +1532,7 @@ run_teeth() {
     ROOT="$save_root"; VERIFY_ROOT="$save_vroot"; MODE="$save_mode"; RUN_TREE="$save_tree"; rm -rf "$rg"; return 1
   fi
   # A runner skips the refusal and still names its tree, or a pass in the
-  # container leaves no `run:` row for `make deliver` to read.
+  # container leaves no `run:` row for `make deliver-install` to read.
   RUN_TREE=""
   VERIFY_AGAIN="" GITHUB_ACTIONS=true repeat_guard >/dev/null 2>&1 || true
   if [ -z "$RUN_TREE" ]; then
@@ -1754,7 +1754,7 @@ changed_paths() {
   # latter cannot see an untracked file, and a brand-new file is precisely
   # the case the hand-maintained map used to classify wrongly.
   #
-  # Explicit paths win when given (`make lane FILES="a b"`), so the incident
+  # Explicit paths win when given (`make lane-list FILES="a b"`), so the incident
   # in the spec can be replayed against a clean tree.
   if [ -n "${LANE_FILES:-}" ]; then
     # Whitespace-separated, and therefore SPACE-HOSTILE by construction: this
@@ -1786,7 +1786,7 @@ run_derived_phase() {
     go-test)         run_phase go-test run_go_tests ;;
     coverage-policy) run_phase coverage-policy go run internal/coveragepolicy/covercheck.go coverage.out ;;
     logic-e2e)       run_phase logic-e2e run_logic_tests ;;
-    harness-teeth)   run_phase harness-teeth env A2A_STAGES_SINK="$(stages_sink)" RUN_TREE="${RUN_TREE:-}" make --no-print-directory _harness-check ;;
+    harness-teeth)   run_phase harness-teeth env A2A_STAGES_SINK="$(stages_sink)" RUN_TREE="${RUN_TREE:-}" make --no-print-directory harness-teeth-test ;;
     live-e2e)
       fail "live-e2e is declared NEVER and must not be reachable from a derived lane"
       return 1
@@ -1880,7 +1880,7 @@ if [ "$MODE" = lane ] || [ "$MODE" = lane-run ]; then
   # gates, and `coverage-policy` reads the profile `go-test` writes. Membership
   # was its side effect — a derived phase absent from the string was DROPPED,
   # and `ran` was then printed as though it were the lane's size. Measured that
-  # day: `make lane` derived 12, `lane-run` executed 10, and the green line
+  # day: `make lane-list` derived 12, `lane-run` executed 10, and the green line
   # said 10. A phase could be declared, matched against the diff, and never run,
   # with nothing saying so.
   #
@@ -1981,7 +1981,7 @@ fi
 
 if [ "$MODE" = test ]; then
   # lane-inputs: NEVER
-  # lane-reason: parameterised by the caller (`make test-scoped PKG=…`). The derivation
+  # lane-reason: parameterised by the caller (`make scoped-test PKG=…`). The derivation
   #   emits `go-test-scoped:<pkg>` from a package's OWN doc.go lane-inputs block;
   #   this bare phase is that mechanism's implementation, never a selectable one.
   run_phase go-test-scoped run_scoped_tests
@@ -1994,7 +1994,7 @@ fi
 if [ "$MODE" = lint ]; then
   # Not a phase: the derived lane runs this same check_lint over the whole module
   # as `golangci-lint` (a function backs one phase), so this mode is that check
-  # narrowed to the packages `make go-project-gates` hands it, called bare: set -e
+  # narrowed to the packages `make go-project-check` hands it, called bare: set -e
   # ends the run on its exit code, an UNMEASURED one included.
   check_lint ${SCOPED_PACKAGES[@]+"${SCOPED_PACKAGES[@]}"}
   exit 0
@@ -2066,7 +2066,7 @@ if [ "$MODE" = harness ]; then
   #   .devkit/**
   #   config/**
   #   docs/runbooks/publish-to-public.sh
-  run_phase harness-teeth env A2A_STAGES_SINK="$(stages_sink)" RUN_TREE="${RUN_TREE:-}" make --no-print-directory _harness-check
+  run_phase harness-teeth env A2A_STAGES_SINK="$(stages_sink)" RUN_TREE="${RUN_TREE:-}" make --no-print-directory harness-teeth-test
   exit 0
 fi
 
@@ -2115,7 +2115,7 @@ if [ "$MODE" = projection ]; then
   # about to commit, and this gate judges a PUBLIC PROJECTION of a commit.
   # Different question, different lane.
   #
-  # It was already reachable: `make projection` is a phase-1 member of
+  # It was already reachable: `make projection-check` is a phase-1 member of
   # `make release-check` and ran there for 358 s on 2026-08-21. What it was
   # NOT is honestly reported — `lane-run` filtered the derived set through a
   # hand-written roster and printed its own truncated count as the lane's

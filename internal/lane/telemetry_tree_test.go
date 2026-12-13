@@ -13,7 +13,7 @@ import (
 // case, it is the majority of the file for a while after the change ships.
 //
 // The assertion is deliberately about the ESTIMATES rather than about the
-// field: a reader that choked on an old line would blind `make lane`'s
+// field: a reader that choked on an old line would blind `make lane-list`'s
 // measured medians for every phase, which is how a compatibility break in a
 // stream like this actually gets noticed — as a lane that stopped saying what
 // anything costs.

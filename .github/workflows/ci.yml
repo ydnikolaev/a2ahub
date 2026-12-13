@@ -335,11 +335,11 @@ jobs:
       # candidate ref was GREEN on the identical tree and `main` was RED. This
       # job is the right place to close it on the public side because a
       # PUBLIC CHECKOUT CARRIES THE PUBLIC TREE. Since R-1 / D-041 the
-      # pre-push judgement of that tree is `make projection`, a member of the
+      # pre-push judgement of that tree is `make projection-check`, a member of the
       # local `make release-check`; this job is the after-the-push
       # information, and a red here is a fix release.
       #
-      # COST: ~136 s, ceiling runs only — `make lane`'s own measured median for
+      # COST: ~136 s, ceiling runs only — `make lane-list`'s own measured median for
       # the `harness-teeth` phase, which is this exact recipe (`verify.sh:621`
       # and `:773` both map it to `_harness-check`), n=17. An earlier draft of
       # this comment said 51 s, which came from a prose note rather than from
@@ -355,7 +355,7 @@ jobs:
   # THE DERIVED LANE — the commit gate, and the half of P12 that CI never
   # learned (AC8, AC9).
   #
-  # `make lane` intersects each validation phase's own `lane-inputs:`
+  # `make lane-list` intersects each validation phase's own `lane-inputs:`
   # declaration with the changed-file set, so a docs-only commit stops buying
   # evidence that cannot judge it. The set comes from the `changes` job rather
   # than being recomputed here: ONE derivation, two consumers, which is P12's
@@ -510,7 +510,7 @@ jobs:
       # does not pay an `npm ci` it has no phase for. The fetch-depth note at
       # the top of this job states the principle: give the gate what it needs
       # rather than teach it to lie.
-      - name: Set up Node (the lane can derive web-quality)
+      - name: Set up Node (the lane can derive web-quality-check)
         if: needs.changes.outputs.web == 'true'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -518,7 +518,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Install web dependencies (the lane can derive web-quality)
+      - name: Install web dependencies (the lane can derive web-quality-check)
         if: needs.changes.outputs.web == 'true'
         run: npm ci
         working-directory: web
@@ -538,15 +538,15 @@ jobs:
       #
       # Without it `web-quality` reports UNMEASURED — correctly, and the message
       # says so: "this exit code is about the machine, not about the site".
-      - name: Install the Playwright browser (the lane can derive web-quality)
+      - name: Install the Playwright browser (the lane can derive web-quality-check)
         if: needs.changes.outputs.web == 'true'
         run: npx playwright install --with-deps chromium
         working-directory: web
 
-      - name: make lane-run-strict
+      - name: make lane-strict-run
         env:
           LANE_FILES: ${{ needs.changes.outputs.files }}
-        run: make lane-run-strict
+        run: make lane-strict-run
 
       - name: skill-drift (folded in — P13 K5/AC5, it billed a whole minute for 24s of work)
         run: bash scripts/ci-skill-drift.sh

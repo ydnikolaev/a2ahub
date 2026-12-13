@@ -2,7 +2,7 @@
 
 REPO_GATES := readme-lint
 
-_print-repo-gates:
+repo-gates-list:
 	@echo "$(REPO_GATES)"
 
 readme-lint: ## README stays compact (teeth-base fixture copy).

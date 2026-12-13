@@ -6,7 +6,7 @@
 // corpus, and until 2026-08-29 nothing said so. `a2a html --demo` renders the
 // embedded release-note corpus, and cmd_html_test.go byte-compares the result
 // against a committed golden — so editing `releasenotes/**` reds a test in
-// THIS package while `make lane` selected only the static release gates for
+// THIS package while `make lane-list` selected only the static release gates for
 // that path. A release-note-only commit was green in the derived lane and red
 // in the ceiling, which is the one failure mode the lane derivation exists to
 // prevent.

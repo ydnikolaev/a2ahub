@@ -1,5 +1,5 @@
 # D-040 / fast-loop-2026-10 P1 AC-9: a write made by a local delivery build
-# (`make deliver`: -X main.channel=local) names its build in the commit
+# (`make deliver-install`: -X main.channel=local) names its build in the commit
 # message, and the event it wrote still says the plain release version.
 #
 # main_test.go builds a2a-local beside a2a from the same source, stamped as a

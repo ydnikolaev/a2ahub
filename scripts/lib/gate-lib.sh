@@ -270,7 +270,7 @@ sparse_cleanup() {
 # ── --teeth: this lib's own self-test ────────────────────────────────────
 #
 # GUARDED ON BASH_SOURCE, NEVER ON "$1". Inside a SOURCED file the positional
-# parameters are the SOURCING SCRIPT'S — and `make _harness-check` invokes
+# parameters are the SOURCING SCRIPT'S — and `make harness-teeth-test` invokes
 # every gate as `bash <gate> --teeth`. A `[ "${1:-}" = "--teeth" ]` guard here
 # would therefore fire inside all ~30 of them at once, which is the single way
 # an edit to this file can break every gate in the repo simultaneously. There
@@ -329,7 +329,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   # instead of with a load average. Placed AFTER the argument check on purpose:
   # T5's child is a bare direct invocation and must still get exit 2.
   if [ -n "${_GATE_TEETH_ACTIVE:-}" ]; then
-    echo "gate-lib --teeth: REFUSING a nested run — this block was re-entered from inside its own self-test, which means the entry guard is matching something other than direct execution. Guard on BASH_SOURCE, never on \"\$1\": inside a sourced file the positional parameters belong to the SOURCING gate, and make _harness-check runs every gate as \`bash <gate> --teeth\`." >&2
+    echo "gate-lib --teeth: REFUSING a nested run — this block was re-entered from inside its own self-test, which means the entry guard is matching something other than direct execution. Guard on BASH_SOURCE, never on \"\$1\": inside a sourced file the positional parameters belong to the SOURCING gate, and make harness-teeth-test runs every gate as \`bash <gate> --teeth\`." >&2
     exit 1
   fi
   export _GATE_TEETH_ACTIVE=1
@@ -454,7 +454,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   _teeth_want_in "a mixed summary names both counts" "1 unmeasured, 1 error(s)" "$_T_ERR"
 
   # ── T4. Sourcing this lib NEVER runs this block, whatever "$1" holds. ────
-  # The regression is concrete: `make _harness-check` runs `bash <gate>
+  # The regression is concrete: `make harness-teeth-test` runs `bash <gate>
   # --teeth` for every gate, and each gate sources this file at the top. A
   # guard on "$1" instead of BASH_SOURCE fires inside all of them at once.
   _sourcer="$_teeth_home/sourcing-gate.sh"

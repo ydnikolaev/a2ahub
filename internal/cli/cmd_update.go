@@ -44,7 +44,7 @@ const defaultUpdateRepo = release.DefaultUpdateRepo
 type UpdateCommand struct {
 	binaryVersion string
 	// build is the binary's full identity (D-040). A local build is left in
-	// place: it is never downloaded over, because `make deliver` is how new
+	// place: it is never downloaded over, because `make deliver-install` is how new
 	// code reaches it. The zero value is a release build.
 	build             version.Build
 	projectConfigPath string
@@ -160,7 +160,7 @@ type updateJSON struct {
 	Floor           string `json:"floor"`
 	FloorSpace      string `json:"floor_space"`
 	Required        bool   `json:"required"`
-	// LocalBuild is set only for a build `make deliver` put on this machine
+	// LocalBuild is set only for a build `make deliver-install` put on this machine
 	// (D-040 point 5); a release's JSON keeps its bytes.
 	LocalBuild bool                  `json:"local_build,omitempty"`
 	Components []updateComponentJSON `json:"components,omitempty"`
@@ -193,14 +193,14 @@ func (c *UpdateCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	}
 
 	// A local build neither downloads nor swaps: new code arrives with
-	// `make deliver`, and the released binary is one install.sh away (T5).
+	// `make deliver-install`, and the released binary is one install.sh away (T5).
 	if c.build.IsLocal() {
 		if *jsonFlag {
 			return encodeUpdateJSON(stdio, updateJSON{Current: c.build.Version, LocalBuild: true})
 		}
 		stamp := c.build
 		stamp.Commit = shortSHA(stamp.Commit)
-		_, _ = fmt.Fprintf(stdio.Stdout, "a2a: local build %s — left in place; new code arrives with make deliver. To return to the released binary: sh scripts/install.sh\n", stamp.Stamp())
+		_, _ = fmt.Fprintf(stdio.Stdout, "a2a: local build %s — left in place; new code arrives with make deliver-install. To return to the released binary: sh scripts/install.sh\n", stamp.Stamp())
 		return 0
 	}
 
