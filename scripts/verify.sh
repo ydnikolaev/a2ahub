@@ -590,7 +590,7 @@ check_lint() {
     want="$(ci_golangci_version)"
     have="$(golangci-lint version 2>/dev/null | sed -nE 's/.*has version v?([0-9][0-9.]*).*/v\1/p')"
     if [ -z "$want" ] || [ "$have" != "$want" ]; then
-      gate_unmeasured "check: golangci-lint ${have:-<unknown>} at $(command -v golangci-lint) is not the ${want:-<unreadable>} CI lints with, so THE CODE WAS NOT LINTED the way CI will lint it. Run \`make tools\` (installs CI's pin into $TOOLS_BIN)."
+      gate_unmeasured "check: golangci-lint ${have:-<unknown>} at $(command -v golangci-lint) is not the ${want:-<unreadable>} CI lints with, so THE CODE WAS NOT LINTED the way CI will lint it. Run \`make tools-install\` (installs CI's pin into $TOOLS_BIN)."
       return "$GATE_EXIT_UNMEASURED"
     fi
   fi
@@ -2189,7 +2189,7 @@ if [ "$MODE" = validators ] || [ "$MODE" = full ]; then
   static_boundary "the Go tests and the logic tier"
   STATIC_COLLECT=""
   if [ "$MODE" = validators ]; then
-    echo "check-validators: static block green (build-cli, gofmt, vet, golangci-lint, $STATIC_ALL_GATES). No tests ran."
+    echo "validators-check: static block green (build-cli, gofmt, vet, golangci-lint, $STATIC_ALL_GATES). No tests ran."
     exit 0
   fi
 fi

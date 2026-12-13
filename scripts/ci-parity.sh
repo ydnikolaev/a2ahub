@@ -127,7 +127,7 @@ excused_reason() { # $1 = command
     # and gates the tag, so a member here asked the same question twice
     # (release-speed P7 T4 / R-2 Q2). Excused from the audit, not from the gate.
     "make vuln-scan")
-      echo "run by \`make release-preflight\` (runbook step 6), which gates the tag" ;;
+      echo "run by \`make release-preflight-check\` (runbook step 6), which gates the tag" ;;
     *"a2a feedback validate --ci"*)
       echo "runs inside a space's own CI against a submitted file, not this repo" ;;
     *"npm run build"*)
@@ -1431,9 +1431,9 @@ release_step_member() { # $1 = command
   case "$1" in
     "make release-check")
       echo "the composed gate itself" ;;
-    "make ci-parity-check-docker")
+    "make ci-parity-docker"|"make ci-parity-check-docker")  # the first name is an alias of the second for one release; the runbook (a record) still names it
       echo "the composed gate's container phase — the full suite, in the userland every non-notifier CI job runs" ;;
-    "make ci-parity-check")
+    "make ci-parity"|"make ci-parity-check")  # the first name is an alias of the second for one release; the runbook (a record) still names it
       echo "the same suite on the host, plus the macos-15 delta; every gate it runs is a composed-gate member" ;;
     *) return 1 ;;
   esac
@@ -1446,11 +1446,11 @@ release_step_member() { # $1 = command
 # to permit.
 release_step_excused() { # $1 = command
   case "$1" in
-    "make release-preflight-check")
+    "make release-preflight"|"make release-preflight-check")  # the first name is an alias of the second for one release; the runbook (a record) still names it
       echo "judges the RELEASE COORDINATES, not the tree — needs the network to assert the version is free on the release remote and that the template's pins resolve to published tags. A tree-judging composition cannot contain it and must not imply it ran" ;;
-    "make live-e2e"|"make live-e2e-evidence-check")
+    "make live-e2e"|"make live-e2e-evidence"|"make live-e2e-evidence-check")  # live-e2e-evidence is an alias of live-e2e-evidence-check for one release
       echo "the provider tier: real GitHub, real credentials, hours. Declared NEVER to the lane deriver for the same reason, and gated on a published candidate that does not exist when the composed gate runs" ;;
-    "make release-postflight-check"|"make space-template-ratchet")
+    "make release-postflight"|"make release-postflight-check"|"make space-template-baseline"|"make space-template-ratchet")  # each old name is an alias of the new one after it for one release
       echo "runs AFTER the tag exists; there is no tag when the composed gate judges the tree" ;;
     *) return 1 ;;
   esac
@@ -3049,7 +3049,7 @@ EOF
   # audit).
   local members26 out26 rc26=0 d26
   members26="$(list_members)"
-  if ! grep -qE '(^|[[:space:]])make projection$' <<<"$members26"; then
+  if ! grep -qE '(^|[[:space:]])make projection-check$' <<<"$members26"; then
     printf 'ci-parity --teeth: FAIL — T26: the suite must run make projection-check (R-1 / D-041: the local release-check is the one judge); members were:\n%s\n' "$members26" >&2
     teeth_fail=1
   elif grep -qF 'check-projection --template-only' <<<"$members26"; then

@@ -462,7 +462,7 @@ write_timeouts_tsv() {
 # found).
 #
 # Identities with fewer than three samples are omitted rather than guessed,
-# matching \`make lane\`'s own "no estimate (n=k)" discipline.
+# matching \`make lane-list\`'s own "no estimate (n=k)" discipline.
 #
 # THE SIZING RULE, and it is deliberately not just 1.5x p99:
 #
