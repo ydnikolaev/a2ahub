@@ -348,3 +348,20 @@ changes:
     scope: none
     why: >
       Nothing to do.
+- id: RN-02706-16
+  kind: fix
+  impact: normal
+  subject: the dashboard of a space with many documents stays under the a2a serve size limit
+  detail: >
+    The dashboard carries the documents it lists in a compressed block, and that
+    block could take up to 640 KiB however much the rest of the page held. On a
+    space with many documents the page could then pass the 4 MiB that
+    `a2a serve` allows a page, and the server refused to serve it. The block now
+    takes only the room the page has left after everything else it carries,
+    and never more than 640 KiB. When that room cannot hold every document, the
+    page says how many of how many it carries, as before.
+  affects: ["a2a serve", "a2a html"]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
