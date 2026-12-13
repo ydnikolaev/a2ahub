@@ -36,8 +36,12 @@ const kidIndent = 2
 // from it, so they take it as a consumer-side recorder and never import this
 // package.
 type phaseClock struct {
-	verb  string
-	noun  string
+	verb string
+	noun string
+	// now is the time source: time.Now in production, a driven clock in tests, so
+	// a row is the time the test advanced and never the milliseconds a loaded
+	// host spent between two calls.
+	now   func() time.Time
 	start time.Time
 	last  time.Time
 	order []string
@@ -52,8 +56,13 @@ type phaseClock struct {
 // newPhaseClock starts a clock. verb prefixes the unasked line and noun names
 // what was slow in it ("a2a html: this render took ...").
 func newPhaseClock(verb, noun string) *phaseClock {
-	now := time.Now()
-	return &phaseClock{verb: verb, noun: noun, start: now, last: now, spent: map[string]time.Duration{}}
+	return newPhaseClockFrom(verb, noun, time.Now)
+}
+
+// newPhaseClockFrom starts a clock that reads time from now.
+func newPhaseClockFrom(verb, noun string, now func() time.Time) *phaseClock {
+	start := now()
+	return &phaseClock{verb: verb, noun: noun, now: now, start: start, last: start, spent: map[string]time.Duration{}}
 }
 
 // Mark closes the phase named by label. Phases are measured as the gap since
@@ -64,7 +73,7 @@ func (p *phaseClock) Mark(label string) {
 	if p == nil {
 		return
 	}
-	now := time.Now()
+	now := p.now()
 	gap := now.Sub(p.last)
 	p.last = now
 	if p.group != "" && label != p.group {
@@ -134,7 +143,7 @@ func (p *phaseClock) report(w io.Writer, requested bool) {
 	if p == nil {
 		return
 	}
-	total := time.Since(p.start)
+	total := p.now().Sub(p.start)
 	if !requested && total < slowPhaseThreshold {
 		return
 	}
