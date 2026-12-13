@@ -54,8 +54,8 @@
 # ~/Library/Caches/go-build: mk/kit-go.mk exports GOCACHE and GOMODCACHE under
 # ~/.devkit/cache/, shared by every checkout and worktree, and scripts/kit/
 # cache-trim.sh bounds them (LR-20, devkit R-356). scripts/verify.sh defaults to
-# the same path for a run outside make. Under GitHub Actions setup-go owns
-# GOCACHE, and verify.sh refuses any other.
+# the same path for a run outside make. Under GitHub Actions actions/cache
+# restores that same path, and verify.sh refuses any other GOCACHE.
 #
 # The toolchain is pinned below: GOTOOLCHAIN is go.mod's version, the
 # one CI runs, so a host Go upgraded past it (brew's go1.27, 2026-10-27) does
