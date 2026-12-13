@@ -316,14 +316,12 @@ func (s *WorkLeaseStore) listStoredWorkLeases(ctx context.Context) ([]workreport
 	if len(entries) > maximumWorkLeaseEntries {
 		return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, maximumWorkLeaseEntries)
 	}
-	if len(entries) <= maximumWorkLeaseEntries {
-		more, readErr := directory.ReadDir(1)
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return nil, fmt.Errorf("space: finish work lease listing: %w", readErr)
-		}
-		if len(more) != 0 {
-			return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, maximumWorkLeaseEntries)
-		}
+	more, readErr := directory.ReadDir(1)
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return nil, fmt.Errorf("space: finish work lease listing: %w", readErr)
+	}
+	if len(more) != 0 {
+		return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, maximumWorkLeaseEntries)
 	}
 
 	listingBytes := 0
@@ -355,8 +353,8 @@ func (s *WorkLeaseStore) listStoredWorkLeases(ctx context.Context) ([]workreport
 		}
 		switch kind {
 		case workLeaseEntryLock:
-			if info.Size() > 1024 {
-				return nil, fmt.Errorf("%w: work lease lock payload exceeds 1024 bytes", workreport.ErrInvalidLease)
+			if info.Size() > maximumWorkLeaseLockBytes {
+				return nil, errWorkLeaseLockTooLarge
 			}
 			continue
 		case workLeaseEntryTemporary:
@@ -490,15 +488,22 @@ func revisionOf(raw []byte) workreport.Revision {
 }
 
 func (s *WorkLeaseStore) readRegular(name string) ([]byte, error) {
+	return s.readRooted(name, "lease file", workreport.MaximumEncodedLease, workreport.ErrLeaseTooLarge)
+}
+
+// readRooted reads one regular file beneath the held root, at most limit
+// bytes; more is refused with over. what names the file in refusals. The
+// opened handle must be the file the rooted Lstat inspected.
+func (s *WorkLeaseStore) readRooted(name, what string, limit int, over error) ([]byte, error) {
 	info, err := s.root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
 	if !validWorkLeaseRegularFile(info) {
-		return nil, fmt.Errorf("%w: lease file failed platform regular-file checks", workreport.ErrInvalidLease)
+		return nil, fmt.Errorf("%w: %s failed platform regular-file checks", workreport.ErrInvalidLease, what)
 	}
-	if info.Size() > workreport.MaximumEncodedLease {
-		return nil, workreport.ErrLeaseTooLarge
+	if info.Size() > int64(limit) {
+		return nil, over
 	}
 	f, err := s.root.Open(name)
 	if err != nil {
@@ -509,17 +514,17 @@ func (s *WorkLeaseStore) readRegular(name string) ([]byte, error) {
 	}()
 	opened, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("space: inspect opened work lease: %w", err)
+		return nil, fmt.Errorf("space: inspect opened %s: %w", what, err)
 	}
-	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: lease file changed while opening", workreport.ErrInvalidLease)
+	if !validWorkLeaseRegularFile(opened) || !os.SameFile(info, opened) {
+		return nil, fmt.Errorf("%w: %s changed while opening", workreport.ErrInvalidLease, what)
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, workreport.MaximumEncodedLease+1))
+	raw, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
-		return nil, fmt.Errorf("space: read work lease: %w", err)
+		return nil, fmt.Errorf("space: read %s: %w", what, err)
 	}
-	if len(raw) > workreport.MaximumEncodedLease {
-		return nil, workreport.ErrLeaseTooLarge
+	if len(raw) > limit {
+		return nil, over
 	}
 	return raw, nil
 }
@@ -576,4 +581,52 @@ func workLeaseRandomToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(token[:]), nil
+}
+
+type workLeaseEntryKind uint8
+
+const (
+	workLeaseEntryInvalid workLeaseEntryKind = iota
+	workLeaseEntryLease
+	workLeaseEntryLock
+	workLeaseEntryTemporary
+)
+
+func classifyWorkLeaseEntry(name string) (string, workLeaseEntryKind) {
+	if key, ok := canonicalWorkLeaseName(name); ok {
+		return key, workLeaseEntryLease
+	}
+	if strings.HasSuffix(name, ".lock") {
+		if _, ok := canonicalWorkLeaseName(strings.TrimSuffix(name, ".lock")); ok {
+			return "", workLeaseEntryLock
+		}
+	}
+	const temporaryMarker = ".tmp-"
+	if marker := strings.LastIndex(name, temporaryMarker); marker >= 0 {
+		base, token := name[:marker], name[marker+len(temporaryMarker):]
+		if _, ok := canonicalWorkLeaseName(base); ok && len(token) == 32 && isLowerHex(token) {
+			return "", workLeaseEntryTemporary
+		}
+	}
+	return "", workLeaseEntryInvalid
+}
+
+func canonicalWorkLeaseName(name string) (string, bool) {
+	if len(name) != sha256.Size*2+len(".json") || !strings.HasSuffix(name, ".json") {
+		return "", false
+	}
+	hexPart := strings.TrimSuffix(name, ".json")
+	if !isLowerHex(hexPart) {
+		return "", false
+	}
+	return "sha256:" + hexPart, true
+}
+
+func isLowerHex(value string) bool {
+	for _, character := range []byte(value) {
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
 }

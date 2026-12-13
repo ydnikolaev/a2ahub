@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/workreport"
 )
+
+const maximumWorkLeaseLockBytes = 1024
+
+var errWorkLeaseLockTooLarge = fmt.Errorf("%w: work lease lock payload exceeds %d bytes", workreport.ErrInvalidLease, maximumWorkLeaseLockBytes)
 
 type heldWorkLeaseLock struct {
 	file *os.File
@@ -108,33 +111,5 @@ func (s *WorkLeaseStore) release(lock heldWorkLeaseLock) error {
 }
 
 func (s *WorkLeaseStore) readLock(name string) ([]byte, error) {
-	info, err := s.root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !validWorkLeaseRegularFile(info) {
-		return nil, fmt.Errorf("%w: work lease lock failed platform regular-file checks", workreport.ErrInvalidLease)
-	}
-	f, err := s.root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = f.Close() // reason: reads report their primary error; the descriptor is read-only
-	}()
-	opened, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("space: inspect opened work lease lock: %w", err)
-	}
-	if !validWorkLeaseRegularFile(opened) || !os.SameFile(info, opened) {
-		return nil, fmt.Errorf("%w: work lease lock changed while opening", workreport.ErrInvalidLease)
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, 1025))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > 1024 {
-		return nil, fmt.Errorf("%w: work lease lock payload exceeds 1024 bytes", workreport.ErrInvalidLease)
-	}
-	return raw, nil
+	return s.readRooted(name, "work lease lock", maximumWorkLeaseLockBytes, errWorkLeaseLockTooLarge)
 }
