@@ -308,27 +308,23 @@ changes:
   subject: a2a contract lag lists who is pinned below a provider's latest major, and exits 1 when one is past the provider's grace
   detail: >
     A consumer pinned below a provider's latest major showed only as `behind`
-    on the dashboard. Nothing said since when or whether the provider still
-    allowed it, and no command exited non-zero on it. `a2a contract lag`
-    lists every such pairing this system is on either side of. As consumer: each
-    entry of its `consumes.yaml` whose provider has published a newer major. As
-    provider: each system that adopted one of its contracts on an older major.
-    Each row gives the pinned major, the latest version, when the first newer
-    major was published, and the grace state: no grace declared, within grace
-    until a date, or past grace since a date. A provider declares the grace with
-    `x_lag_grace_days: <days>` in the contract descriptor's frontmatter, a whole
-    number from 0 to 3650 counted from that first newer publish, and
-    `a2a validate` refuses any other value as POL-030. With no grace declared, a
-    pairing is listed and never past. A pin on a deprecated or retired major
-    still counts. The verb reads the local mirror and never fetches: it prints
-    each space's last sync and marks a stale one, naming `a2a sync`. It exits 0
-    when every pairing was measured and none is past its grace, 1 when one is
-    past, 2 on a usage error, and 3 when it found nothing past but could not
-    measure everything (a space or registry it could not read, or a row whose
-    version or grace it could not judge). `--json` prints the same report. MCP
-    serves it as `a2a_contract` with `action: lag`, and `a2a doctor` has a new
-    advisory row, `contract lag`, that names the pairings past grace and never
-    changes doctor's exit code.
+    on the dashboard, with no date and no word on whether the provider still
+    allowed it. `a2a contract lag` lists every such pairing this system is on
+    either side of: as consumer, each `consumes.yaml` entry whose provider has
+    published a newer major; as provider, each system that adopted one of its
+    contracts on an older major. Each row gives the pinned major, the latest
+    version, when the first newer major was published, and the grace state: none
+    declared, within grace until a date, or past grace since a date. A provider
+    declares the grace with `x_lag_grace_days: <days>` (a whole number from 0 to
+    3650, counted from that first newer publish) in the descriptor's
+    frontmatter; `a2a validate` refuses any other value as POL-030. A pin on a
+    deprecated or retired major still counts. The verb reads the local mirror,
+    never fetches, and marks a stale space, naming `a2a sync`. It exits 0 when
+    every pairing was measured and none is past grace, 1 when one is past, 2 on
+    a usage error, and 3 when none is past but something could not be measured.
+    `--json` prints the same report. MCP serves it as `a2a_contract` with
+    `action: lag`, and `a2a doctor` has an advisory row, `contract lag`, that
+    never changes its exit code.
   affects: [cli, mcp]
   action:
     scope: none
