@@ -453,6 +453,11 @@ type ContractInfo struct {
 	// is a new field in that output, which is additive and deliberate: a
 	// consumer that could not see the window could not act on it.
 	Versions []ContractVersion `json:"versions,omitempty"`
+	// LagGrace is the raw x_lag_grace_days value off the descriptor's
+	// frontmatter, decoded at read time (nil when absent) and judged only by
+	// contractlag.ParseGrace. json:"-" like Description, so `a2a contracts
+	// --json` stays byte-identical.
+	LagGrace any `json:"-"`
 }
 
 // ContractVersion is one version of a contract and the state it holds, for
@@ -465,6 +470,10 @@ type ContractVersion struct {
 	Sunset        string `json:"sunset,omitempty"`
 	Successor     string `json:"successor,omitempty"`
 	DeprecationID string `json:"deprecation_id,omitempty"`
+	// PublishedAt is the time of the earliest publish event that named this
+	// version, zero when none is recorded. json:"-" for the same reason as
+	// ContractInfo.LagGrace.
+	PublishedAt time.Time `json:"-"`
 }
 
 // ProtocolFlagInfo is one committed fold violation surfaced by the read

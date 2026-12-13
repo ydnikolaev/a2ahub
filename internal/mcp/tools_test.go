@@ -262,7 +262,7 @@ var toolHonouredInputStructs = map[string][]any{
 	"a2a_contract": {
 		ContractNewInput{}, ContractPublishInput{}, ContractPreflightInput{}, ContractMaterializeInput{},
 		ContractCheckInput{}, ContractDeprecateInput{}, ContractRetireInput{}, ContractDiffInput{},
-		ContractVerifyExportInput{}, ContractVerifyPublishedInput{}, ContractAdoptInput{}, ContractUnadoptInput{}, ContractActivateInput{},
+		ContractVerifyExportInput{}, ContractVerifyPublishedInput{}, ContractLagInput{}, ContractAdoptInput{}, ContractUnadoptInput{}, ContractActivateInput{},
 	},
 	"a2a_data":   {DataInput{}},
 	"a2a_work":   {WorkInput{}},
@@ -394,8 +394,9 @@ type decodeSiteProbe struct {
 // for the same point stated as a deviation.
 //
 // 2026-12-04 (fb-20261204-a24f26): `contract unadopt` added a decode site
-// after D4's count, so the table is 29 rows — D4's 28 plus that one. A new
-// handler adds a row here and moves this number with it.
+// after D4's count, so the table was 29 rows — D4's 28 plus that one — and
+// 2026-12-13 (contract-lag-2026-12) `contract lag` made it 30. A new handler
+// adds a row here and moves this number with it.
 //
 // Each row calls its handler CONSTRUCTOR directly — bypassing Registry and
 // newDispatch entirely — with args carrying ONLY a single, deliberately
@@ -440,6 +441,7 @@ func TestAllDecodeSitesRefuseAnUnknownTopLevelKey(t *testing.T) {
 		{"tools_contract.go newContractRetireHandler", newContractRetireHandler(ContractDeps{})},
 		{"tools_contract.go newContractDiffHandler", newContractDiffHandler(ContractDeps{Inspection: inspection})},
 		{"tools_contract.go newContractVerifyExportHandler", newContractVerifyExportHandler(ContractDeps{Inspection: inspection})},
+		{"tools_contract_lag.go newContractLagHandler", NewContractLagHandler(nil)},
 		{"tools_contract.go newContractAdoptHandler", newContractAdoptHandler(ContractDeps{})},
 		{"tools_contract.go newContractUnadoptHandler", newContractUnadoptHandler(ContractDeps{})},
 		{"tools_contract.go newContractActivateHandler", newContractActivateHandler(ContractDeps{})},
@@ -456,8 +458,8 @@ func TestAllDecodeSitesRefuseAnUnknownTopLevelKey(t *testing.T) {
 		{"tools_work.go newWorkHandler", newWorkHandler(unavailableWorkToolDeps())},
 	}
 
-	if got, want := len(sites), 29; got != want {
-		t.Fatalf("decode-site table has %d rows, want exactly %d (D4's ground-truth 30, minus the 2 deliberately-excluded discriminator probes named in this test's own doc comment, plus contract unadopt's site added 2026-12-04)", got, want)
+	if got, want := len(sites), 30; got != want {
+		t.Fatalf("decode-site table has %d rows, want exactly %d (D4's ground-truth 30, minus the 2 deliberately-excluded discriminator probes named in this test's own doc comment, plus contract unadopt's site added 2026-12-04 and contract lag's added 2026-12-13)", got, want)
 	}
 
 	for _, site := range sites {

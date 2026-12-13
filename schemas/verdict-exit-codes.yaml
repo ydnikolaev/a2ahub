@@ -19,8 +19,8 @@
 #
 #   verb    — the dispatch name, exactly as `a2a <verb>` is invoked. Most
 #             entries are a single buildCommands() key (cmd/a2a/wire.go).
-#             `contract`'s sub-verbs (thirteen since `contract unadopt`,
-#             fb-20261204-a24f26) are individually named
+#             `contract`'s sub-verbs (fourteen since `contract lag`, thirteen
+#             since `contract unadopt`, fb-20261204-a24f26) are individually named
 #             "contract <sub>" (cli.ContractSubcommands(), the same
 #             two-level shape cmd/a2a/catalog.go's own catalogCommandRows()
 #             already uses to expand the SAME family) — `contract` itself
@@ -98,7 +98,7 @@
 # map literals — the direct `m["x"] =` assignments, readVerbs()'s returned
 # map, lifecycleVerbs()'s returned map), `contract` replaced by its
 # ContractSubcommands() rows (twelve at seeding; thirteen since `contract
-# unadopt`), plus the one extra `validate --ci` row (see
+# unadopt`, fourteen since `contract lag`), plus the one extra `validate --ci` row (see
 # above). DEVIATION FROM §7's OWN PROSE, measured and reported rather than
 # silently reconciled: §7 states "contract's twelve sub-verbs alone live in
 # one file" as the justification for the 23-file/many-verb seed-size
@@ -431,6 +431,24 @@ entries:
       a distinct third code, matching this file's own header note on why no
       row declares `unmeasured` yet. A genuine digest drift is
       `objections: 1`.
+
+  - verb: contract lag
+    site:
+      - internal/cli/cmd_contract_lag.go
+    mapping:
+      clean: 0
+      objections: 1
+      unmeasured: 3
+    reason: >-
+      contract-lag-2026-12 LAG-READ, the `work status` precedent, all three
+      states. A pairing past the grace its provider declared is `objections:
+      1` (measured, and it wins over an incomplete read). A read that did not
+      measure everything (a registry or space it could not read, a pairing
+      whose version or grace could not be judged, or the read failing
+      outright) and found nothing past is `unmeasured: 3`: an item that could
+      not be judged is not one that was excluded (anti-pattern 22), so it is
+      never folded into `clean`. Both non-zero codes are named constants
+      returned by cmd_contract_lag.go.
 
   - verb: contract new
     site: []

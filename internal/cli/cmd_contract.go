@@ -428,12 +428,12 @@ func (c *ContractCommand) Synopsis() string {
 // Run implements cli.Command.
 func (c *ContractCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|unadopt|activate> ...")
+		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|lag|adopt|unadopt|activate> ...")
 		return 2
 	}
 	sub, rest := args[0], args[1:]
 	if IsHelpArg(sub) {
-		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|adopt|unadopt|activate> ...")
+		_, _ = fmt.Fprintln(stdio.Stdout, "usage: a2a contract <new|preflight|publish|materialize|check|deprecate|retire|diff|verify-export|verify-published|lag|adopt|unadopt|activate> ...")
 		for _, s := range ContractSubcommands() {
 			_, _ = fmt.Fprintf(stdio.Stdout, "  %-14s %s\n", s.Name, s.Synopsis)
 		}
@@ -501,6 +501,7 @@ func ContractSubcommands() []ContractSubcommand {
 		{Name: "diff", Synopsis: "diff two contract versions (--json)"},
 		{Name: "verify-export", Synopsis: "verify a local export's digest tree (--local, --json)"},
 		{Name: "verify-published", Synopsis: "report whether every published contract this system provides still matches its code (--json, --local <id>=<path>)"},
+		{Name: "lag", Synopsis: "report the pairings pinned below a provider's latest contract major and which are past the provider's grace (--json)"},
 		{Name: "adopt", Synopsis: "register this system as a consumer of a contract (writes consumes.yaml; --space when ambiguous)"},
 		{Name: "unadopt", Synopsis: "remove this system's own dependency on a contract from consumes.yaml (--space when ambiguous)"},
 		{Name: "activate", Synopsis: "declare a published version's operational readiness (--version, --satisfies, event/v2 only)"},

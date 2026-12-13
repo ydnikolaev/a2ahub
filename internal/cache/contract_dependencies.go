@@ -300,9 +300,21 @@ func contractDependencyDrift(state string, pinnedMajor int, providerVersion stri
 	case DependencyDriftDeprecated:
 		return DependencyDriftDeprecated
 	}
-	providerMajor, err := version.Major(providerVersion)
-	if err == nil && providerMajor > pinnedMajor {
+	if above, _, err := latestMajorAbove(pinnedMajor, providerVersion); err == nil && above {
 		return DependencyDriftBehind
 	}
 	return DependencyDriftCurrent
+}
+
+// latestMajorAbove is the one comparison "this pin is below the provider's
+// latest major": drift and the lag read both call it. An unparseable provider
+// version is an error, not an answer. Drift keeps mapping it to current; the
+// lag read turns it into an unjudged row, because a pairing that could not be
+// compared is not one that does not lag (anti-pattern 22).
+func latestMajorAbove(pinnedMajor int, providerVersion string) (above bool, providerMajor int, err error) {
+	providerMajor, err = version.Major(providerVersion)
+	if err != nil {
+		return false, 0, fmt.Errorf("provider version %q: %w", providerVersion, err)
+	}
+	return providerMajor > pinnedMajor, providerMajor, nil
 }

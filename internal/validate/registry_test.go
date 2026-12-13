@@ -493,6 +493,9 @@ func TestRegistryClosure(t *testing.T) {
 	record(checkGatesFlowVocabulary(map[string]any{"gates": "sometimes"}))
 	record(CheckGatesForHost([]byte("gates: autonomous\n"), true))
 	record(CheckGateApproval(contract.GatesModeConfirm, []string{"G1"}, nil))
+	// POL-030 (contract-lag-2026-12): a contract whose declared lag grace is not
+	// a whole number of days from 0 to 3650.
+	record(checkLagGrace("contract", map[string]any{"x_lag_grace_days": int64(-1)}))
 
 	// This loop's premise is that every referential/lifecycle/policy code is a
 	// validate.Violation this package raises. That was true by accident until

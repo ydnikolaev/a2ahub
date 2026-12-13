@@ -1325,6 +1325,7 @@ func (s *Store) Contracts(ctx context.Context, provider string) ([]ContractInfo,
 			}
 			versions := contractVersionWindow(fa.Result)
 			attachContractDeprecations(fa.Env.ID, versions, deprecations)
+			attachContractPublishTimes(fa, versions)
 			out = append(out, ContractInfo{
 				Space: spaceID, ID: fa.Env.ID, Provider: fa.Env.From,
 				Version: fa.LatestPublishVersion, State: string(fa.Result.State),
@@ -1336,6 +1337,7 @@ func (s *Store) Contracts(ctx context.Context, provider string) ([]ContractInfo,
 				SourceDigest:     fa.Env.GeneratedFrom.SourceDigest,
 				NonAdoptable:     fa.ContractNonAdoptable,
 				OperationalItems: fa.OperationalItems,
+				LagGrace:         contractLagGraceFromRaw(fa.Raw),
 			})
 		}
 	}
