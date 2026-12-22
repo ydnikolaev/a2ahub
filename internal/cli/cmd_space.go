@@ -307,6 +307,9 @@ func (c *SpaceCommand) runInit(ctx context.Context, args []string, stdio IO) int
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a space init <space-id> [--local] [--gates <confirm|autonomous>] [--flow <full|express>] [--dir <path>]")
 		return 2
 	}
+	if code := spaceRefuseAddress(stdio, "space init", spaceID); code != 0 {
+		return code
+	}
 	if !*localFlag {
 		// A policy flag on a tree that is pushed to GitHub would be accepted and
 		// ignored, and an ignored flag reads as a choice made.
@@ -1103,8 +1106,7 @@ func (c *SpaceCommand) runUpdate(ctx context.Context, args []string, stdio IO) i
 		return 1
 	}
 	if *spaceFlag != "" && *spaceFlag != c.SpaceID {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space update: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
-		return 1
+		return spaceUnknown(stdio, "space update", *spaceFlag, c.SpaceID)
 	}
 
 	// Capability pre-flight. A real run REFUSES here rather than computing a
@@ -1698,8 +1700,7 @@ func (c *SpaceCommand) runJoin(ctx context.Context, args []string, stdio IO) int
 			"register the local space with `a2a connect <path-to-the-space-repository>` (the path `a2a space init --local` printed), then re-run `a2a space join`")
 	}
 	if *spaceFlag != "" && *spaceFlag != c.SpaceID {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space join: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
-		return 1
+		return spaceUnknown(stdio, "space join", *spaceFlag, c.SpaceID)
 	}
 	// A host that does not let a participant assert its own identity (GitHub:
 	// an owner is a real login the binary cannot mint) is joined through the
@@ -1898,8 +1899,7 @@ func (c *SpaceCommand) runSet(ctx context.Context, args []string, stdio IO) int 
 			"register the space with `a2a connect <url-or-path-of-the-space-repository>`, then re-run `a2a space set "+key+" "+value+"`")
 	}
 	if *spaceFlag != "" && *spaceFlag != c.SpaceID {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space set: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
-		return 1
+		return spaceUnknown(stdio, "space set", *spaceFlag, c.SpaceID)
 	}
 	baseBranch := c.HostCfg.BaseBranch
 	if baseBranch == "" {
@@ -2115,8 +2115,7 @@ func (c *SpaceCommand) runLeave(ctx context.Context, args []string, stdio IO) in
 			"register the space with `a2a connect <url-or-path-of-the-space-repository>`, then re-run `a2a space leave "+system+"`")
 	}
 	if *spaceFlag != "" && *spaceFlag != c.SpaceID {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space leave: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
-		return 1
+		return spaceUnknown(stdio, "space leave", *spaceFlag, c.SpaceID)
 	}
 	baseBranch := c.HostCfg.BaseBranch
 	if baseBranch == "" {

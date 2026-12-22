@@ -61,6 +61,9 @@ func (c *SpaceCommand) runRename(ctx context.Context, args []string, stdio IO) i
 		return 2
 	}
 	newID := positionals[0]
+	if code := spaceRefuseAddress(stdio, "space rename", newID); code != 0 {
+		return code
+	}
 	if wiredErr := c.spaceUpdateWired(); wiredErr != nil {
 		return spaceRefuse(stdio,
 			"space rename",
@@ -89,8 +92,7 @@ func (c *SpaceCommand) runRename(ctx context.Context, args []string, stdio IO) i
 	}
 	oldID := tip.Space
 	if *spaceFlag != "" && *spaceFlag != c.SpaceID && *spaceFlag != oldID && !tip.HasPreviousSpaceID(*spaceFlag) {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space rename: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
-		return 1
+		return spaceUnknown(stdio, "space rename", *spaceFlag, c.SpaceID)
 	}
 
 	// Already renamed: answered before anything is judged, and the repository's

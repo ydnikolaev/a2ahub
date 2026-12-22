@@ -130,8 +130,7 @@ func (c *SpaceCommand) runRenameSystem(ctx context.Context, args []string, stdio
 		return code
 	}
 	if *spaceFlag != "" && *spaceFlag != c.SpaceID && *spaceFlag != tip.Space && !tip.HasPreviousSpaceID(*spaceFlag) {
-		_, _ = fmt.Fprintf(stdio.Stderr, "space rename-system: unknown space %q (connected space is %q)\n", *spaceFlag, c.SpaceID)
-		return 1
+		return spaceUnknown(stdio, "space rename-system", *spaceFlag, c.SpaceID)
 	}
 
 	// Already renamed: answered before anything is judged, and this

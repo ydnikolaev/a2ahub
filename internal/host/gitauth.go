@@ -47,16 +47,52 @@ func GitAuthArgs(credential Credential) []string {
 	return []string{"-c", "http.extraheader=AUTHORIZATION: basic " + basicAuth}
 }
 
-const redacted = "REDACTED"
+const (
+	redacted = "REDACTED"
+	// minSecretLen is the shortest part of a URL's userinfo that is searched
+	// for on its own: a shorter one would rewrite ordinary words.
+	minSecretLen = 4
+)
 
-// urlUserinfo matches an http(s) URL up to the last `@` of its authority.
-var urlUserinfo = regexp.MustCompile(`(?i)(https?://)[^\s/?#"<>]*@`)
+var (
+	// valueURL matches a value that is one http(s) URL, up to its last `@`: a
+	// password typed unencoded can hold any byte. Its groups are the scheme and
+	// the userinfo.
+	valueURL = regexp.MustCompile(`(?is)^(https?://)(.*)@`)
+	// textURL matches a URL inside free text up to the last `@` of its
+	// authority; it stops where an authority ends, so two URLs stay apart.
+	textURL = regexp.MustCompile(`(?i)(https?://)[^\s/?#"<>]*@`)
+)
 
-// RedactURL returns text with the userinfo of every http(s) URL in it masked,
-// for error and output text only: the URL git is given keeps it. An scp or ssh
-// address holds no secret and stays as it is.
-func RedactURL(text string) string {
-	return urlUserinfo.ReplaceAllString(text, "${1}"+redacted+"@")
+// RedactURL returns value, a repository address, with the userinfo of an http(s)
+// URL masked, for error and output text only: the URL git is given keeps it. A
+// value that is one URL is masked from `://` to its last `@`, so a path holding
+// an `@` is over-masked. An scp or ssh address holds no secret and stays as it
+// is. git's own output is free text and goes through RedactGitOutput.
+func RedactURL(value string) string {
+	return redactTextURLs(valueURL.ReplaceAllString(value, "${1}"+redacted+"@"))
+}
+
+func redactTextURLs(text string) string {
+	return textURL.ReplaceAllString(text, "${1}"+redacted+"@")
+}
+
+// redactArgUserinfo masks, in output, the userinfo of the URL that arg is, and
+// its password part, as they are written in arg.
+func redactArgUserinfo(output, arg string) string {
+	url := valueURL.FindStringSubmatch(arg)
+	if url == nil || url[2] == "" {
+		return output
+	}
+	userinfo := url[2]
+	output = strings.ReplaceAll(output, "://"+userinfo+"@", "://"+redacted+"@")
+	_, password, _ := strings.Cut(userinfo, ":")
+	for _, secret := range []string{strings.TrimSuffix(userinfo, ":"), password} {
+		if len(secret) >= minSecretLen {
+			output = strings.ReplaceAll(output, secret, redacted)
+		}
+	}
+	return output
 }
 
 var (
@@ -78,10 +114,13 @@ func RedactGitArgv(args []string) []string {
 }
 
 // RedactGitOutput masks, in what git itself printed, the credential args
-// carried (encoded and decoded), any authorization header and the userinfo of
-// any http(s) URL, which git can echo from a config the argv does not show.
+// carried (the header's, encoded and decoded, and a URL's userinfo), any
+// authorization header and the userinfo of any http(s) URL, which git can echo
+// from a config the argv does not show.
 func RedactGitOutput(output string, args []string) string {
 	for _, arg := range args {
+		// Before the pattern below, which would cut a literal userinfo in two.
+		output = redactArgUserinfo(output, arg)
 		setting := extraHeader.FindStringSubmatch(arg)
 		if setting == nil {
 			continue
@@ -92,5 +131,5 @@ func RedactGitOutput(output string, args []string) string {
 			output = strings.ReplaceAll(output, token, redacted)
 		}
 	}
-	return RedactURL(authorizationHeader.ReplaceAllString(output, "${1}"+redacted))
+	return redactTextURLs(authorizationHeader.ReplaceAllString(output, "${1}"+redacted))
 }

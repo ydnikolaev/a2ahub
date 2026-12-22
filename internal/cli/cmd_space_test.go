@@ -2040,6 +2040,8 @@ func TestSpaceJoinRefusals(t *testing.T) {
 			[]string{"join"}, 1, "onboarding manifest PR"},
 		{"a participant who left", left, nil, []string{"join"}, 1, "reactivating a participant is a manifest decision"},
 		{"another space", joinTemplateManifest(t, "acme"), nil, []string{"join", "--space", "other"}, 1, `unknown space "other"`},
+		{"a URL as the space", joinTemplateManifest(t, "acme"), nil, []string{"join", "--space", "https://user:FAKE/TOKEN@example.invalid/acme.git"}, 1,
+			`unknown space "https://REDACTED@example.invalid/acme.git"`},
 		{"a stray argument", joinTemplateManifest(t, "acme"), nil, []string{"join", "extra"}, 2, "usage: a2a space join"},
 		{"an invalid system id", joinTemplateManifest(t, "acme"),
 			func(c *cli.SpaceCommand) { c.OwnSystem = "Bill ing" },

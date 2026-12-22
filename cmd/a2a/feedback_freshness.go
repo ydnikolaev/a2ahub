@@ -192,7 +192,7 @@ func feedbackFetchHubInbox(ctx context.Context, hubRoot, hubURL string) error {
 		if detail == "" {
 			detail = err.Error()
 		}
-		return errors.New(host.RedactURL(detail))
+		return errors.New(host.RedactGitOutput(detail, cmd.Args))
 	}
 	return nil
 }
