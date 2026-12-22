@@ -49,6 +49,16 @@ func GitAuthArgs(credential Credential) []string {
 
 const redacted = "REDACTED"
 
+// urlUserinfo matches an http(s) URL up to the last `@` of its authority.
+var urlUserinfo = regexp.MustCompile(`(?i)(https?://)[^\s/?#"<>]*@`)
+
+// RedactURL returns text with the userinfo of every http(s) URL in it masked,
+// for error and output text only: the URL git is given keeps it. An scp or ssh
+// address holds no secret and stays as it is.
+func RedactURL(text string) string {
+	return urlUserinfo.ReplaceAllString(text, "${1}"+redacted+"@")
+}
+
 var (
 	// extraHeader matches an `http[.<url>].extraheader` setting; its second
 	// group is the last word of the value, which is the secret itself.
@@ -58,17 +68,18 @@ var (
 
 // RedactGitArgv returns a copy of a git argv that error text may show: the
 // subcommand and ordinary arguments as they are, the value of any
-// http.extraheader config masked.
+// http.extraheader config and the userinfo of any http(s) URL masked.
 func RedactGitArgv(args []string) []string {
 	shown := slices.Clone(args)
 	for i, arg := range shown {
-		shown[i] = extraHeader.ReplaceAllString(arg, "${1}"+redacted)
+		shown[i] = RedactURL(extraHeader.ReplaceAllString(arg, "${1}"+redacted))
 	}
 	return shown
 }
 
 // RedactGitOutput masks, in what git itself printed, the credential args
-// carried (encoded and decoded) and any authorization header.
+// carried (encoded and decoded), any authorization header and the userinfo of
+// any http(s) URL, which git can echo from a config the argv does not show.
 func RedactGitOutput(output string, args []string) string {
 	for _, arg := range args {
 		setting := extraHeader.FindStringSubmatch(arg)
@@ -81,5 +92,5 @@ func RedactGitOutput(output string, args []string) string {
 			output = strings.ReplaceAll(output, token, redacted)
 		}
 	}
-	return authorizationHeader.ReplaceAllString(output, "${1}"+redacted)
+	return RedactURL(authorizationHeader.ReplaceAllString(output, "${1}"+redacted))
 }

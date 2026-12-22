@@ -712,6 +712,21 @@ func TestConnectRefusesAManifestIDThatLeavesTheMirrorRoot(t *testing.T) {
 	}
 }
 
+// A token written into the URL given to connect stays out of its refusal. The
+// URL is refused before anything is read or written.
+func TestConnectRefusalHidesTheTokenInTheURL(t *testing.T) {
+	t.Parallel()
+	const token = "TEST-FAKE-URL-TOKEN-DO-NOT-SHIP"
+	cmd := cli.NewConnectCommand("unused/config.yaml", "unused/machine.yaml", "unused")
+	io, out, errOut := newIO()
+	if code := cmd.Run(context.Background(), []string{"https://" + token + "@example.invalid/.."}, io); code != 1 {
+		t.Fatalf("Run: code = %d, want 1; stdout=%s stderr=%s", code, out.String(), errOut.String())
+	}
+	if said := out.String() + errOut.String(); strings.Contains(said, token) || !strings.Contains(said, "example.invalid") {
+		t.Fatalf("refusal = %q, want the address without the token", said)
+	}
+}
+
 // TestConnectAndDisconnectNeverRewriteAConfigTheyCannotRead: a project config
 // that exists but fails to load is not an empty one. Connect must not
 // overwrite it and disconnect must not remove anything by it.

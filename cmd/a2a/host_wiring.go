@@ -135,7 +135,7 @@ func openContractHost(open host.Opener, raw string) (contractwiring.Host, host.R
 	}
 	ch, ok := h.(contractwiring.Host)
 	if !ok {
-		return nil, host.Repo{}, fmt.Errorf("contract operations: the host for %q (%T) does not provide the remote-tree readers contract publication needs", raw, h)
+		return nil, host.Repo{}, fmt.Errorf("contract operations: the host for %q (%T) does not provide the remote-tree readers contract publication needs", host.RedactURL(raw), h)
 	}
 	return ch, repo, nil
 }

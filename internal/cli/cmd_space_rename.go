@@ -18,6 +18,7 @@ import (
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 	"github.com/ydnikolaev/a2ahub/internal/validate"
 )
@@ -290,7 +291,7 @@ func (c *SpaceCommand) spaceRenameDryRun(stdio IO, tip space.Manifest, oldID, ne
 		out("  %s  section %s  %s", p.System, p.Section, spaceRenameStatusWord(p.Status))
 	}
 	out("file changed: space.yaml — the `space:` line becomes %s, and %s joins `previous_ids`", newID, oldID)
-	out("not changed: artifacts, events, and the repository itself (%s)", c.HostCfg.RemoteURL)
+	out("not changed: artifacts, events, and the repository itself (%s)", host.RedactURL(c.HostCfg.RemoteURL))
 	if c.ProjectConfigPath != "" {
 		for _, ref := range cfg.Spaces {
 			if ref.ID == oldID || ref.ID == c.SpaceID {

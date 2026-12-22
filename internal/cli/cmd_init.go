@@ -293,7 +293,7 @@ func (c *InitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		// clones, but a read verb that runs before `connect` does, and with no
 		// location it would clone into a directory `connect` then abandons.
 		if err := space.CheckMirrorKey("id", initSpaceIDFromURL(locator)); err != nil {
-			return spaceRefuse(stdio, "init --space "+s+": name the space", err.Error(),
+			return spaceRefuse(stdio, "init --space "+host.RedactURL(s)+": name the space", err.Error(),
 				"pass the space repository's own URL or path, whose last element is the space's name")
 		}
 		ref := space.Ref{ID: initSpaceIDFromURL(locator), RepoURL: locator, MirrorLocation: initSpaceIDFromURL(locator)}
@@ -761,7 +761,7 @@ func initConfigsEquivalent(a, b space.ProjectConfig) bool {
 // this phase's own, documented convention — see this phase's Deviations
 // report.
 func initSpaceIDFromURL(url string) string {
-	trimmed := strings.TrimSuffix(strings.TrimRight(url, "/"), ".git")
+	trimmed := strings.TrimSuffix(strings.TrimRight(host.RedactURL(url), "/"), ".git") // a pathless URL ends in its userinfo
 	if i := strings.LastIndexAny(trimmed, "/:"); i >= 0 {
 		return trimmed[i+1:]
 	}
@@ -862,15 +862,15 @@ func (c *ConnectCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	repoURL, spaceHost := initOpenLocator(c.Open, args[0])
 	urlID := initSpaceIDFromURL(repoURL)
 	if err := space.CheckMirrorKey("id", urlID); err != nil {
-		return spaceRefuse(stdio, "connect "+repoURL+": name its mirror", err.Error(),
+		return spaceRefuse(stdio, "connect "+host.RedactURL(repoURL)+": name its mirror", err.Error(),
 			"pass the space repository's own URL or path, whose last element is the space's name")
 	}
 	needsCredential := initHostNeedsCredential(spaceHost)
 
 	cfg, err := loadProjectConfigIfPresent(c.loadProjectConfig, c.projectConfigPath)
 	if err != nil {
-		return spaceRefuse(stdio, "connect "+repoURL+": read "+c.projectConfigPath+" (it was not rewritten)", err.Error(),
-			"fix the entry the error names in "+c.projectConfigPath+", then re-run `a2a connect "+args[0]+"`")
+		return spaceRefuse(stdio, "connect "+host.RedactURL(repoURL)+": read "+c.projectConfigPath+" (it was not rewritten)", err.Error(),
+			"fix the entry the error names in "+c.projectConfigPath+", then re-run `a2a connect "+host.RedactURL(args[0])+"`")
 	}
 	machine, _ := c.loadMachineConfig(c.machineConfigPath)
 	// The refs as loaded: the superseded-clone rule below needs the ref that
@@ -915,8 +915,8 @@ func (c *ConnectCommand) Run(ctx context.Context, args []string, stdio IO) int {
 
 	id := connectResolveSpaceID(dir, urlID)
 	if err := space.CheckMirrorKey("id", id); err != nil {
-		return spaceRefuse(stdio, "connect "+repoURL+": register the id its space.yaml declares (nothing was registered)", err.Error(),
-			"the space's owner corrects the `space:` field of its space.yaml; then re-run `a2a connect "+args[0]+"`")
+		return spaceRefuse(stdio, "connect "+host.RedactURL(repoURL)+": register the id its space.yaml declares (nothing was registered)", err.Error(),
+			"the space's owner corrects the `space:` field of its space.yaml; then re-run `a2a connect "+host.RedactURL(args[0])+"`")
 	}
 
 	// The authoritative id is known only HERE (it comes out of the freshly
@@ -1054,7 +1054,7 @@ func (c *ConnectCommand) retireSupersededClone(ctx context.Context, before space
 		_, _ = fmt.Fprintf(stdio.Stdout, "connect: kept the earlier clone at %s: %v\n", oldPath, err)
 		return
 	case origin != repoURL:
-		_, _ = fmt.Fprintf(stdio.Stdout, "connect: kept the earlier clone at %s: its origin is %s, not %s\n", oldPath, origin, repoURL)
+		_, _ = fmt.Fprintf(stdio.Stdout, "connect: kept the earlier clone at %s: its origin is %s, not %s\n", oldPath, host.RedactURL(origin), host.RedactURL(repoURL))
 		return
 	}
 	if err := os.RemoveAll(oldPath); err != nil {
@@ -1316,7 +1316,7 @@ func (c *DisconnectCommand) Run(ctx context.Context, args []string, stdio IO) in
 		return code
 	}
 	if !found {
-		_, _ = fmt.Fprintf(stdio.Stdout, "disconnect: %q is not connected (nothing to do)\n", args[0])
+		_, _ = fmt.Fprintf(stdio.Stdout, "disconnect: %q is not connected (nothing to do)\n", host.RedactURL(args[0]))
 		return 0
 	}
 	_, _ = fmt.Fprintf(stdio.Stdout, "disconnect: removed space %q (config entry + mirror)\n", ref.ID)

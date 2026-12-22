@@ -953,7 +953,7 @@ func (c *DoctorCommand) doctorCheckSpaceIdentity(cfg space.ProjectConfig, machin
 			}
 			failures = append(failures, fmt.Sprintf(
 				"configured id %q but the space declares %q — run `a2a connect %s` to correct it",
-				ref.ID, manifest.Space, ref.RepoURL))
+				ref.ID, manifest.Space, host.RedactURL(ref.RepoURL)))
 		}
 	}
 	return ok, strings.Join(failures, "; ")

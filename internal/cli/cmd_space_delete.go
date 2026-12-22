@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/ydnikolaev/a2ahub/internal/fold"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
@@ -86,7 +87,7 @@ func (c *SpaceCommand) runDelete(ctx context.Context, args []string, stdio IO) i
 		if !spaceDeleteIsPath(connected.RepoURL) {
 			return spaceRefuse(stdio,
 				attempted+": find the local space",
-				fmt.Sprintf("this project's %q is connected to %s, which is not a space on this machine", spaceID, connected.RepoURL),
+				fmt.Sprintf("this project's %q is connected to %s, which is not a space on this machine", spaceID, host.RedactURL(connected.RepoURL)),
 				"a GitHub space is deleted on GitHub; to stop using it here run `a2a disconnect "+spaceID+"` (or pass --dir <path> for a local space of the same id)")
 		}
 		target = connected.RepoURL
