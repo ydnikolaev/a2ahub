@@ -82,7 +82,7 @@ func (c *InboxCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// in the total. The cache reports its own rebuild phases through the context.
 	clock := newPhaseClock("a2a inbox", "read")
 	clock.Record("sync", c.store.LastSyncDuration())
-	defer func() { clock.report(stdio.Stderr, *timing) }()
+	defer clock.hold(&stdio, timing)()
 	ctx = cache.WithPhases(ctx, clock)
 	clock.Mark("args")
 

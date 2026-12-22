@@ -387,3 +387,23 @@ changes:
     why: >
       Nothing to change in a repository. Revoking a token happens on GitHub, as
       described above.
+- id: RN-02706-18
+  kind: fix
+  impact: normal
+  subject: a write over more than ten artifacts no longer fails
+  detail: >
+    `a2a submit --batch`, `supersede` and the other commands that take several
+    ids could fail from about eleven ids on: the branch name listed every id,
+    and git cannot store a name that long. A list that fits keeps the same branch
+    name as before. A longer one gets the first id, the number of ids and a hash
+    of the whole list, so running the command again finds the same branch. One
+    write now holds up to 1024 files, where it held 256, and `submit` writes two
+    files for each artifact. `respond`, contract commands, and `verify` or
+    `close` with `--verdict` still stop at 256. A pull request title over 256
+    characters is cut; the commit message keeps every id. A command that fails
+    or refuses now prints the reason last, after the timing table.
+  affects: [cli, mcp]
+  action:
+    scope: none
+    why: >
+      Nothing to do.

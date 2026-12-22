@@ -645,7 +645,7 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	// report reads it when the run ends.
 	clock := newPhaseClock("a2a submit", "write")
 	var timing bool
-	defer func() { clock.report(stdio.Stderr, timing) }()
+	defer clock.hold(&stdio, &timing)()
 	targets, timing, err := resolveSubmitArgs(c.stagingDir, args)
 	clock.Mark("args")
 	if err != nil {
@@ -771,9 +771,13 @@ func (c *SubmitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 			result.PRURL, strings.Join(ids, ", "))
 		return 0
 	default:
-		if err := c.pending.MarkPending(ctx, c.spaceID, req.ArtifactID, result); err != nil {
-			_, _ = fmt.Fprintf(stdio.Stderr, "submit: pending-merge marker failed: %v\n", err)
-			return 1
+		// One marker per artifact: a marker is a file named by its artifact id,
+		// and req.ArtifactID of a batch is the joined composite.
+		for _, id := range ids {
+			if err := c.pending.MarkPending(ctx, c.spaceID, id, result); err != nil {
+				_, _ = fmt.Fprintf(stdio.Stderr, "submit: pending-merge marker failed: %v\n", err)
+				return 1
+			}
 		}
 		_, _ = fmt.Fprintf(stdio.Stdout, "submit: opened PR %s for %s (%s)\n", result.PRURL, strings.Join(ids, ", "), result.State)
 		if len(carried) > 0 {

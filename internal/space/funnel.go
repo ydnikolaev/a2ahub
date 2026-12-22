@@ -200,7 +200,7 @@ type SubmitRequest struct {
 	// ExpectedBaseSHA freezes the exact parent tree for a prepared write.
 	// Compatibility one-shot callers may leave it empty and use origin/base.
 	ExpectedBaseSHA string
-	// PRTitle/PRBody are passed through to host.OpenPR verbatim.
+	// PRTitle/PRBody reach host.OpenPR as given, the title cut by boundedPRTitle.
 	PRTitle string
 	PRBody  string
 

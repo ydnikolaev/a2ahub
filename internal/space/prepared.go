@@ -180,6 +180,16 @@ func (f *WriteFunnel) Submit(ctx context.Context, request SubmitRequest) (WriteR
 	})
 }
 
+// boundedPRTitle cuts a title that lists many ids to what GitHub accepts and a
+// recovery record holds; the commit message keeps the whole list.
+func boundedPRTitle(title string) string {
+	runes := []rune(title)
+	if len(runes) <= recoveryMaxPRTitleRunes {
+		return title
+	}
+	return string(runes[:recoveryMaxPRTitleRunes-3]) + "..."
+}
+
 // PrepareSubmission validates, stamps, revalidates and freezes one exact
 // submission without branch/commit/push/PR or any other external write.
 // PrepareSubmission is part of the public package API.
@@ -267,7 +277,7 @@ func (f *WriteFunnel) PrepareSubmission(ctx context.Context, candidate SubmitReq
 		commitMessage: messageBase, commitAuthorName: candidate.CommitAuthorName,
 		commitAuthorEmail: candidate.CommitAuthorEmail, repository: candidate.Repo,
 		headBranch: branch, baseBranch: baseBranch, baseCommitSHA: preparation.BaseCommitSHA,
-		prTitle: candidate.PRTitle, prBody: prBody,
+		prTitle: boundedPRTitle(candidate.PRTitle), prBody: prBody,
 		allowForkFallback:        candidate.AllowForkFallback,
 		allowSpaceInfrastructure: candidate.AllowSpaceInfrastructure,
 		replaceOrphanBranch:      candidate.ReplaceOrphanBranch,

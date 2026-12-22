@@ -1745,7 +1745,7 @@ func (c *LifecycleCommand) Run(ctx context.Context, args []string, stdio IO) int
 		return 2
 	}
 	clock := newPhaseClock(c.spec.Verb, "write")
-	defer func() { clock.report(stdio.Stderr, *timing) }()
+	defer clock.hold(&stdio, timing)()
 	approve := approveFlag != nil && *approveFlag
 	// printLifecycleUsage prints msg, then — for a verb lifecycleWorkflowLines
 	// carries (spec 08's mechanism 2, above) — the workflow pointer right
@@ -2214,7 +2214,7 @@ func (c *RespondCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 2
 	}
 	clock := newPhaseClock("respond", "write")
-	defer func() { clock.report(stdio.Stderr, *timing) }()
+	defer clock.hold(&stdio, timing)()
 	if *responseFlag != "" {
 		if len(parents) != 0 {
 			_, _ = fmt.Fprintln(stdio.Stderr, "respond: --response repairs an already-filed orphan and takes no parent-id arguments")
@@ -2909,7 +2909,7 @@ func (c *VerifyCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 2
 	}
 	clock := newPhaseClock("verify", "write")
-	defer func() { clock.report(stdio.Stderr, *timing) }()
+	defer clock.hold(&stdio, timing)()
 	if len(targets) == 0 {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a verify <response-id|parent-id...> [--refs <response-id>] [--verdict <index>:<verdict>:<cause_owner>]...")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-send"))
@@ -3235,7 +3235,7 @@ func (c *DisputeCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 2
 	}
 	clock := newPhaseClock("dispute", "write")
-	defer func() { clock.report(stdio.Stderr, *timing) }()
+	defer clock.hold(&stdio, timing)()
 	if len(ids) == 0 {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a dispute --reason <text> <response-id>")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-receive"))
@@ -3350,7 +3350,7 @@ func (c *NoteCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		return 2
 	}
 	clock := newPhaseClock("note", "write")
-	defer func() { clock.report(stdio.Stderr, *timing) }()
+	defer clock.hold(&stdio, timing)()
 	if len(ids) == 0 || *noteText == "" {
 		_, _ = fmt.Fprintln(stdio.Stderr, "usage: a2a note --note <text> <id...>")
 		_, _ = fmt.Fprintln(stdio.Stderr, workflowLine("loop-escalation"))

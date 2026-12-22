@@ -20,9 +20,30 @@ const prefix = "op-v1-"
 // BranchName renders the deterministic write branch shared by planning and
 // the space write funnel. Keeping the protocol string here prevents a pure
 // planner and the I/O adapter from deriving different retry heads.
+// A multi-artifact write passes its sorted ids joined with "+"; see branchLeaf
+// for the name it gets once that no longer fits.
 // BranchName is part of the public package API.
 func BranchName(system, verb, operationID string) string {
-	return fmt.Sprintf("a2a/%s/%s/%s", system, verb, operationID)
+	return fmt.Sprintf("a2a/%s/%s/%s", system, verb, branchLeaf(operationID))
+}
+
+// maxBranchLeafBytes bounds the last part of a branch name: it is one file name
+// in a ref store, which holds 255 bytes, and git adds ".lock" to it.
+const maxBranchLeafBytes = 255 - len(".lock")
+
+// branchLeaf returns operationID unchanged when it fits: recovery and older
+// binaries find their open writes by that name. A longer one becomes its first
+// id, the id count and a SHA-256 of the whole set, so one set of ids has one
+// name in any order. Nothing can be parsed back out of it but the first id.
+func branchLeaf(operationID string) string {
+	if len(operationID) <= maxBranchLeafBytes {
+		return operationID
+	}
+	ids := strings.Split(operationID, "+")
+	sort.Strings(ids)
+	sum := sha256.Sum256([]byte(strings.Join(ids, "+")))
+	suffix := fmt.Sprintf("_%d-ids_%x", len(ids), sum)
+	return ids[0][:min(len(ids[0]), maxBranchLeafBytes-len(suffix))] + suffix
 }
 
 const (

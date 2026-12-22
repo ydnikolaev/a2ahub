@@ -57,6 +57,10 @@ type branchPull struct {
 // deprecation announcement) into one branch, so a caller that only knows the
 // bare contract id needs this second lookup to find it.
 //
+// The two ids fit the name. BranchName replaces a composite that does not (the
+// first id, the count and a hash), which carries no ids to match: this lookup
+// is not for large batches.
+//
 // Matching a "+"-separated COMPONENT, never a substring of the branch name,
 // is deliberate: XC-alpha-foo must not match a branch whose composite
 // carries XC-alpha-foo-bar (a textual substring of the branch name, but a

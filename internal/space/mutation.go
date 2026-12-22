@@ -19,9 +19,13 @@ const (
 	MutationDelete MutationOperation = "delete"
 
 	contractSidecarDeleteDomain = "contract-sidecar-v1"
-	maxMutationCount            = 256
-	maxMutationBytes            = 16 * 1024 * 1024
-	maxMutationAggregateBytes   = 32 * 1024 * 1024
+	// A batch submit writes two files per artifact, so maxMutationCount is
+	// its artifact ceiling twice over. A write with an operation key keeps the
+	// tighter bound: recovery reads at most that many changed paths back.
+	maxMutationCount          = 1024
+	maxKeyedMutationCount     = 256
+	maxMutationBytes          = 16 * 1024 * 1024
+	maxMutationAggregateBytes = 32 * 1024 * 1024
 )
 
 var (
@@ -148,8 +152,12 @@ func cloneMutation(mutation Mutation) Mutation {
 }
 
 func (f *WriteFunnel) validateMutationSet(operationKey string, mutations []Mutation) error {
-	if len(mutations) == 0 || len(mutations) > maxMutationCount {
-		return fmt.Errorf("%w: mutation count must be 1 to %d", ErrMutationInvalid, maxMutationCount)
+	limit := maxMutationCount
+	if operationKey != "" {
+		limit = maxKeyedMutationCount
+	}
+	if len(mutations) == 0 || len(mutations) > limit {
+		return fmt.Errorf("%w: mutation count must be 1 to %d", ErrMutationInvalid, limit)
 	}
 	seen := make(map[string]struct{}, len(mutations))
 	totalBytes := 0

@@ -189,14 +189,16 @@ func TestSyncRejectsUnexpectedArgs(t *testing.T) {
 
 type recordingPendingMarker struct {
 	calls          []string
+	marked         []string // the artifact id of each call
 	reconcileCalls []struct {
 		spaceID   string
 		mirrorDir string
 	}
 }
 
-func (m *recordingPendingMarker) MarkPending(_ context.Context, spaceID, _ string, _ space.WriteResult) error {
+func (m *recordingPendingMarker) MarkPending(_ context.Context, spaceID, artifactID string, _ space.WriteResult) error {
 	m.calls = append(m.calls, spaceID)
+	m.marked = append(m.marked, artifactID)
 	return nil
 }
 
