@@ -1,6 +1,11 @@
 package host
 
-import "encoding/base64"
+import (
+	"encoding/base64"
+	"regexp"
+	"slices"
+	"strings"
+)
 
 // GitAuthArgs returns the git global flags that authenticate ONE git
 // invocation as credential, or nil when credential is empty.
@@ -31,10 +36,50 @@ import "encoding/base64"
 // The empty credential returning nil is load-bearing, not a convenience: a
 // public space must stay readable with no token at all, so "no credential"
 // has to mean "run git tokenless", never "fail".
+//
+// The header is a secret: error text shows an argv only through RedactGitArgv
+// and git's own output only through RedactGitOutput.
 func GitAuthArgs(credential Credential) []string {
 	if credential.Token == "" {
 		return nil
 	}
 	basicAuth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + credential.Token))
 	return []string{"-c", "http.extraheader=AUTHORIZATION: basic " + basicAuth}
+}
+
+const redacted = "REDACTED"
+
+var (
+	// extraHeader matches an `http[.<url>].extraheader` setting; its second
+	// group is the last word of the value, which is the secret itself.
+	extraHeader         = regexp.MustCompile(`(?is)(http\.(?:.*\.)?extraheader=)(?:.*\s)?(\S+).*`)
+	authorizationHeader = regexp.MustCompile(`(?i)(authorization:\s*(?:basic|bearer|token)\s+)\S+`)
+)
+
+// RedactGitArgv returns a copy of a git argv that error text may show: the
+// subcommand and ordinary arguments as they are, the value of any
+// http.extraheader config masked.
+func RedactGitArgv(args []string) []string {
+	shown := slices.Clone(args)
+	for i, arg := range shown {
+		shown[i] = extraHeader.ReplaceAllString(arg, "${1}"+redacted)
+	}
+	return shown
+}
+
+// RedactGitOutput masks, in what git itself printed, the credential args
+// carried (encoded and decoded) and any authorization header.
+func RedactGitOutput(output string, args []string) string {
+	for _, arg := range args {
+		setting := extraHeader.FindStringSubmatch(arg)
+		if setting == nil {
+			continue
+		}
+		output = strings.ReplaceAll(output, setting[2], redacted)
+		pair, err := base64.StdEncoding.DecodeString(setting[2])
+		if _, token, found := strings.Cut(string(pair), ":"); err == nil && found && token != "" {
+			output = strings.ReplaceAll(output, token, redacted)
+		}
+	}
+	return authorizationHeader.ReplaceAllString(output, "${1}"+redacted)
 }

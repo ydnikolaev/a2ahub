@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/ydnikolaev/a2ahub/internal/host"
 )
 
 const maxTreeCommitMetadataBytes = 64 * 1024
@@ -284,7 +286,7 @@ func gitPlumbingBytes(ctx context.Context, dir string, extraEnv []string, stdin 
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("git %v: %w: %s", args, err, stderr.String())
+		return nil, fmt.Errorf("git %v: %w: %s", host.RedactGitArgv(args), err, host.RedactGitOutput(stderr.String(), args))
 	}
 	return append([]byte(nil), stdout.Bytes()...), nil
 }

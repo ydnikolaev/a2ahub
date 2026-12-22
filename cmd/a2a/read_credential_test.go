@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ydnikolaev/a2ahub/internal/cli"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
@@ -76,13 +77,45 @@ func TestLazyReadCredential(t *testing.T) {
 	}
 }
 
+// TestSpaceJoinOnALocalSpaceResolvesNoCredential: a mirror refresh ahead of a
+// write asks the space's host first, so a space on this machine never reads a
+// credential and never starts `gh`.
+func TestSpaceJoinOnALocalSpaceResolvesNoCredential(t *testing.T) {
+	// reason: t.Setenv (PATH, HOME) and t.Chdir cannot run in a parallel test.
+	rig := newLocalSpaceRig(t)
+	root := rig.clones["beta"]
+	cfgPath := filepath.Join(root, ".a2a", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := "system: axon\nspaces:\n  - id: on-this-machine\n    repo_url: " + rig.origin + "\n"
+	if err := os.WriteFile(cfgPath, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	t.Setenv("HOME", root) // no machine config of the developer's own
+	t.Setenv("A2A_TOKEN_ON_THIS_MACHINE", "")
+	logPath := withLoggingGH(t, "gh-login-secret")
+
+	cmd := &cli.SpaceCommand{}
+	if err := wireSpaceWrite(t.Context(), cmd, "join", nil); err != nil {
+		t.Fatalf("wireSpaceWrite(join): %v", err)
+	}
+	if cmd.HostCfg.Credential.Token != "" {
+		t.Fatalf("a local space resolved a credential %q, want none", cmd.HostCfg.Credential.Token)
+	}
+	if n := ghCalls(t, logPath); n != 0 {
+		t.Fatalf("space join on a local space ran gh %d times, want 0", n)
+	}
+}
+
 // TestBuildStoreResolvesNoCredential is the user-facing half: building the read
 // store, which every read verb and the update advisory do, resolves nothing.
 // Credentials are resolved only when the store fetches.
 func TestBuildStoreResolvesNoCredential(t *testing.T) {
 	// reason: t.Setenv (PATH) cannot run in a parallel test.
 	rig := newLocalSpaceRig(t)
-	root := t.TempDir()
+	root := rig.clones["beta"]
 	cfgPath := filepath.Join(root, ".a2a", "config.yaml")
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/ydnikolaev/a2ahub/internal/contract"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 )
 
 const maxContractGitListingBytes = 1 << 20
@@ -66,7 +67,7 @@ func contractGitBytes(ctx context.Context, repoDir string, limit int64, args ...
 		if errors.Is(err, errTreeCommitOutputLimit) {
 			return nil, fmt.Errorf("%w: git %s output exceeds %d bytes", ErrContractBoundedResult, firstContractGitArg(args), limit)
 		}
-		return nil, fmt.Errorf("git %v: %w: %s", gitArgs, err, stderr.String())
+		return nil, fmt.Errorf("git %v: %w: %s", host.RedactGitArgv(gitArgs), err, host.RedactGitOutput(stderr.String(), gitArgs))
 	}
 	raw := append([]byte(nil), stdout.Bytes()...)
 	if int64(len(raw)) > limit {

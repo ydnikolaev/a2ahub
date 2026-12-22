@@ -3,11 +3,70 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 )
+
+// declaredHost is a Host that only declares whether it needs a credential.
+type declaredHost struct {
+	host.Host
+	needsCredential bool
+}
+
+func (h declaredHost) Capabilities() host.Capabilities {
+	return host.Capabilities{NeedsCredential: h.needsCredential}
+}
+
+// TestSyncResolvesACredentialOnlyForAHostThatNeedsOne: a space on this machine
+// reads no credential on sync, and a hosted one reads it as before, as does a
+// URL no host can be opened for.
+func TestSyncResolvesACredentialOnlyForAHostThatNeedsOne(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		needs   bool
+		openErr error
+		want    int
+	}{
+		"needs none":  {needs: false, want: 0},
+		"needs one":   {needs: true, want: 1},
+		"cannot open": {openErr: errors.New("no host"), want: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			resolved := 0
+			var fetched host.Credential
+			cmd := NewSyncCommand("", "", "", NewNoopPendingMarker())
+			cmd.loadProjectConfig = func(string) (space.ProjectConfig, error) {
+				return space.ProjectConfig{Spaces: []space.Ref{{ID: "s", RepoURL: "https://example.invalid/o/r"}}}, nil
+			}
+			cmd.resolveCredential = func(context.Context, string, space.CredentialReference) (host.Credential, error) {
+				resolved++
+				return host.Credential{Token: "TEST-SYNC-CREDENTIAL-DO-NOT-SHIP"}, nil
+			}
+			cmd.cloneOrFetch = func(_ context.Context, _, _ string, credential host.Credential) error {
+				fetched = credential
+				return errors.New("stop after the fetch")
+			}
+			cmd.refreshUpdate = func(context.Context) {}
+			cmd.SetHostOpener(func(string) (host.Host, host.Repo, error) {
+				return declaredHost{needsCredential: tc.needs}, host.Repo{}, tc.openErr
+			})
+
+			stdio := IO{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard}
+			cmd.Run(context.Background(), nil, stdio)
+
+			if resolved != tc.want || (fetched.Token != "") != (tc.want == 1) {
+				t.Fatalf("resolved %d times (fetched with a token: %t), want %d", resolved, fetched.Token != "", tc.want)
+			}
+		})
+	}
+}
 
 func TestMirrorCredentialFollowsTheWritePrecedenceAndDegrades(t *testing.T) {
 	t.Parallel()
