@@ -401,6 +401,9 @@ bound_cache() {
 # inputs unchanged" — that is the mechanism the epic REFUSED, with evidence,
 # because declarations here are known-incomplete. This asks git.
 #
+# IT JUDGES A RUN BY HAND: a CI runner (GITHUB_ACTIONS), ci-parity
+# (VERIFY_AGAIN=1) and devkit's gate runner (KIT_MAKE_PID) are never refused.
+#
 # AND IT CANNOT TURN A RED VERDICT GREEN, by construction. It has exactly two
 # outcomes: refuse to dispatch, or dispatch unchanged. It never skips a phase,
 # never reports a stored verdict, and never touches a running gate's result.
@@ -472,7 +475,7 @@ repeat_guard() {
   # met this guard inside the container and reported `make ceiling-check` as exit 1.
   # That is a composed gate blocked by an ergonomics feature, which is not a
   # trade this guard is allowed to make. `ci-parity.sh` exports VERIFY_AGAIN=1
-  # for the same reason, one layer up, so every composition is covered whether
+  # for the same reason, one layer up, so that composition is covered whether
   # or not it happens to run under Actions.
   #
   # THE IDENTITY IS COMPUTED FIRST, because only the REFUSAL is the runner's to
@@ -482,6 +485,14 @@ repeat_guard() {
   # in 2000, read on 2026-10-30 while a stub-fed test said the seam worked.
   RUN_TREE="$(run_tree_identity 2>/dev/null || true)"
   if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    return 0
+  fi
+  # THE KIT'S GATE RUNNER IS THE OTHER COMPOSITION. check-select.py (make check,
+  # check-full, check-docker, check-only) keeps its own store of green results,
+  # so a goal it dispatches is owed a real run; KIT_MAKE_PID is what both of its
+  # recipes set and a hand-typed goal does not carry.
+  if [ -n "${KIT_MAKE_PID:-}" ]; then
+    echo "verify: the repetition guard stepped aside for \`$MODE\` — devkit's gate runner dispatched it (KIT_MAKE_PID) and keeps its own record of green runs."
     return 0
   fi
   [ -n "$RUN_TREE" ] || return 0
@@ -1430,17 +1441,17 @@ run_teeth() {
   # command substitution itself — a trailing `echo rc=$?` INSIDE the subshell
   # never runs on the refusing path, which is how this harness silently ate the
   # first green run of these teeth.
-  # AND IT CONTROLS ITS OWN INPUTS. Both of the guard's early exits are read
-  # from the ENVIRONMENT, so a tooth that inherits the caller's would be
-  # vacuously green in exactly the two places it matters most: a lane invoked
-  # as `VERIFY_AGAIN=1 make lane-run` (which is how a developer runs it while
-  # iterating, and how this tooth was first seen to fail), and CI, where
-  # GITHUB_ACTIONS=true makes repeat_guard return before it decides anything.
-  # `make harness-check` runs on the runner, so without these two assignments
-  # the whole P2 set would have passed there without testing a single thing.
-  _rg() { # sets rgout and rgrc, with the guard's two escapes explicitly OFF
+  # AND IT CONTROLS ITS OWN INPUTS. The guard's early exits are read from the
+  # ENVIRONMENT, so a tooth that inherits the caller's would be vacuously green
+  # or red exactly where it matters most: a lane invoked as
+  # `VERIFY_AGAIN=1 make lane-run` (which is how a developer runs it while
+  # iterating, and how this tooth was first seen to fail), CI, where
+  # GITHUB_ACTIONS=true makes repeat_guard return before it decides anything,
+  # and `make check`, where devkit's gate runner sets KIT_MAKE_PID. Without
+  # these assignments the whole P2 set would pass there without testing a thing.
+  _rg() { # sets rgout and rgrc, with the guard's three escapes explicitly OFF
     rgrc=0
-    rgout="$( set +e; VERIFY_AGAIN="" GITHUB_ACTIONS="" repeat_guard 2>&1 )" || rgrc=$?
+    rgout="$( set +e; VERIFY_AGAIN="" GITHUB_ACTIONS="" KIT_MAKE_PID="" repeat_guard 2>&1 )" || rgrc=$?
   }
 
   # The guard is a function in THIS file, so exercise it in-process with the
@@ -1500,7 +1511,7 @@ run_teeth() {
   # see in a transcript is how "it passed" stops meaning anything.
   git -C "$rg" checkout -q -- a.txt
   RUN_TREE=""
-  rgrc=0; rgout="$( set +e; VERIFY_AGAIN=1 GITHUB_ACTIONS="" repeat_guard 2>&1 )" || rgrc=$?
+  rgrc=0; rgout="$( set +e; VERIFY_AGAIN=1 GITHUB_ACTIONS="" KIT_MAKE_PID="" repeat_guard 2>&1 )" || rgrc=$?
   if [ "$rgrc" -ne 0 ] || ! grep -q 'BYPASSED' <<<"$rgout"; then
     echo "verify --teeth: FAIL — P2d: VERIFY_AGAIN=1 must run anyway AND announce it: $rgout" >&2
     ROOT="$save_root"; VERIFY_ROOT="$save_vroot"; MODE="$save_mode"; RUN_TREE="$save_tree"; rm -rf "$rg"; return 1
@@ -1540,6 +1551,22 @@ run_teeth() {
     ROOT="$save_root"; VERIFY_ROOT="$save_vroot"; MODE="$save_mode"; RUN_TREE="$save_tree"; rm -rf "$rg"; return 1
   fi
 
+  # T-P2i — NOR IS DEVKIT'S GATE RUNNER. It keeps its own record of green runs,
+  # so a goal it dispatches is owed a real run. The record P2f wrote still
+  # stands: a pass over this identical tree.
+  RUN_TREE=""
+  rgrc=0; rgout="$( set +e; VERIFY_AGAIN="" GITHUB_ACTIONS="" KIT_MAKE_PID=1 repeat_guard 2>&1 )" || rgrc=$?
+  if [ "$rgrc" -ne 0 ] || grep -q 'REFUSING' <<<"$rgout" || ! grep -q 'stepped aside' <<<"$rgout"; then
+    echo "verify --teeth: FAIL — P2i: a dispatch by the kit's gate runner (KIT_MAKE_PID) must pass the guard and say why: $rgout" >&2
+    ROOT="$save_root"; VERIFY_ROOT="$save_vroot"; MODE="$save_mode"; RUN_TREE="$save_tree"; rm -rf "$rg"; return 1
+  fi
+  RUN_TREE=""
+  VERIFY_AGAIN="" GITHUB_ACTIONS="" KIT_MAKE_PID=1 repeat_guard >/dev/null 2>&1 || true
+  if [ -z "$RUN_TREE" ]; then
+    echo "verify --teeth: FAIL — P2i: a dispatch by the kit's gate runner must still compute the run identity" >&2
+    ROOT="$save_root"; VERIFY_ROOT="$save_vroot"; MODE="$save_mode"; RUN_TREE="$save_tree"; rm -rf "$rg"; return 1
+  fi
+
   # T-P2g — THE GUARD NEVER TOUCHES A VERDICT. It has two outcomes and this
   # reads them out of its own source: every exit inside repeat_guard is either
   # `exit 1` (refuse) or `return 0` (dispatch unchanged). An arm that returned
@@ -1572,7 +1599,7 @@ run_teeth() {
   for n3 in 1 2 3; do
     ( trap finish EXIT
       RUN_STARTED_MS="$(now_ms)"
-      VERIFY_AGAIN="" GITHUB_ACTIONS="" repeat_guard
+      VERIFY_AGAIN="" GITHUB_ACTIONS="" KIT_MAKE_PID="" repeat_guard
       true ) >/dev/null 2>&1 || refusals=$((refusals + 1))
   done
   if [ "$refusals" -ne 2 ]; then
@@ -1586,7 +1613,7 @@ run_teeth() {
 
   ROOT="$save_root"; VERIFY_ROOT="$save_vroot"; MODE="$save_mode"; RUN_TREE="$save_tree"
   rm -rf "$rg"
-  echo "verify --teeth: the repetition guard refuses a byte-identical tree that already passed, clears when a file already in the delta is EDITED (not renamed), announces its own bypass, never blocks a re-run after a red, never meets a runner, can only refuse or dispatch, and does not record its own refusal as a run — so a straight retry does not slip through every other time."
+  echo "verify --teeth: the repetition guard refuses a byte-identical tree that already passed, clears when a file already in the delta is EDITED (not renamed), announces its own bypass, never blocks a re-run after a red, never meets a CI runner or devkit's gate runner, can only refuse or dispatch, and does not record its own refusal as a run — so a straight retry does not slip through every other time."
 
   # release-speed P1: scoped knobs, the second sink, and the capture.
   local sa_def sa_v sa_t sa_n sa_bad
