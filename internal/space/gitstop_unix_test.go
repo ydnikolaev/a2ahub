@@ -56,6 +56,9 @@ func TestAFailedCloneOrFetchNeverPrintsTheCredential(t *testing.T) {
 	// reason: t.Setenv (PATH) cannot run in a parallel test.
 	shimDir := installGitShim(t, "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done >&2\nexit 128\n")
 	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + gitShimToken))
+	// An operator's config can also hold a token in the URL itself.
+	const urlToken = "TEST-FAKE-URL-TOKEN-DO-NOT-SHIP"
+	repoURL := "https://user:" + urlToken + "@example.invalid/o/r"
 
 	for _, verb := range []string{"clone", "fetch"} {
 		dest := filepath.Join(shimDir, verb)
@@ -64,11 +67,11 @@ func TestAFailedCloneOrFetchNeverPrintsTheCredential(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		err := CloneOrFetch(context.Background(), dest, "https://example.invalid/o/r", host.Credential{Token: gitShimToken})
+		err := CloneOrFetch(context.Background(), dest, repoURL, host.Credential{Token: gitShimToken})
 		if err == nil {
 			t.Fatalf("%s: CloneOrFetch succeeded against a failing git", verb)
 		}
-		for _, secret := range []string{gitShimToken, encoded} {
+		for _, secret := range []string{gitShimToken, encoded, urlToken} {
 			if strings.Contains(err.Error(), secret) {
 				t.Errorf("%s: the error carries the credential:\n%s", verb, err)
 			}

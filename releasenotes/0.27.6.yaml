@@ -373,10 +373,12 @@ changes:
     When a clone or fetch of a space failed, the error showed git's whole
     command line. That line carries the GitHub token in base64, so the token
     reached the terminal, agent session transcripts and logs. The error now
-    shows `REDACTED` in its place. A space on this machine needs no token, and
-    `a2a sync` and the commands that refresh a space before writing to it no
-    longer read one. If a clone or fetch of a GitHub space ever failed with an
-    earlier version, revoke the token it used: base64 is not encryption, and
+    shows `REDACTED` in its place. A token written into a repository URL, as in
+    `https://<token>@host/repo.git`, is now hidden the same way in git errors and
+    in command messages that name the repository. A space on this machine needs
+    no token, and `a2a sync` and the commands that refresh a space before writing
+    to it no longer read one. If a clone or fetch of a GitHub space ever failed
+    with an earlier version, revoke the token it used: base64 is not encryption, and
     anyone who reads the old text can recover the token. Delete a personal
     access token at https://github.com/settings/tokens. For the GitHub CLI
     login, revoke GitHub CLI at https://github.com/settings/applications, then

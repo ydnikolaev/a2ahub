@@ -24,6 +24,7 @@ import (
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/cache"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 )
 
@@ -455,7 +456,7 @@ func (c *SpaceCommand) spaceRenameSystemDryRun(ctx context.Context, stdio IO, ti
 	if !movesConsumes {
 		out("no %s/consumes.yaml to carry over", oldID)
 	}
-	out("not changed: artifacts, events, and the repository itself (%s)", c.HostCfg.RemoteURL)
+	out("not changed: artifacts, events, and the repository itself (%s)", host.RedactURL(c.HostCfg.RemoteURL))
 	ids, readErr := c.spaceRenameSystemNamingArtifacts(ctx, oldID)
 	switch {
 	case readErr != nil:

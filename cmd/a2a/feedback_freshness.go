@@ -40,6 +40,7 @@ import (
 	"strings"
 
 	"github.com/ydnikolaev/a2ahub/internal/feedback"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 )
 
 // feedbackHubURLEnv is the override docs/runbooks/feedback-sync.sh itself
@@ -73,7 +74,7 @@ func resolveFeedbackFreshness(ctx context.Context, hubRoot, hubURL string) feedb
 	if wtErr != nil {
 		return feedback.Freshness{
 			Status:      feedback.FreshnessRefused,
-			HubOfRecord: hubURL,
+			HubOfRecord: host.RedactURL(hubURL),
 			Reason:      fmt.Sprintf("could not determine whether %s is a git work tree: %v", hubRoot, wtErr),
 		}
 	}
@@ -114,7 +115,7 @@ func resolveFeedbackFreshness(ctx context.Context, hubRoot, hubURL string) feedb
 		// meant to use.
 		return feedback.Freshness{
 			Status:      feedback.FreshnessRefused,
-			HubOfRecord: hubURL,
+			HubOfRecord: host.RedactURL(hubURL),
 			Reason:      fmt.Sprintf("hub of record is not a fetchable location: %v", err),
 		}
 	}
@@ -124,7 +125,7 @@ func resolveFeedbackFreshness(ctx context.Context, hubRoot, hubURL string) feedb
 		// git reports all three as a non-zero `git fetch` exit.
 		return feedback.Freshness{
 			Status:      feedback.FreshnessRefused,
-			HubOfRecord: hubURL,
+			HubOfRecord: host.RedactURL(hubURL),
 			Reason:      fmt.Sprintf("could not complete the hub-of-record comparison: %v", err),
 		}
 	}
@@ -133,7 +134,7 @@ func resolveFeedbackFreshness(ctx context.Context, hubRoot, hubURL string) feedb
 	if err != nil {
 		return feedback.Freshness{
 			Status:      feedback.FreshnessRefused,
-			HubOfRecord: hubURL,
+			HubOfRecord: host.RedactURL(hubURL),
 			Reason:      fmt.Sprintf("could not complete the hub-of-record comparison: %v", err),
 		}
 	}
@@ -141,7 +142,7 @@ func resolveFeedbackFreshness(ctx context.Context, hubRoot, hubURL string) feedb
 		// Case (a).
 		return feedback.Freshness{
 			Status:      feedback.FreshnessRefused,
-			HubOfRecord: hubURL,
+			HubOfRecord: host.RedactURL(hubURL),
 			Reason:      fmt.Sprintf("hub's default branch carries %s, which this tree lacks", hubOnlyPath),
 		}
 	}
@@ -191,7 +192,7 @@ func feedbackFetchHubInbox(ctx context.Context, hubRoot, hubURL string) error {
 		if detail == "" {
 			detail = err.Error()
 		}
-		return errors.New(detail)
+		return errors.New(host.RedactURL(detail))
 	}
 	return nil
 }
@@ -245,5 +246,5 @@ func feedbackHubURLIsFetchable(hubURL string) error {
 	case filepath.IsAbs(hubURL):
 		return nil
 	}
-	return fmt.Errorf("expected an https/ssh URL or an absolute local path, got %q", hubURL)
+	return fmt.Errorf("expected an https/ssh URL or an absolute local path, got %q", host.RedactURL(hubURL))
 }

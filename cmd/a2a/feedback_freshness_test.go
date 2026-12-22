@@ -200,6 +200,13 @@ func TestResolveFeedbackFreshness_RefusesATransportHelperHub(t *testing.T) {
 		}
 	}
 
+	// A token written into the hub URL stays out of the refusal triage prints.
+	const token = "TEST-FAKE-URL-TOKEN-DO-NOT-SHIP"
+	refused := resolveFeedbackFreshness(context.Background(), root, "https://"+token+"@example.invalid/a::b")
+	if refused.Status != feedback.FreshnessRefused || strings.Contains(refused.HubOfRecord+refused.Reason, token) {
+		t.Fatalf("freshness = %+v, want a refusal without the token", refused)
+	}
+
 	// A shape that is neither a URL nor an absolute path is refused too, and
 	// for a stated reason rather than by falling through to git.
 	got := resolveFeedbackFreshness(context.Background(), root, "not-a-url")

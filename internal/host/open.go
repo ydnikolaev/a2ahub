@@ -67,7 +67,7 @@ func Open(loc Locator, cfg OpenConfig) (Host, error) {
 			return OpenGitHub(cfg), nil
 		}
 		if cfg.LandCheck == nil {
-			return nil, fmt.Errorf("host: %q is judged by this binary but no land check is configured: %w", loc.Raw, errNoLandCheck)
+			return nil, fmt.Errorf("host: %q is judged by this binary but no land check is configured: %w", RedactURL(loc.Raw), errNoLandCheck)
 		}
 		return newClientLandHost(OpenGitHub(cfg), loc.Raw, cfg.LandCheck, cfg.LandGuard), nil
 	case classPath:
@@ -87,7 +87,7 @@ func Open(loc Locator, cfg OpenConfig) (Host, error) {
 		}
 		return newLocalHost(gitDir, cfg.LandCheck, cfg.LandAuthor), nil
 	default:
-		return nil, fmt.Errorf("host: unsupported address class %d for %q", loc.class, loc.Raw)
+		return nil, fmt.Errorf("host: unsupported address class %d for %q", loc.class, RedactURL(loc.Raw))
 	}
 }
 

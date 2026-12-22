@@ -2079,7 +2079,7 @@ func runFeedback(args []string, stdout, stderr io.Writer) int {
 	}
 	h, repo, err := newHostOpener()(repoURL)
 	if err != nil {
-		return failf(stderr, "a2a feedback: bad feedback repo %q: %v", repoURL, err)
+		return failf(stderr, "a2a feedback: bad feedback repo %q: %v", host.RedactURL(repoURL), err)
 	}
 	owner, name := repo.Owner, repo.Name
 	var credential host.Credential

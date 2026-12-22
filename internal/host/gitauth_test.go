@@ -145,3 +145,41 @@ func TestGitAuthArgsReturnsAFreshSliceEachCall(t *testing.T) {
 		t.Fatalf("second argv is wrong: %q", second)
 	}
 }
+
+// A token written into a repository URL (an operator's config, a mirror's
+// remote.origin.url) is masked wherever git's argv or output is shown. The
+// scheme, host and path stay readable; scp and ssh forms carry no secret.
+func TestRedactGitMasksTheUserinfoOfAnHTTPURL(t *testing.T) {
+	t.Parallel()
+
+	const token = "TEST-FAKE-URL-TOKEN-DO-NOT-SHIP"
+	for name, tc := range map[string]struct{ in, want string }{
+		"token":             {"https://" + token + "@host/x.git", "https://REDACTED@host/x.git"},
+		"user and token":    {"https://user:" + token + "@host/x.git", "https://REDACTED@host/x.git"},
+		"at in password":    {"https://user:p@" + token + "@host/x.git", "https://REDACTED@host/x.git"},
+		"http with port":    {"HTTP://" + token + "@host:8443/x", "HTTP://REDACTED@host:8443/x"},
+		"quoted by git":     {"unable to access 'https://" + token + "@host/x.git/': 403", "unable to access 'https://REDACTED@host/x.git/': 403"},
+		"url scoped config": {"url.https://" + token + "@host/.insteadOf=https://host/", "url.https://REDACTED@host/.insteadOf=https://host/"},
+		"scp form":          {"git@host:path/x.git", "git@host:path/x.git"},
+		"ssh":               {"ssh://git@host/path", "ssh://git@host/path"},
+		"at in the path":    {"https://host/p@v1", "https://host/p@v1"},
+		"then an address":   {`"https://host","a@b.invalid" https://host a@b.invalid`, `"https://host","a@b.invalid" https://host a@b.invalid`},
+	} {
+		if got := RedactURL(tc.in); got != tc.want {
+			t.Errorf("%s: RedactURL = %q, want %q", name, got, tc.want)
+		}
+		if got := RedactGitArgv([]string{"clone", tc.in}); !slices.Equal(got, []string{"clone", tc.want}) {
+			t.Errorf("%s: RedactGitArgv = %q, want the URL shown as %q", name, got, tc.want)
+		}
+		// `fetch origin` names no URL, and git still echoes the configured one.
+		if got := RedactGitOutput("fatal: "+tc.in, []string{"fetch", "origin"}); got != "fatal: "+tc.want {
+			t.Errorf("%s: RedactGitOutput = %q, want %q", name, got, "fatal: "+tc.want)
+		}
+	}
+
+	// A URL that names no repository ends up in the parse error.
+	_, err := ParseLocator("https://" + token + "@example.invalid")
+	if err == nil || strings.Contains(err.Error(), token) {
+		t.Errorf("ParseLocator error = %v, want a refusal without the token", err)
+	}
+}

@@ -47,7 +47,7 @@ func ParseLocator(raw string) (Locator, error) {
 	s = strings.TrimPrefix(s, "git@github.com:")
 	parts := strings.Split(s, "/")
 	if len(parts) < 2 || parts[len(parts)-2] == "" || parts[len(parts)-1] == "" {
-		return Locator{}, fmt.Errorf("cannot parse owner/name from repo URL %q", raw)
+		return Locator{}, fmt.Errorf("cannot parse owner/name from repo URL %q", RedactURL(raw))
 	}
 	loc := Locator{
 		Raw:  raw,
