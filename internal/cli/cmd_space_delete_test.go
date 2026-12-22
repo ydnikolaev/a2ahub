@@ -178,6 +178,28 @@ func TestSpaceDelete_Refuses(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a repository URL as the id is refused and its userinfo never printed", func(t *testing.T) {
+		t.Parallel()
+		cmd := newDeleteProject(t, "axon").command(t, "axon")
+		const url = "https://user:FAKE-HEAD/FAKE-TAIL@example.invalid/org/acme.git"
+		for name, args := range map[string][]string{
+			"delete":           {"delete", "--local", url},
+			"delete --approve": {"delete", "--local", url, "--approve"},
+			"init":             {"init", url},
+			"init --local":     {"init", url, "--local"},
+			"rename":           {"rename", url},
+		} {
+			io, out, errOut := newSpaceIO()
+			code := cmd.Run(context.Background(), args, io)
+			shown := out.String() + errOut.String()
+			if code != 1 || !strings.Contains(shown, `"https://REDACTED@example.invalid/org/acme.git" is a repository URL, not a space id`) {
+				t.Errorf("%s: code = %d, output = %q, want 1 and the redacted refusal", name, code, shown)
+			}
+			if strings.Contains(shown, "FAKE") {
+				t.Errorf("%s: the userinfo is printed: %q", name, shown)
+			}
+		}
+	})
 }
 
 // TestSpaceDelete_Approve is AC-9: --approve removes the bare repository, the

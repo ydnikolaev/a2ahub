@@ -648,6 +648,20 @@ func TestDisconnectNeverConnectedIsIdempotentNoop(t *testing.T) {
 	if !bytes.Contains(out.Bytes(), []byte("not connected")) {
 		t.Fatalf("expected a 'not connected' message; got %q", out.String())
 	}
+
+	// A config that cannot be read puts the argument into the refusal.
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfgPath, []byte("spaces: ["), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	io, out, errOut := newIO()
+	code = cmd.Run(context.Background(), []string{"https://user:FAKE/TOKEN@example.invalid/acme.git"}, io)
+	shown := out.String() + errOut.String()
+	if code != 1 || !strings.Contains(shown, "disconnect https://REDACTED@example.invalid/acme.git: read") || strings.Contains(shown, "FAKE") {
+		t.Errorf("code = %d, output = %q, want 1 and a refusal without the userinfo", code, shown)
+	}
 }
 
 // --- FIX A: connect resolves the real space id from the manifest ---------

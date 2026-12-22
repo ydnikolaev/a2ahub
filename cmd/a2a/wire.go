@@ -2266,7 +2266,7 @@ func wireSpaceWrite(ctx context.Context, cmd *cli.SpaceCommand, verb string, arg
 	case wanted != "":
 		found, ok := findSpace(cfg, wanted)
 		if !ok {
-			return fmt.Errorf("%s: %q is not a connected space (run `a2a connect`)", prefix, wanted)
+			return fmt.Errorf("%s: %q is not a connected space (run `a2a connect`)", prefix, host.RedactURL(wanted))
 		}
 		ref = found
 	case len(cfg.Spaces) == 1:

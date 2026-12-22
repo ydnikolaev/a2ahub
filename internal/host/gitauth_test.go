@@ -162,7 +162,7 @@ func TestRedactGitMasksTheUserinfoOfAnHTTPURL(t *testing.T) {
 		"url scoped config": {"url.https://" + token + "@host/.insteadOf=https://host/", "url.https://REDACTED@host/.insteadOf=https://host/"},
 		"scp form":          {"git@host:path/x.git", "git@host:path/x.git"},
 		"ssh":               {"ssh://git@host/path", "ssh://git@host/path"},
-		"at in the path":    {"https://host/p@v1", "https://host/p@v1"},
+		"ordinary":          {"https://host/o/x.git", "https://host/o/x.git"},
 		"then an address":   {`"https://host","a@b.invalid" https://host a@b.invalid`, `"https://host","a@b.invalid" https://host a@b.invalid`},
 	} {
 		if got := RedactURL(tc.in); got != tc.want {
@@ -177,9 +177,94 @@ func TestRedactGitMasksTheUserinfoOfAnHTTPURL(t *testing.T) {
 		}
 	}
 
+	// One value that is one URL is masked up to its last `@`, whatever the
+	// password holds; a path that holds an `@` is over-masked with it.
+	for name, password := range map[string]string{
+		"slash": "pa/ss", "question mark": "pa?ss", "hash": "pa#ss", "angle": "a<b",
+		"quote": `pa"ss`, "space": "pa ss", "newline": "pa\nss",
+	} {
+		value := "https://user:" + password + "@host/x.git"
+		const want = "https://REDACTED@host/x.git"
+		if got := RedactURL(value); got != want {
+			t.Errorf("%s: RedactURL = %q, want %q", name, got, want)
+		}
+		args := []string{"clone", value}
+		if got := RedactGitArgv(args); !slices.Equal(got, []string{"clone", want}) {
+			t.Errorf("%s: RedactGitArgv = %q, want the URL shown as %q", name, got, want)
+		}
+		// git echoes the URL it was given, and may name the password alone.
+		got := RedactGitOutput("fatal: unable to access '"+value+"/': bad "+password+"ing", args)
+		wantOutput := "fatal: unable to access '" + want + "/': bad " + password + "ing"
+		if len(password) >= minSecretLen {
+			wantOutput = "fatal: unable to access '" + want + "/': bad REDACTEDing"
+		}
+		if got != wantOutput {
+			t.Errorf("%s: RedactGitOutput = %q, want %q", name, got, wantOutput)
+		}
+	}
+	if got := RedactURL("https://host/p@v1"); got != "https://REDACTED@v1" {
+		t.Errorf("at in the path: RedactURL = %q, want it over-masked", got)
+	}
+
 	// A URL that names no repository ends up in the parse error.
 	_, err := ParseLocator("https://" + token + "@example.invalid")
 	if err == nil || strings.Contains(err.Error(), token) {
 		t.Errorf("ParseLocator error = %v, want a refusal without the token", err)
+	}
+}
+
+// Output that holds two URLs keeps them apart, and a short or empty part of a
+// URL in args never rewrites unrelated text.
+func TestRedactGitOutputKeepsURLsAndOrdinaryTextApart(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		args     []string
+		in, want string
+	}{
+		"two credentialed URLs": {
+			nil,
+			"from https://a:one@first/x to https://b:two@second/y done",
+			"from https://REDACTED@first/x to https://REDACTED@second/y done",
+		},
+		"a plain URL then a credentialed one": {
+			nil,
+			"see https://first/x then https://b:two@second/y",
+			"see https://first/x then https://REDACTED@second/y",
+		},
+		"two URLs in args": {
+			[]string{"push", "https://u:se/cret1@first/x", "https://u:se?cret2@second/y"},
+			"'https://u:se/cret1@first/x' and 'https://u:se?cret2@second/y'",
+			"'https://REDACTED@first/x' and 'https://REDACTED@second/y'",
+		},
+		"an at inside the password": {
+			[]string{"clone", "https://user:ab@cd/ef@host/x"},
+			"'https://user:ab@cd/ef@host/x'",
+			"'https://REDACTED@host/x'",
+		},
+		"short password": {
+			[]string{"clone", "https://u:e@host/x"},
+			"fatal: the remote end hung up",
+			"fatal: the remote end hung up",
+		},
+		"empty password": {
+			[]string{"clone", "https://git:@host/x"},
+			"git: fatal",
+			"git: fatal",
+		},
+		"ordinary URL": {
+			[]string{"clone", "https://host/o/x.git"},
+			"unable to access 'https://host/o/x.git/'",
+			"unable to access 'https://host/o/x.git/'",
+		},
+		"scp address": {
+			[]string{"clone", "git@host:o/x.git"},
+			"git@host: Permission denied for git@host:o/x.git",
+			"git@host: Permission denied for git@host:o/x.git",
+		},
+	} {
+		if got := RedactGitOutput(tc.in, tc.args); got != tc.want {
+			t.Errorf("%s: RedactGitOutput = %q, want %q", name, got, tc.want)
+		}
 	}
 }

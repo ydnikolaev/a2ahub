@@ -1341,7 +1341,7 @@ func (c *DisconnectCommand) ConnectedRef(target string) (space.Ref, bool) {
 func (c *DisconnectCommand) RemoveConnected(ctx context.Context, target string, stdio IO) (ref space.Ref, found bool, code int) {
 	cfg, err := loadProjectConfigIfPresent(c.loadProjectConfig, c.projectConfigPath)
 	if err != nil {
-		return space.Ref{}, false, spaceRefuse(stdio, "disconnect "+target+": read "+c.projectConfigPath+" (nothing was removed)", err.Error(),
+		return space.Ref{}, false, spaceRefuse(stdio, "disconnect "+host.RedactURL(target)+": read "+c.projectConfigPath+" (nothing was removed)", err.Error(),
 			"fix the entry the error names in "+c.projectConfigPath+", then re-run the command")
 	}
 	machine, _ := c.loadMachineConfig(c.machineConfigPath)

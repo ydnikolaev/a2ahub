@@ -68,6 +68,9 @@ func (c *SpaceCommand) runDelete(ctx context.Context, args []string, stdio IO) i
 		_, _ = fmt.Fprintln(stdio.Stderr, spaceDeleteUsage)
 		return 2
 	}
+	if code := spaceRefuseAddress(stdio, "space delete", spaceID); code != 0 {
+		return code
+	}
 	if !*localFlag {
 		_, _ = fmt.Fprintln(stdio.Stderr, "space delete: only a local space can be deleted — a GitHub space is deleted on GitHub; pass --local")
 		_, _ = fmt.Fprintln(stdio.Stderr, spaceDeleteUsage)
