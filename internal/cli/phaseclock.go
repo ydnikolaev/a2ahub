@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"sort"
@@ -126,6 +127,19 @@ func (p *phaseClock) Record(label string, d time.Duration) {
 	}
 	p.spent[label] += d
 	p.start = p.start.Add(-d)
+}
+
+// hold keeps the run's stderr back until the table is written, so a failed or
+// refused run ends on its reason and not on TOTAL: `defer clock.hold(...)()`.
+// requested is read when the run ends: a verb may learn it after that line.
+func (p *phaseClock) hold(stdio *IO, requested *bool) func() {
+	said := &bytes.Buffer{}
+	out := stdio.Stderr
+	stdio.Stderr = said
+	return func() {
+		p.report(out, *requested)
+		_, _ = out.Write(said.Bytes())
+	}
 }
 
 // report writes the breakdown to w when asked, or unasked when the run was
