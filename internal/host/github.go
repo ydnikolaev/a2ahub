@@ -103,7 +103,7 @@ func (gitOps) PushBranch(ctx context.Context, req PushBranchRequest) (PushBranch
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		detail := strings.TrimSpace(stderr.String())
+		detail := RedactGitOutput(strings.TrimSpace(stderr.String()), args)
 		if pushForbidden(detail) {
 			return PushBranchResult{}, &Error{
 				Op:    op,
@@ -137,7 +137,7 @@ func (gitOps) ReadRemoteBranch(ctx context.Context, req RemoteBranchRequest) (Re
 	if err := cmd.Run(); err != nil {
 		return RemoteBranchHead{}, &Error{
 			Op: op, Input: req.Branch,
-			Err: fmt.Errorf("%w: %s", ErrPushRejected, strings.TrimSpace(stderr.String())),
+			Err: fmt.Errorf("%w: %s", ErrPushRejected, RedactGitOutput(strings.TrimSpace(stderr.String()), args)),
 		}
 	}
 	fields := strings.Fields(stdout.String())

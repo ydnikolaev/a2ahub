@@ -309,7 +309,7 @@ func runGitRetryLocked(ctx context.Context, dir string, deadline time.Time, args
 				}
 			}
 			return fmt.Errorf("%w: waited %s for a git lock file to clear (git %v): %w",
-				ErrMirrorLocked, indexLockWaitBudget, args, err)
+				ErrMirrorLocked, indexLockWaitBudget, host.RedactGitArgv(args), err)
 		}
 		select {
 		case <-ctx.Done():
@@ -622,7 +622,7 @@ func runGitOutput(ctx context.Context, dir string, extraEnv []string, args ...st
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %v: %w: %s", args, err, stderr.String())
+		return "", fmt.Errorf("git %v: %w: %s", host.RedactGitArgv(args), err, host.RedactGitOutput(stderr.String(), args))
 	}
 	return string(bytes.TrimSpace(out.Bytes())), nil
 }

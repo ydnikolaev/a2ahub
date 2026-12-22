@@ -48,6 +48,8 @@ type SyncCommand struct {
 	resolveMirror     func(projectRoot string, ref space.Ref, machine space.MachineConfig) string
 	cloneOrFetch      func(ctx context.Context, dir, repoURL string, credential host.Credential) error
 	resolveCredential credentialResolver
+	// openHost asks a space's host whether its mirror needs a credential at all.
+	openHost host.Opener
 	// refreshUpdate is the spec 19 T3(b) consented-network-verb seam: `a2a
 	// sync` is already the consented network verb, so it refreshes the T3
 	// update-check cache synchronously (best-effort — never fails sync).
@@ -95,6 +97,21 @@ func NewSyncCommand(projectConfigPath, machineConfigPath, projectRoot string, pe
 
 // SetCacheDir injects the project's cache directory for the rename heal.
 func (c *SyncCommand) SetCacheDir(dir string) { c.cacheDir = dir }
+
+// SetHostOpener injects the host lookup that spares a space whose host needs no
+// credential the resolution. It is not the heal's probe: there unknown means
+// no, here a URL it cannot open (or no lookup at all) resolves a credential.
+func (c *SyncCommand) SetHostOpener(open host.Opener) { c.openHost = open }
+
+// refreshCredential is mirrorCredential for a host that needs one.
+func (c *SyncCommand) refreshCredential(ctx context.Context, ref space.Ref, machine space.MachineConfig) host.Credential {
+	if c.openHost != nil {
+		if h, _, err := c.openHost(ref.RepoURL); err == nil && !initHostNeedsCredential(h) {
+			return host.Credential{}
+		}
+	}
+	return mirrorCredential(ctx, c.resolveCredential, ref.ID, machine)
+}
 
 // SetHostProbe injects the on-this-machine probe the rename heal requires.
 func (c *SyncCommand) SetHostProbe(onThisMachine func(repoURL string) bool) {
@@ -199,7 +216,7 @@ func (c *SyncCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	for i := range cfg.Spaces {
 		ref := cfg.Spaces[i]
 		dir := c.resolveMirror(c.projectRoot, ref, machine)
-		credential := mirrorCredential(ctx, c.resolveCredential, ref.ID, machine)
+		credential := c.refreshCredential(ctx, ref, machine)
 		fetchErr := c.cloneOrFetch(ctx, dir, ref.RepoURL, credential)
 		// A space renamed with `a2a space rename` now declares a new id and
 		// lists this config's id among its previous ids: bring the config up to

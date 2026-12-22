@@ -1,0 +1,4 @@
+#!/bin/sh
+# A git that fails every call and echoes its argv to stderr.
+for a in "$@"; do printf '%s\n' "$a"; done >&2
+exit 128

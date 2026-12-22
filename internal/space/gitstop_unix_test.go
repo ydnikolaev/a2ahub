@@ -4,6 +4,7 @@ package space
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"os"
 	"os/exec"
@@ -35,15 +36,47 @@ func waitForFile(t *testing.T, path string, bound time.Duration) {
 	}
 }
 
-// installGitShim writes script as `git` first on PATH. The caller must not be
-// parallel: PATH is process-wide.
-func installGitShim(t *testing.T, script string) {
+// installGitShim writes script as `git` first on PATH and returns the shim's
+// directory. The caller must not be parallel: PATH is process-wide.
+func installGitShim(t *testing.T, script string) string {
 	t.Helper()
 	shimDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write git shim: %v", err)
 	}
 	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return shimDir
+}
+
+// A failed clone or fetch puts git's argv and stderr into the error, which
+// reaches terminals, transcripts and logs. Neither may carry the credential.
+// The shim fails every call and echoes its argv to stderr, as git's own tracing
+// would.
+func TestAFailedCloneOrFetchNeverPrintsTheCredential(t *testing.T) {
+	// reason: t.Setenv (PATH) cannot run in a parallel test.
+	shimDir := installGitShim(t, "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done >&2\nexit 128\n")
+	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + gitShimToken))
+
+	for _, verb := range []string{"clone", "fetch"} {
+		dest := filepath.Join(shimDir, verb)
+		if verb == "fetch" {
+			if err := os.MkdirAll(filepath.Join(dest, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := CloneOrFetch(context.Background(), dest, "https://example.invalid/o/r", host.Credential{Token: gitShimToken})
+		if err == nil {
+			t.Fatalf("%s: CloneOrFetch succeeded against a failing git", verb)
+		}
+		for _, secret := range []string{gitShimToken, encoded} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("%s: the error carries the credential:\n%s", verb, err)
+			}
+		}
+		if !strings.Contains(err.Error(), verb) {
+			t.Errorf("%s: the error does not name the subcommand:\n%s", verb, err)
+		}
+	}
 }
 
 // TestRunGitOutputStopsGitWithSIGTERM is fb-20261204-1f37b6's root cause: a

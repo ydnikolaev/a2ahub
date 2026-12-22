@@ -1,7 +1,11 @@
 package host
 
 import (
+	"context"
 	"encoding/base64"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,6 +49,80 @@ func TestGitAuthArgsCarriesTheTokenOnlyInAPerInvocationOverride(t *testing.T) {
 	for _, arg := range got {
 		if strings.Contains(arg, token) && !strings.HasPrefix(arg, prefix) {
 			t.Fatalf("arg %q carries the raw token outside the encoded header", arg)
+		}
+	}
+}
+
+// The renderer keeps an argv and git's own output readable while the
+// credential GitAuthArgs put there stays out of both.
+func TestRedactGitKeepsTheCredentialOutOfArgvAndOutput(t *testing.T) {
+	t.Parallel()
+
+	const token = "TEST-REDACT-CREDENTIAL-DO-NOT-SHIP"
+	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+	auth := func() []string { return GitAuthArgs(Credential{Token: token}) }
+	const answer = "fatal: repository not found"
+
+	for name, args := range map[string][]string{
+		"clone":          append(auth(), "clone", "https://example.invalid/o/r", "/tmp/m"),
+		"after -C":       append(append([]string{"-C", "/tmp/m"}, auth()...), "fetch", "origin"),
+		"url scoped key": {"-c", "http.https://example.invalid/.ExtraHeader=AUTHORIZATION: basic " + encoded, "push", "origin"},
+		"joined flag":    {"--config=http.extraheader=AUTHORIZATION: basic " + encoded, "clone"},
+	} {
+		before := slices.Clone(args)
+		shown := strings.Join(RedactGitArgv(args), " ")
+		output := RedactGitOutput("trace: "+strings.Join(args, " ")+"\nsent "+encoded+" for "+token+"\n"+answer, args)
+		for _, secret := range []string{token, encoded} {
+			if strings.Contains(shown, secret) || strings.Contains(output, secret) {
+				t.Errorf("%s: the credential is still shown:\n%s\n%s", name, shown, output)
+			}
+		}
+		for _, arg := range args {
+			if !strings.Contains(arg, encoded) && !strings.Contains(shown, arg) {
+				t.Errorf("%s: %q is gone from %q", name, arg, shown)
+			}
+		}
+		if !strings.Contains(output, answer) {
+			t.Errorf("%s: git's answer is gone from %q", name, output)
+		}
+		if !slices.Equal(args, before) {
+			t.Errorf("%s: rendering changed the argv git runs with", name)
+		}
+	}
+
+	if got := RedactGitOutput("> Authorization: Basic c2VjcmV0", nil); strings.Contains(got, "c2VjcmV0") {
+		t.Errorf("a header the argv did not carry is still shown: %q", got)
+	}
+}
+
+// A refused push or remote read puts git's stderr into the error.
+func TestAFailedPushOrRemoteReadNeverPrintsTheCredential(t *testing.T) {
+	// reason: t.Setenv (PATH) cannot run in a parallel test.
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shimDir := filepath.Join(wd, "testdata", "failing-git")
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	const token = "TEST-REDACT-CREDENTIAL-DO-NOT-SHIP"
+	encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+	credential := Credential{Token: token}
+	_, pushErr := (gitOps{}).PushBranch(context.Background(), PushBranchRequest{
+		RepoDir: shimDir, LocalRef: "HEAD", Branch: "b", RemoteURL: "https://example.invalid/o/r", Credential: credential,
+	})
+	_, readErr := (gitOps{}).ReadRemoteBranch(context.Background(), RemoteBranchRequest{
+		RepoDir: shimDir, Branch: "b", RemoteURL: "https://example.invalid/o/r", Credential: credential,
+	})
+	for name, err := range map[string]error{"push": pushErr, "ls-remote": readErr} {
+		if err == nil {
+			t.Fatalf("%s: succeeded against a failing git", name)
+		}
+		if strings.Contains(err.Error(), token) || strings.Contains(err.Error(), encoded) {
+			t.Errorf("%s: the error carries the credential:\n%s", name, err)
+		}
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: the error does not name the subcommand:\n%s", name, err)
 		}
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
 	"github.com/ydnikolaev/a2ahub/internal/datapackage"
 	"github.com/ydnikolaev/a2ahub/internal/fold"
+	"github.com/ydnikolaev/a2ahub/internal/host"
 	"github.com/ydnikolaev/a2ahub/internal/pendency"
 	"github.com/ydnikolaev/a2ahub/internal/provenance"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -1977,7 +1978,7 @@ func runGitOutput(ctx context.Context, dir string, args ...string) (string, erro
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("cache: git %v: %w: %s", args, err, stderr.String())
+		return "", fmt.Errorf("cache: git %v: %w: %s", host.RedactGitArgv(args), err, host.RedactGitOutput(stderr.String(), args))
 	}
 	return out.String(), nil
 }

@@ -371,6 +371,7 @@ func buildCommands() map[string]command {
 		cmd.SetAvatarRefresher(refreshAvatars)
 		cmd.SetCacheDir(cacheDirOf(p))
 		openHost := newHostOpenerAt(p, "")
+		cmd.SetHostOpener(openHost)
 		cmd.SetHostProbe(func(repoURL string) bool {
 			h, _, err := openHost(repoURL)
 			return err == nil && h.Capabilities().OnThisMachine
@@ -789,14 +790,7 @@ func buildStore(_ context.Context, p paths) (*cache.Store, error) {
 }
 
 // lazyReadCredential is the Store's mirror-refresh credential source, called
-// only at the moment a fetch runs. It has resolveWriteCredential's shape for
-// the read side: the space's host is opened first (no network: a GitHub host is
-// built statically, a path is probed with one local git call) and a host whose
-// declared Capabilities().NeedsCredential is false (a space on this machine)
-// gets the empty credential, so `gh auth token` never runs for it. Every other
-// space, and any space whose host cannot be opened, resolves exactly as the
-// eager read side did (readCredential: env token, machine-config reference, then
-// the machine's GitHub CLI login, an unresolvable one degrading to empty).
+// only at the moment a fetch runs: readCredential for a space known by id.
 func lazyReadCredential(p paths, cfg space.ProjectConfig, machine space.MachineConfig) func(context.Context, string) host.Credential {
 	open := newHostOpenerAt(p, cfg.System)
 	urls := make(map[string]string, len(cfg.Spaces))
@@ -804,10 +798,7 @@ func lazyReadCredential(p paths, cfg space.ProjectConfig, machine space.MachineC
 		urls[ref.ID] = ref.RepoURL
 	}
 	return func(ctx context.Context, spaceID string) host.Credential {
-		if h, _, err := open(urls[spaceID]); err == nil && !h.Capabilities().NeedsCredential {
-			return host.Credential{}
-		}
-		return readCredential(ctx, spaceID, machine)
+		return readCredential(ctx, open, space.Ref{ID: spaceID, RepoURL: urls[spaceID]}, machine)
 	}
 }
 
@@ -1639,7 +1630,7 @@ func buildLifecycleDepsForRef(ctx context.Context, p paths, cfg space.ProjectCon
 	// write-time question into every read.
 	var baseBranch string
 	if syncMirror {
-		if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, ref.ID, machine)); err != nil {
+		if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, newHostOpenerFor(cfg.System), ref, machine)); err != nil {
 			return lifecycleDeps{}, failf(stderr, "a2a: mirror sync failed: %v", err)
 		}
 		resolved, err := space.ResolveBaseBranch(ctx, mirrorDir)
@@ -1772,7 +1763,7 @@ func lookupRefresher(cfg space.ProjectConfig, machine space.MachineConfig, proje
 		return cache.FetchMirrorsForLookup(ctx, cfg.Spaces, func(ref space.Ref) string {
 			return space.ResolveMirrorLocation(projectRoot, ref, machine)
 		}, func(r space.Ref) host.Credential {
-			return readCredential(ctx, r.ID, machine)
+			return readCredential(ctx, newHostOpenerFor(cfg.System), r, machine)
 		})
 	}
 }
@@ -1941,7 +1932,7 @@ func runSubmit(args []string, stdout, stderr io.Writer) int {
 		return failf(stderr, "a2a submit: the local mirror's space manifest is unreadable: %v", localErr)
 	}
 
-	if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, ref.ID, machine)); err != nil {
+	if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, newHostOpenerFor(cfg.System), ref, machine)); err != nil {
 		return failf(stderr, "a2a submit: mirror sync failed: %v", err)
 	}
 	// Derived from the mirror's own refs/remotes/origin/HEAD, just fetched
@@ -2291,7 +2282,7 @@ func wireSpaceWrite(ctx context.Context, cmd *cli.SpaceCommand, verb string, arg
 		return fmt.Errorf("%s: unreadable machine config (%s): %w", prefix, p.machineConfig, err)
 	}
 	mirrorDir := space.ResolveMirrorLocation(p.projectRoot, ref, machine)
-	if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, ref.ID, machine)); err != nil {
+	if err := space.CloneOrFetch(ctx, mirrorDir, ref.RepoURL, readCredential(ctx, newHostOpenerFor(cfg.System), ref, machine)); err != nil {
 		return fmt.Errorf("%s: mirror sync failed: %w", prefix, err)
 	}
 	// Derived from the mirror's own refs/remotes/origin/HEAD, just fetched
@@ -2540,7 +2531,12 @@ func resolveWriteCredential(ctx context.Context, h host.Host, wanted bool, space
 	return resolveCredential(ctx, spaceID, machine)
 }
 
-// readCredential is resolveCredential for a MIRROR REFRESH: same precedence,
+// readCredential is the one credential source for a MIRROR REFRESH, ahead of a
+// read or a write. The space's host is asked first (no network: a GitHub host
+// is built statically, a path is probed with one local git call): one that
+// declares no NeedsCredential (a space on this machine) gets the empty
+// credential, so `gh auth token` never runs for it. Every other space, and one
+// whose host cannot be opened, resolves with resolveCredential's precedence,
 // but an unresolvable credential yields the empty one instead of an error.
 //
 // Every read verb in this binary works today against a public space with no
@@ -2552,8 +2548,11 @@ func resolveWriteCredential(ctx context.Context, h host.Host, wanted bool, space
 // Every write path keeps going through resolveWriteCredential and keeps failing
 // loudly where its host needs a credential — a write with no credential cannot succeed, and pretending otherwise would
 // only move the error somewhere less informative.
-func readCredential(ctx context.Context, spaceID string, machine space.MachineConfig) host.Credential {
-	credential, err := resolveCredential(ctx, spaceID, machine)
+func readCredential(ctx context.Context, open host.Opener, ref space.Ref, machine space.MachineConfig) host.Credential {
+	if h, _, err := open(ref.RepoURL); err == nil && !h.Capabilities().NeedsCredential {
+		return host.Credential{}
+	}
+	credential, err := resolveCredential(ctx, ref.ID, machine)
 	if err != nil {
 		return host.Credential{}
 	}
