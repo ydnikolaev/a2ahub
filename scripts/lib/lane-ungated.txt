@@ -114,7 +114,10 @@ docs/status.md
 
 # devkit's autopilot file: the plan, the questions and the log a session keeps
 # while the owner is away. A person and the CTO session read it, never a gate.
+# The folder holds the dated copy the meetbag skill archives each time autopilot
+# ends.
 docs/meetbag.md
+docs/meetbag/**
 
 # devkit's backlog store (the render wrote its readme in wave 4; the open rows of
 # docs/backlog.md and docs/validator-backlog.md are filed there by `devkit migrate
