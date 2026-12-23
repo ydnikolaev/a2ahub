@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/cache"
+	"github.com/ydnikolaev/a2ahub/internal/statefile"
 )
 
 type mutableNotificationSource struct {
@@ -431,7 +432,7 @@ func TestDeliveryRejectsInvalidStateAndSupportsPartialLeaseAck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("statePath: %v", err)
 	}
-	if err := writeJSON(path, deliveryState{
+	if err := statefile.Write(path, deliveryState{
 		Schema: SchemaVersion, Channel: ChannelVSCode, Consumer: "mismatch",
 		Projects: map[string]*projectState{},
 	}); err != nil {
@@ -457,8 +458,8 @@ func TestRouteLedgerPrunesOldestEntriesAtBound(t *testing.T) {
 		t.Fatalf("saveRoutes: %v", err)
 	}
 	var ledger routeLedger
-	if err := readJSON(path, &ledger); err != nil {
-		t.Fatalf("readJSON: %v", err)
+	if err := statefile.Read(path, &ledger); err != nil {
+		t.Fatalf("statefile.Read: %v", err)
 	}
 	if len(ledger.Routes) != 1024 {
 		t.Fatalf("route count = %d, want 1024", len(ledger.Routes))

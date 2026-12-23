@@ -1,4 +1,6 @@
-package notification
+// Package statefile keeps the local notification state files: a bounded JSON
+// read, an atomic owner-only write and a token-checked advisory lock.
+package statefile
 
 import (
 	"context"
@@ -16,15 +18,17 @@ const (
 	staleLockAge  = 3 * time.Second
 )
 
-func readJSON(path string, dst any) error {
+// Read decodes the JSON file at path into dst and refuses an oversized one. A
+// missing file stays os.ErrNotExist under errors.Is.
+func Read(path string, dst any) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
 	if err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	if len(raw) > maxStateBytes {
 		return fmt.Errorf("notification state %s exceeds %d bytes", path, maxStateBytes)
@@ -35,44 +39,51 @@ func readJSON(path string, dst any) error {
 	return nil
 }
 
-func writeJSON(path string, value any) error {
+// Write replaces the file at path with value as indented JSON, through a
+// temporary file in the same directory, so a reader never sees half of it.
+func Write(path string, value any) error {
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	raw = append(raw, '\n')
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	tmp, err := os.CreateTemp(dir, ".state-*.tmp")
 	if err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	tmpPath := tmp.Name()
 	defer func() { _ = os.Remove(tmpPath) }()
 	if err := tmp.Chmod(0o600); err != nil {
 		_ = tmp.Close()
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	if _, err := tmp.Write(raw); err != nil {
 		_ = tmp.Close()
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
-	return os.Rename(tmpPath, path)
+	if err := os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("notification state: %w", err)
+	}
+	return nil
 }
 
-func withFileLock(ctx context.Context, path string, fn func() error) error {
+// WithLock runs fn while holding the advisory lock of the file at path and
+// returns fn's own error unchanged.
+func WithLock(ctx context.Context, path string, fn func() error) error {
 	lock := path + ".lock"
 	if err := os.MkdirAll(filepath.Dir(lock), 0o700); err != nil {
-		return err
+		return fmt.Errorf("notification state: %w", err)
 	}
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
@@ -92,13 +103,13 @@ func withFileLock(ctx context.Context, path string, fn func() error) error {
 		// it; a concurrent reaper losing the remove race simply retries.
 		if info, statErr := os.Stat(lock); statErr == nil && time.Since(info.ModTime()) > staleLockAge {
 			if removeErr := os.Remove(lock); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-				return removeErr
+				return fmt.Errorf("notification state: %w", removeErr)
 			}
 			continue
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("notification state: %w", ctx.Err())
 		case <-timeout.C:
 			return fmt.Errorf("notification state busy: %s", path)
 		case <-ticker.C:
@@ -123,12 +134,12 @@ func withFileLock(ctx context.Context, path string, fn func() error) error {
 func createFileLock(path string) (string, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("notification state lock: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := f.WriteString(token); err != nil {
-		return "", err
+		return "", fmt.Errorf("notification state lock: %w", err)
 	}
 	return token, nil
 }
@@ -146,7 +157,7 @@ func releaseFileLock(path, token string) error {
 			// nothing to do.
 			return nil
 		}
-		return err
+		return fmt.Errorf("notification state lock: %w", err)
 	}
 	if string(raw) != token {
 		// Not ours anymore (superseded by a stale takeover) — leave it for
@@ -154,7 +165,7 @@ func releaseFileLock(path, token string) error {
 		return nil
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return fmt.Errorf("notification state lock: %w", err)
 	}
 	return nil
 }

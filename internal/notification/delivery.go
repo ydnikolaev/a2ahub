@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ydnikolaev/a2ahub/internal/artifact"
+	"github.com/ydnikolaev/a2ahub/internal/statefile"
 )
 
 const (
@@ -57,7 +58,7 @@ type DeliveryStore struct {
 //
 // That is NOT a safe assumption (computed-not-listed-2026-08 P6 US-3): a
 // missing state file and a NEVER-created one are indistinguishable to
-// Claim's own baseline logic below (readJSON's os.ErrNotExist is swallowed
+// Claim's own baseline logic below (statefile.Read's os.ErrNotExist is swallowed
 // either way, "The first read establishes the no-history baseline"), so
 // wiping this root after a pending notification was recorded but not yet
 // Ack'd re-baselines it as already-seen on the next Claim and SILENTLY
@@ -96,12 +97,12 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel Channel, consumer, pr
 		return ClaimResult{}, err
 	}
 	result := ClaimResult{Entries: []Entry{}}
-	err = withFileLock(ctx, path, func() error {
+	err = statefile.WithLock(ctx, path, func() error {
 		state := deliveryState{
 			Schema: SchemaVersion, Channel: channel, Consumer: consumer,
 			Projects: map[string]*projectState{}, Completed: map[string][]string{},
 		}
-		if err := readJSON(path, &state); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := statefile.Read(path, &state); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		if state.Schema != SchemaVersion || state.Channel != channel || state.Consumer != consumer {
@@ -133,7 +134,7 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel Channel, consumer, pr
 				project.Seen[entry.EntryID] = true
 			}
 			project.Baselined = true
-			return writeJSON(path, state)
+			return statefile.Write(path, state)
 		}
 
 		if state.Lease != nil && state.Lease.ExpiresAt.After(s.Now()) {
@@ -168,7 +169,7 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel Channel, consumer, pr
 			ids = ids[:limit]
 		}
 		if len(ids) == 0 {
-			return writeJSON(path, state)
+			return statefile.Write(path, state)
 		}
 		nonce, err := s.Mint()
 		if err != nil {
@@ -187,7 +188,7 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel Channel, consumer, pr
 			Token: token, ConsumerID: consumer, Channel: channel,
 			ProjectID: projectID, ExpiresAt: expires,
 		}
-		return writeJSON(path, state)
+		return statefile.Write(path, state)
 	})
 	return result, err
 }
@@ -200,9 +201,9 @@ func (s *DeliveryStore) Ack(ctx context.Context, token string, entryIDs []string
 	}
 	path := filepath.Join(s.Root, "delivery", string(channel), consumerHash+".json")
 	result := AckResult{Acked: []string{}, AlreadyAcked: []string{}}
-	err = withFileLock(ctx, path, func() error {
+	err = statefile.WithLock(ctx, path, func() error {
 		var state deliveryState
-		if err := readJSON(path, &state); err != nil {
+		if err := statefile.Read(path, &state); err != nil {
 			return err
 		}
 		if state.Lease == nil || state.Lease.Token != token {
@@ -268,7 +269,7 @@ func (s *DeliveryStore) Ack(ctx context.Context, token string, entryIDs []string
 			}
 			state.Lease = nil
 		}
-		return writeJSON(path, state)
+		return statefile.Write(path, state)
 	})
 	return result, err
 }
