@@ -3,6 +3,7 @@ package childsources
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -170,7 +171,7 @@ func undeclared(module fs.FS, names []string) (missing []string, spawning int, e
 		}
 		raw, err := fs.ReadFile(module, name)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("read %s: %w", name, err)
 		}
 		dir := path.Dir(name)
 		spawns[dir] = spawns[dir] || goChild.Match(raw)
