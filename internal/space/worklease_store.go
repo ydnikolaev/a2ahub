@@ -68,9 +68,10 @@ func WithWorkLeaseClock(clock workreport.Clock) WorkLeaseStoreOption {
 // the directory opened by the constructor even if its pathname is replaced.
 // WorkLeaseStore is part of the public package API.
 type WorkLeaseStore struct {
-	root        *os.Root
-	randomToken func() (string, error)
-	clock       workreport.Clock
+	root                        *os.Root
+	randomToken                 func() (string, error)
+	clock                       workreport.Clock
+	maxEntries, maxListingBytes int // listing bounds, lowered by tests
 }
 
 // NewWorkLeaseStore opens cacheRoot and creates its private work-leases
@@ -147,13 +148,12 @@ func NewWorkLeaseStore(cacheRoot string, options ...WorkLeaseStoreOption) (*Work
 		_ = leaseRoot.Close() // reason: the invalid capability is never returned
 		return nil, fmt.Errorf("%w: work-leases changed while opening", workreport.ErrInvalidLease)
 	}
-	closeCache = true
 	if err := cache.Close(); err != nil {
 		_ = leaseRoot.Close() // reason: preserve the cache close error while releasing the child capability
 		return nil, fmt.Errorf("space: close cache root: %w", err)
 	}
 	closeCache = false
-	return &WorkLeaseStore{root: leaseRoot, randomToken: workLeaseRandomToken, clock: config.clock}, nil
+	return &WorkLeaseStore{root: leaseRoot, randomToken: workLeaseRandomToken, clock: config.clock, maxEntries: maximumWorkLeaseEntries, maxListingBytes: maximumWorkLeaseListingBytes}, nil
 }
 
 func ensureWorkLeaseDirectory(root *os.Root) error {
@@ -309,19 +309,19 @@ func (s *WorkLeaseStore) listStoredWorkLeases(ctx context.Context) ([]workreport
 	defer func() {
 		_ = directory.Close() // reason: preserve the listing/read error
 	}()
-	entries, err := directory.ReadDir(maximumWorkLeaseEntries + 1)
+	entries, err := directory.ReadDir(s.maxEntries + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("space: list work leases: %w", err)
 	}
-	if len(entries) > maximumWorkLeaseEntries {
-		return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, maximumWorkLeaseEntries)
+	if len(entries) > s.maxEntries {
+		return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, s.maxEntries)
 	}
 	more, readErr := directory.ReadDir(1)
 	if readErr != nil && !errors.Is(readErr, io.EOF) {
 		return nil, fmt.Errorf("space: finish work lease listing: %w", readErr)
 	}
 	if len(more) != 0 {
-		return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, maximumWorkLeaseEntries)
+		return nil, fmt.Errorf("%w: more than %d directory entries", ErrWorkLeaseEnumerationLimit, s.maxEntries)
 	}
 
 	listingBytes := 0
@@ -333,8 +333,8 @@ func (s *WorkLeaseStore) listStoredWorkLeases(ctx context.Context) ([]workreport
 		}
 		name := entry.Name()
 		listingBytes += len(name)
-		if listingBytes > maximumWorkLeaseListingBytes {
-			return nil, fmt.Errorf("%w: directory names exceed %d bytes", ErrWorkLeaseEnumerationLimit, maximumWorkLeaseListingBytes)
+		if listingBytes > s.maxListingBytes {
+			return nil, fmt.Errorf("%w: directory names exceed %d bytes", ErrWorkLeaseEnumerationLimit, s.maxListingBytes)
 		}
 
 		key, kind := classifyWorkLeaseEntry(name)
