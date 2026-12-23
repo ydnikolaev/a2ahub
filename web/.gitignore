@@ -1,5 +1,6 @@
 # Astro / Node build artifacts — never committed
-node_modules/
+# No trailing slash: `kit-tree-prepare` (mk/web.mk) makes it a symlink, which `node_modules/` does not match.
+node_modules
 dist/
 .astro/
 playwright-report/

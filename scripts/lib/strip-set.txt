@@ -126,6 +126,9 @@ scripts/tests/check_projection_logs_test.sh
 # PRIVATE with what it reads: config/ and scripts/kit/ are both stripped, so a public checkout has nothing to ask.
 scripts/tests/check_map_scripts_boundary_test.sh
 
+# The teeth of kit-tree-prepare and of the web gates' empty-install answer. PRIVATE with what it reads: mk/ is stripped.
+scripts/tests/web_tree_prepare_test.sh
+
 # computed-not-listed-2026-08 P2's two import-boundary gates, PRIVATE for the
 # reason the header above gives about evidence rather than about the gate.
 #

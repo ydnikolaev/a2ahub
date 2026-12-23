@@ -47,6 +47,11 @@ git -C "$SRC" -c user.name=t -c user.email=t@example.invalid commit -q -m seed
 # What the container's own cache would hold before the sync: it must survive it.
 printf 'warm\n' > "$COPY/.a2a/warm"
 
+# A tree `kit-tree-prepare` served holds web/node_modules as a LINK to a host path (mk/web.mk). An exclude with a
+# trailing slash matches only a directory, so the link would replace the container's own install in the copy.
+mkdir -p "$SRC/web" "$COPY/web/node_modules/linux-only" "$TMP/host-install"
+ln -s "$TMP/host-install" "$SRC/web/node_modules"
+
 # The entrypoint provisions after the sync (module cache, toolchain banner); none of that is
 # under test, so go and node answer and do nothing.
 printf '#!/usr/bin/env bash\n[ "${1:-}" = version ] && echo "go version go0 test/test"\nexit 0\n' > "$BIN/go"
@@ -65,5 +70,7 @@ cmp -s "$SRC/.a2a/config.yaml" "$COPY/.a2a/config.yaml" || fail "the synced .a2a
 [ ! -e "$COPY/.a2a/cache" ] || fail "the untracked .a2a/cache must stay out of the copy"
 [ ! -e "$COPY/.a2a/tools" ] || fail "the untracked .a2a/tools must stay out of the copy"
 [ -f "$COPY/.a2a/warm" ] || fail "a cache already in the copy's .a2a/ must survive the sync and the clean"
+[ ! -L "$COPY/web/node_modules" ] && [ -d "$COPY/web/node_modules/linux-only" ] ||
+  fail "a linked web/node_modules in the source must stay out of the copy: the container's own install was replaced"
 
 echo "ci-parity-entrypoint-excludes-test: PASS"

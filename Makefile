@@ -206,8 +206,9 @@ scoped-test: ## Scoped race test through the owned environment. PKG=./internal/c
 # lane-inputs:
 #   skill/**
 web-dist-check: ## The site built from the skill, with its unit suite and budgets. A skill edit's share of the web gate.
-	@if [ ! -d web/node_modules ]; then \
+	@if [ -z "$$(ls -A web/node_modules/ 2>/dev/null)" ]; then \
 	  bash scripts/lib/gate-lib.sh --unmeasured "web-dist-check: web/node_modules is absent, so NOTHING was measured — not the build, not the budgets. This is NOT a pass. Run 'npm --prefix web ci' and try again."; \
+	  exit $$?; \
 	fi; \
 	npm --prefix web run check
 
@@ -216,8 +217,10 @@ web-dist-check: ## The site built from the skill, with its unit suite and budget
 # lane the repo already HAS gets one declared home the derivation can find —
 # without it, deleting check-convention.md's hand-maintained table would make this
 # lane vanish silently on the repo's second-largest tracked tree.
-# Presence-gated locally on web/node_modules. The drift check runs inside this
-# same web lane; CI invokes both only after its filtered job has installed Node.
+# Presence-gated locally on a FILLED web/node_modules: an empty folder (the e2e
+# container's leftover mount point) is no install, and a link to one is (mk/web.mk
+# makes it in a fresh tree). The refusal stops the recipe. The drift check runs inside
+# this same web lane; CI invokes both only after its filtered job has installed Node.
 # skill/** is web-dist-check's input, not this gate's: see the block above that target.
 # TWO WAYS THIS GATE USED TO NOT MEASURE, AND ONLY ONE OF THEM WAS RED
 # (release-cost-2026-08 P3, and both are named in release-public.md step 8).
@@ -242,8 +245,9 @@ web-dist-check: ## The site built from the skill, with its unit suite and budget
 #   internal/html/template.html
 #   scripts/dashboard-template-drift.sh
 web-quality-check: ## The web stack's own quality gate (npm). NOT part of `make ceiling-check` — run when web/** or ui/** changed.
-	@if [ ! -d web/node_modules ]; then \
+	@if [ -z "$$(ls -A web/node_modules/ 2>/dev/null)" ]; then \
 	  bash scripts/lib/gate-lib.sh --unmeasured "web-quality-check: web/node_modules is absent, so NOTHING was measured — not a11y, not Lighthouse, not the dashboard template drift. This is NOT a pass. Run 'npm --prefix web ci' and try again."; \
+	  exit $$?; \
 	fi; \
 	log=$$(mktemp); rcf=$$(mktemp); \
 	{ npm --prefix web run check:quality; echo $$? >"$$rcf"; } 2>&1 | tee "$$log"; \
