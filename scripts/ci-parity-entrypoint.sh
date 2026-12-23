@@ -56,6 +56,9 @@ trap 'rm -f "$excludes"' EXIT
 # build runs WHILE this sync does, and a file that vanishes mid-transfer makes
 # rsync exit 24; `git clean -ffdx` would drop them from the copy anyway.
 #
+# web/node_modules has no trailing slash: a tree `kit-tree-prepare` served holds it as a LINK
+# (mk/web.mk), which a `dir/` pattern does not match.
+#
 # `.a2a/` is the mixed case: `.a2a/config.yaml` is tracked (the a2a channel config) and the rest
 # of the directory (cache, tools) is not. So the directory is not excluded, its children are,
 # and rsync takes the first rule that matches: the `+` line for the tracked file goes before
@@ -71,7 +74,7 @@ integrations/macos-notifier/.build/
 integrations/macos-notifier/dist/
 integrations/vscode/dist/
 integrations/vscode/node_modules/
-web/node_modules/
+web/node_modules
 web/dist/
 web/.astro/
 web/src/generated/
