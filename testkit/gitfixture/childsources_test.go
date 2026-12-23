@@ -1,5 +1,5 @@
 // size: medium: asks the go command which files it reads, the one authority on it; it writes nothing.
-package childsources
+package gitfixture
 
 import (
 	"errors"
@@ -36,10 +36,10 @@ const listedFiles = `{{if .Module}}{{if .Module.Main}}{{$dir := .Dir}}` +
 func TestSourcesCoverWhatGoReads(t *testing.T) {
 	t.Parallel()
 
-	if err := Declare(moduleRoot); err != nil {
+	if err := DeclareSources(moduleRoot); err != nil {
 		t.Fatal(err)
 	}
-	opened, err := open(os.DirFS(moduleRoot))
+	opened, err := openSources(os.DirFS(moduleRoot))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestSourcesCoverWhatGoReads(t *testing.T) {
 		}
 		checked++
 		if !covered[filepath.ToSlash(rel)] {
-			t.Errorf("the go command reads %s and Declare does not open it: add its top directory to sourceRoots", rel)
+			t.Errorf("the go command reads %s and DeclareSources does not open it: add its top directory to sourceRoots", rel)
 		}
 	}
 	if checked == 0 {
@@ -106,14 +106,14 @@ func TestGoFilesMissesNone(t *testing.T) {
 // goChild matches an argv that starts a go command reading this module.
 var goChild = regexp.MustCompile(`"go",\s*"(?:build|install|list|run|test|vet)"`)
 
-// TestEveryGoChildDeclaresItsSources is the class behind this package: a test
-// package that starts the go command calls Declare, or its result can be
+// TestEveryGoChildDeclaresItsSources is the class behind DeclareSources: a test
+// package that starts the go command calls DeclareSources, or its result can be
 // answered from the cache after the child's sources changed.
 func TestEveryGoChildDeclaresItsSources(t *testing.T) {
 	t.Parallel()
 
 	module := os.DirFS(moduleRoot)
-	opened, err := open(module)
+	opened, err := openSources(module)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestEveryGoChildDeclaresItsSources(t *testing.T) {
 		t.Fatal("found no test package that starts the go command: the pattern matches nothing")
 	}
 	for _, dir := range missing {
-		t.Errorf("%s: a test starts the go command and nothing in the package calls childsources.Declare", dir)
+		t.Errorf("%s: a test starts the go command and nothing in the package calls gitfixture.DeclareSources", dir)
 	}
 }
 
@@ -137,7 +137,7 @@ func TestUndeclaredNamesTheSilentPackage(t *testing.T) {
 	module := fstest.MapFS{
 		"internal/silent/a_test.go":   {Data: []byte(spawn)},
 		"internal/declared/a_test.go": {Data: []byte(spawn)},
-		"internal/declared/b_test.go": {Data: []byte(`childsources.Declare(root)`)},
+		"internal/declared/b_test.go": {Data: []byte(`gitfixture.DeclareSources(root)`)},
 		"internal/quiet/a_test.go":    {Data: []byte(`exec.Command("git", "status")`)},
 	}
 	names := []string{"internal/silent/a_test.go", "internal/declared/a_test.go", "internal/declared/b_test.go", "internal/quiet/a_test.go"}
@@ -150,19 +150,19 @@ func TestUndeclaredNamesTheSilentPackage(t *testing.T) {
 	}
 }
 
-// TestOpenRefusesAMissingRoot: a renamed source root is an error, never a
+// TestOpenSourcesRefusesAMissingRoot: a renamed source root is an error, never a
 // smaller set of inputs.
-func TestOpenRefusesAMissingRoot(t *testing.T) {
+func TestOpenSourcesRefusesAMissingRoot(t *testing.T) {
 	t.Parallel()
 
 	module := fstest.MapFS{"go.mod": {}, "go.sum": {}, "cmd/a2a/main.go": {}}
-	if _, err := open(module); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("open without internal/ = %v, want fs.ErrNotExist", err)
+	if _, err := openSources(module); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("openSources without internal/ = %v, want fs.ErrNotExist", err)
 	}
 }
 
 // undeclared returns the package directories of names whose test files start
-// the go command and never call Declare, and how many start it at all.
+// the go command and never call DeclareSources, and how many start it at all.
 func undeclared(module fs.FS, names []string) (missing []string, spawning int, err error) {
 	spawns, declares := map[string]bool{}, map[string]bool{}
 	for _, name := range names {
@@ -175,7 +175,7 @@ func undeclared(module fs.FS, names []string) (missing []string, spawning int, e
 		}
 		dir := path.Dir(name)
 		spawns[dir] = spawns[dir] || goChild.Match(raw)
-		declares[dir] = declares[dir] || strings.Contains(string(raw), "childsources.Declare(") || dir == "testkit/childsources"
+		declares[dir] = declares[dir] || strings.Contains(string(raw), "gitfixture.DeclareSources(") || dir == "testkit/gitfixture"
 	}
 	for dir, spawn := range spawns {
 		if !spawn {

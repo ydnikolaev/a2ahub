@@ -52,8 +52,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 )
 
 // gitSite is one exec.Command/exec.CommandContext call whose first COMMAND
@@ -295,10 +293,10 @@ func repoRoot(t *testing.T) string {
 // This is filesystem-bound harness code, not a "detection" function — the
 // pure logic under test lives in fn's own body / the functions it delegates
 // to. Which directories hold source, and which hold a cache or a second copy
-// of this repository, is childsources' answer.
+// of this repository, is GoFiles' answer.
 func walkGoFiles(t *testing.T, root string, fn func(relPath, source string)) {
 	t.Helper()
-	files, err := childsources.GoFiles(root)
+	files, err := GoFiles(root)
 	if err != nil {
 		t.Fatalf("hygiene: walk %s: %v", root, err)
 	}

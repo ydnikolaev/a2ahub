@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/operational"
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 type demoFixturePair struct {
@@ -199,7 +199,7 @@ func demoFixtureCatalogue(t *testing.T) map[VocabularyFamily][]string {
 	root := demoFixtureRepoRoot(t)
 	// Built or supplied, the binary is read by a child process: declare its
 	// sources, or a change of the vocabulary leaves this result cached.
-	if err := childsources.Declare(root); err != nil {
+	if err := gitfixture.DeclareSources(root); err != nil {
 		t.Fatal(err)
 	}
 	var command *exec.Cmd

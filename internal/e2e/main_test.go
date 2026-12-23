@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/contract"
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
@@ -23,7 +22,7 @@ var builtBinDir string
 // binDir returns the directory holding the built `a2a`, and first declares
 // the binary's sources as inputs of the running test: the build is a child
 // process, so without this an edit of a package this one does not import
-// leaves the result cached and green (testkit/childsources). It is the one
+// leaves the result cached and green (testkit/gitfixture). It is the one
 // way to the binary, so a run narrowed to a single test declares them too.
 func binDir(tb testing.TB) string {
 	tb.Helper()
@@ -31,7 +30,7 @@ func binDir(tb testing.TB) string {
 	if err != nil {
 		tb.Fatalf("repoRoot: %v", err)
 	}
-	if err := childsources.Declare(root); err != nil {
+	if err := gitfixture.DeclareSources(root); err != nil {
 		tb.Fatal(err)
 	}
 	return builtBinDir

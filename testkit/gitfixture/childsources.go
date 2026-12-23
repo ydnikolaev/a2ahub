@@ -1,5 +1,7 @@
-// Package childsources is the SSOT for making Go's test cache see what a
-// CHILD process of a test reads from this module.
+package gitfixture
+
+// This file is the SSOT for making Go's test cache see what a CHILD process of
+// a test reads from this module.
 //
 // `go test` answers "(cached)" when nothing the test read has changed, and it
 // learns what the test read from a log the test PROCESS writes: every file it
@@ -9,14 +11,13 @@
 // whole binary while its key names only the packages the test imports, and an
 // edit anywhere else leaves it cached and green over a binary nobody ran.
 //
-// Declare closes that gap: the test process itself opens every source the
-// child reads, so each one is an input of the cached result.
+// DeclareSources closes that gap: the test process itself opens every source
+// the child reads, so each one is an input of the cached result.
 //
 // The log starts inside m.Run, so a read made in TestMain before it is not
-// recorded. Call Declare from inside a test, at the point that hands the
+// recorded. Call DeclareSources from inside a test, at the point that hands the
 // child or its output to that test: then a run narrowed by -run or -short
 // declares the sources exactly when it uses them.
-package childsources
 
 import (
 	"fmt"
@@ -51,38 +52,38 @@ var moduleFiles = []string{"go.mod", "go.sum"}
 const suppliedBinaryEnv = "A2A_VERIFY_BINARY"
 
 var (
-	mu       sync.Mutex
-	declared = map[string]error{}
+	sourcesMu     sync.Mutex
+	declaredRoots = map[string]error{}
 )
 
-// Declare records every source under the module root that a child `go build`,
-// `go run` or `go test` reads as an input of the running test. The first call
-// for a root does the work; later ones return its result.
-func Declare(root string) error {
-	mu.Lock()
-	defer mu.Unlock()
-	if err, done := declared[root]; done {
+// DeclareSources records every source under the module root that a child
+// `go build`, `go run` or `go test` reads as an input of the running test. The
+// first call for a root does the work; later ones return its result.
+func DeclareSources(root string) error {
+	sourcesMu.Lock()
+	defer sourcesMu.Unlock()
+	if err, done := declaredRoots[root]; done {
 		return err
 	}
 	os.Getenv(suppliedBinaryEnv)
-	_, err := open(os.DirFS(root))
-	declared[root] = err
+	_, err := openSources(os.DirFS(root))
+	declaredRoots[root] = err
 	return err
 }
 
-// open opens every module file and every file below the source roots, and
-// returns their slash paths. Listing a directory records the names in it, so
-// an added or removed file counts too.
-func open(module fs.FS) ([]string, error) {
+// openSources opens every module file and every file below the source roots,
+// and returns their slash paths. Listing a directory records the names in it,
+// so an added or removed file counts too.
+func openSources(module fs.FS) ([]string, error) {
 	var opened []string
 	touch := func(name string) error {
 		f, err := module.Open(name)
 		if err != nil {
-			return fmt.Errorf("childsources: %w", err)
+			return fmt.Errorf("gitfixture: declare sources: %w", err)
 		}
 		opened = append(opened, name)
 		if err := f.Close(); err != nil {
-			return fmt.Errorf("childsources: close %s: %w", name, err)
+			return fmt.Errorf("gitfixture: close %s: %w", name, err)
 		}
 		return nil
 	}
@@ -99,7 +100,7 @@ func open(module fs.FS) ([]string, error) {
 			return touch(name)
 		})
 		if err != nil {
-			return nil, fmt.Errorf("childsources: walk %s: %w", dir, err)
+			return nil, fmt.Errorf("gitfixture: walk %s: %w", dir, err)
 		}
 	}
 	return opened, nil
@@ -128,7 +129,7 @@ func goFiles(module fs.FS, dirs []string) ([]string, error) {
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("childsources: walk %s: %w", dir, err)
+			return nil, fmt.Errorf("gitfixture: walk %s: %w", dir, err)
 		}
 	}
 	return found, nil

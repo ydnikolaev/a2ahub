@@ -214,7 +214,7 @@ func loadDocGoDeclarations(root string) ([]Declaration, []error) {
 			// a check that walks the FILESYSTEM answering a different
 			// question from one that walks the TRACKED SET — and the first
 			// one in Go rather than in a shell gate. The same prune, with
-			// the same reason, is testkit/childsources.GoFiles' for the scans
+			// the same reason, is testkit/gitfixture.GoFiles' for the scans
 			// that live in tests.
 			//
 			// `.artifacts` holds what the checks write: every run changes it, so

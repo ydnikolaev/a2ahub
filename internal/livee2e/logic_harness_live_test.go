@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/contract"
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 	"github.com/ydnikolaev/a2ahub/testkit/fakegithub"
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 // logicOrg/logicRepo are the local tier's own stand-ins for Config.Org/
@@ -89,7 +89,7 @@ func buildLogicBinary(ctx context.Context, dir string) (string, error) {
 		return "", err
 	}
 	// Every caller is a running test, so the declaration lands in its inputs.
-	if err := childsources.Declare(root); err != nil {
+	if err := gitfixture.DeclareSources(root); err != nil {
 		return "", fmt.Errorf("livee2e: buildLogicBinary: %w", err)
 	}
 	bin := filepath.Join(dir, "a2a")

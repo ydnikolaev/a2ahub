@@ -21,7 +21,7 @@ import (
 	"github.com/ydnikolaev/a2ahub/internal/release"
 	"github.com/ydnikolaev/a2ahub/internal/space"
 	"github.com/ydnikolaev/a2ahub/internal/version"
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 // updateRepoRoot resolves the product repo root from this source file's own
@@ -70,7 +70,7 @@ func updateChildBinary(t *testing.T) string {
 	}
 	// The child is built by a child process: its sources are declared as this
 	// test's inputs, or a change below cmd/a2a leaves the result cached.
-	if err := childsources.Declare(updateRepoRoot(t)); err != nil {
+	if err := gitfixture.DeclareSources(updateRepoRoot(t)); err != nil {
 		t.Fatal(err)
 	}
 	return updateChildBinPath

@@ -28,7 +28,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 // submitRequestSite is one composite literal of type space.SubmitRequest
@@ -112,7 +112,7 @@ func TestEverySubmitRequestCarriesTheWriteFloor(t *testing.T) {
 
 	root := repoRootForFloorScan(t)
 
-	files, err := childsources.GoFiles(root)
+	files, err := gitfixture.GoFiles(root)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}

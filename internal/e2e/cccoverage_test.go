@@ -16,7 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/ydnikolaev/a2ahub/testkit/childsources"
+	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
 // ccCoverageRow is one cc-coverage.yaml row (spec 10 §T5 shape).
@@ -413,7 +413,7 @@ func listPackageTests(root, pkgPath string) listedPackageTests {
 		// Cross-package references retain the Go runner as the authority and
 		// are still batched to one invocation per package. The child reads
 		// that package's sources, so they are declared as this test's inputs.
-		if err := childsources.Declare(root); err != nil {
+		if err := gitfixture.DeclareSources(root); err != nil {
 			result := listedPackageTests{names: make(map[string]struct{}), err: err}
 			testListCache.byPackage[key] = result
 			return result

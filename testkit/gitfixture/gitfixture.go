@@ -65,6 +65,13 @@
 // control matters: an earlier "verification" of the client-side flag counted
 // 0 spawns from a push that was already up-to-date, so receive-pack never
 // ran at all and the zero measured nothing.
+//
+// # A second rule for a test's children: what they read
+//
+// childsources.go holds it. A test that runs the go command on this module
+// calls DeclareSources, or its result can be answered from the cache after the
+// child's sources changed. GoFiles is the same file list for the scans here
+// and elsewhere.
 package gitfixture
 
 import (
