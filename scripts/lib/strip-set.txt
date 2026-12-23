@@ -100,6 +100,9 @@ scripts/check-skill-citations.sh
 # amendment), and private, because the gate it drives is private. Its sibling
 # teeth under scripts/tests/ are ALLOW-listed public because THEIR gates are.
 scripts/tests/check_skill_citations_test.sh
+# The skill's shape gate and its teeth, private like the two above: it runs devkit's judge, which a public checkout lacks.
+scripts/check-skills-shape.sh
+scripts/tests/check_skills_shape_test.sh
 scripts/check-spec-verify-refs.sh
 scripts/check-dashboard-props.sh
 scripts/check-card-content.sh
