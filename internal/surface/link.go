@@ -2,6 +2,7 @@ package surface
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -10,12 +11,12 @@ import (
 type LinkMode string
 
 const (
-	// LinkSymlink means the entry is a relative symlink to the SSOT tree
+	// LinkSymlink means the entry is a relative symlink to the skill tree
 	// (the preferred form — Claude Code documents symlinked skill
 	// directories explicitly).
 	LinkSymlink LinkMode = "symlink"
 	// LinkStub means the entry is a thin stub SKILL.md pointing back at the
-	// SSOT tree — the fallback used where symlinks are unavailable (e.g.
+	// skill tree — the fallback used where symlinks are unavailable (e.g.
 	// Windows without Developer Mode). The runtime fallback IS the
 	// cross-platform mechanism; there is no build-tag branch for it.
 	LinkStub LinkMode = "stub"
@@ -31,168 +32,156 @@ type LinkResult struct {
 	Mode LinkMode
 }
 
+// linkName is the name of the a2ahub entry in every skills folder.
+const linkName = "a2ahub"
+
 // linkMarkerTag is the machine-recognizable marker line a stub SKILL.md
-// carries (checked for presence anywhere in the file, not as a leading
-// prefix — see fileHasMarkerTag). Distinct from cmd_skill.go's
-// skillProvenanceTag: that tag marks an *installed SSOT tree*; this one
-// marks a *link* (a pointer back to the SSOT tree), so a re-link recognizes
-// its own stub without confusing the two kinds of a2ahub-owned target.
+// carries. The front matter must lead that file, so the marker is looked for
+// anywhere in it. Distinct from provenanceTag: that tag marks an installed
+// tree, this one marks a pointer to it.
 const linkMarkerTag = "<!-- a2ahub-skill-link -->"
 
-// symlink is a package-level indirection over os.Symlink so a test can force
-// the fallback path deterministically (simulating a platform/permission
-// error, e.g. Windows without Developer Mode) without needing an actual
-// symlink-hostile filesystem.
-var symlink = os.Symlink
-
-// Link installs a discovery entry for surface s under root:
-// <root>/<s.SkillsHome>/a2ahub, pointing at the installed SSOT tree at
-// <root>/<ssotRel> (normally ".a2ahub/skill"). It first tries a relative
-// symlink; if that fails (platform/permission error) it falls back to a
-// stub SKILL.md carrying valid Agent-Skill frontmatter and a pointer to the
-// SSOT tree's own SKILL.md.
+// Link installs a discovery entry for surface s in the repository at root:
+// <s.SkillsHome>/a2ahub, leading to the copy of the skill at ssotRel. It tries
+// a relative symlink first and falls back to a stub SKILL.md.
 //
-// Ownership probe (mirrors cmd_skill.go's skillTargetState/errSkillForeignTarget
-// gate): an existing target is "ours" when its symlink destination resolves
-// exactly to this repository's SSOT path, or a directory/file carries
-// linkMarkerTag. A
-// foreign target (present, not ours) is refused with ErrForeignLinkTarget
-// and nothing is written, unless force is set. An absent target is always
-// free to create. An authorized target (ours, or force over foreign) is
-// removed first so the result mirrors — no orphaned stale entry.
+// An entry already there is ours when it is a link that leads to the copy or a
+// stub with linkMarkerTag. Anything else is refused with ErrForeignTarget
+// unless force is set, and nothing is written. Every step goes through os.Root,
+// so a skills folder that leads out of the repository is refused too.
 func Link(root string, s Surface, ssotRel string, force bool) (LinkResult, error) {
-	target := filepath.Join(root, s.SkillsHome, "a2ahub")
-	relPath := filepath.Join(s.SkillsHome, "a2ahub")
-
-	exists, owned, err := linkTargetState(root, target, ssotRel)
-	if err != nil {
-		return LinkResult{}, &Error{Op: "Link", Input: target, Err: err}
-	}
-	if exists && !owned && !force {
-		return LinkResult{}, &Error{Op: "Link", Input: target, Err: ErrForeignLinkTarget}
-	}
-	if exists {
-		if rmErr := os.RemoveAll(target); rmErr != nil {
-			return LinkResult{}, &Error{Op: "Link", Input: target, Err: rmErr}
-		}
-	}
-
-	skillsHomeAbs := filepath.Join(root, s.SkillsHome)
-	if mkErr := os.MkdirAll(skillsHomeAbs, 0o755); mkErr != nil {
-		return LinkResult{}, &Error{Op: "Link", Input: skillsHomeAbs, Err: mkErr}
-	}
-
-	ssotAbs := filepath.Join(root, ssotRel)
-	if linkDest, relErr := filepath.Rel(filepath.Dir(target), ssotAbs); relErr == nil {
-		if symErr := symlink(linkDest, target); symErr == nil {
-			return LinkResult{Surface: s, Path: relPath, Mode: LinkSymlink}, nil
-		}
-	}
-
-	// Symlink unavailable (or its relative path could not be computed) —
-	// stub fallback. Only this branch creates target as a directory; the
-	// symlink branch above must never MkdirAll(target) first (that would
-	// make os.Symlink fail with "file exists").
-	if mkErr := os.MkdirAll(target, 0o755); mkErr != nil {
-		return LinkResult{}, &Error{Op: "Link", Input: target, Err: mkErr}
-	}
-	stub := linkStubContent(s, ssotRel)
-	if wErr := os.WriteFile(filepath.Join(target, "SKILL.md"), []byte(stub), 0o644); wErr != nil {
-		return LinkResult{}, &Error{Op: "Link", Input: target, Err: wErr}
-	}
-	return LinkResult{Surface: s, Path: relPath, Mode: LinkStub}, nil
+	return linkWith(root, s, ssotRel, force, nil)
 }
 
-// linkStubContent renders the fallback stub SKILL.md: valid Agent-Skill
-// frontmatter (name + description, so a surface's own skill-loading UI shows
-// something sane) followed by the marker tag and a pointer to the real tree.
-// The path in the description/prose is repo-root-relative (e.g.
-// ".a2ahub/skill/SKILL.md") rather than a relative markdown link, since the
-// correct "../.." depth from <SkillsHome>/a2ahub/SKILL.md back to repo root
-// is surface-specific and this stub must stay simple prose, not a second
-// source of navigation truth.
-func linkStubContent(s Surface, ssotRel string) string {
-	ssotSkillMD := filepath.ToSlash(filepath.Join(ssotRel, "SKILL.md"))
+// linkWith is Link with the call that creates a symlink given; nil is os.Root's.
+func linkWith(root string, s Surface, ssotRel string, force bool, symlink func(dest, name string) error) (LinkResult, error) {
+	entry := filepath.Join(filepath.FromSlash(s.SkillsHome), linkName)
+	fail := func(err error) (LinkResult, error) {
+		return LinkResult{}, &Error{Op: "Link", Input: entry, Err: err}
+	}
+	repo, err := os.OpenRoot(root)
+	if err != nil {
+		return fail(err)
+	}
+	defer func() { _ = repo.Close() }() // reason: read-only handle on a folder
+
+	info, err := repo.Lstat(entry)
+	if err != nil && !absent(err) {
+		return fail(err)
+	}
+	if err == nil {
+		owned := stubPage(repo, entry, info) != ""
+		if info.Mode()&os.ModeSymlink != 0 {
+			owned = leadsTo(repo, entry, ssotRel)
+		}
+		if !owned && !force {
+			return fail(ErrForeignTarget)
+		}
+		if err := repo.RemoveAll(entry); err != nil {
+			return fail(err)
+		}
+	}
+	if err := repo.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
+		return fail(err)
+	}
+	dest, err := filepath.Rel(filepath.Dir(entry), filepath.FromSlash(ssotRel))
+	if err != nil {
+		return fail(err)
+	}
+	stub := linkStub(s.SkillsHome, path.Join(ssotRel, entryFile),
+		" (repo root)", "`a2a skill install` (or `a2a skill link` to retry the symlink)")
+	mode, err := placeLink(repo, entry, dest, stub, symlink)
+	if err != nil {
+		return fail(err)
+	}
+	return LinkResult{Surface: s, Path: entry, Mode: mode}, nil
+}
+
+// placeLink creates the entry name in root: a symlink to dest, or a folder with
+// the stub page where the system refuses to create a link. A nil symlink is
+// root's own.
+func placeLink(root *os.Root, name, dest, stub string, symlink func(dest, name string) error) (LinkMode, error) {
+	if symlink == nil {
+		symlink = root.Symlink
+	}
+	if err := symlink(dest, name); err == nil {
+		return LinkSymlink, nil
+	}
+	if err := writeFileIn(root, filepath.Join(name, entryFile), []byte(stub)); err != nil {
+		return "", err
+	}
+	return LinkStub, nil
+}
+
+// linkStub renders the fallback page: valid Agent-Skill front matter, so an
+// agent's own skill list shows something sane, then the marker and a pointer to
+// the real page. The pointer is prose, not a relative markdown link: the depth
+// from a skills folder back to the tree differs per surface.
+func linkStub(skillsHome, page, where, refresh string) string {
 	return "---\n" +
 		"name: a2ahub\n" +
 		"description: The a2ahub expert skill — pointer only; the real content lives " +
-		"at " + ssotSkillMD + ".\n" +
+		"at " + page + ".\n" +
 		"---\n\n" +
 		linkMarkerTag + "\n" +
 		"# a2ahub (link)\n\n" +
-		"This is a pointer, not the skill content — a symlink from " + s.SkillsHome +
-		"/a2ahub could not be created on this filesystem. Read `" + ssotSkillMD + "` " +
-		"(repo root) for the operating manual; refresh with `a2a skill install` (or " +
-		"`a2a skill link` to retry the symlink).\n"
+		"This is a pointer, not the skill content — a symlink from " + skillsHome +
+		"/a2ahub could not be created on this filesystem. Read `" + page + "`" + where +
+		" for the operating manual; refresh with " + refresh + ".\n"
 }
 
-// linkTargetState inspects an existing (or absent) link target. exists is
-// true when target is present at all, of any type. owned is true when
-// target is a2ahub-owned: a symlink whose resolved destination is exactly the
-// configured SSOT tree, or a directory/file carrying linkMarkerTag. An absent target is (false,
-// false, nil) — free to create without force. err surfaces only a genuine
-// unexpected filesystem failure (never "target absent" or "marker
-// unreadable" — those degrade to unowned, matching skillTargetState's
-// idiom in cmd_skill.go).
-func linkTargetState(root, target, ssotRel string) (exists, owned bool, err error) {
-	info, statErr := os.Lstat(target)
-	if statErr != nil {
-		if os.IsNotExist(statErr) {
-			return false, false, nil
-		}
-		return false, false, statErr
-	}
-
+// stubPage returns the text of the stub at entry, or "" when entry is a symlink
+// or holds no page with our marker. An unreadable page is not ours.
+func stubPage(root *os.Root, entry string, info os.FileInfo) string {
 	if info.Mode()&os.ModeSymlink != 0 {
-		dest, rlErr := os.Readlink(target)
-		if rlErr != nil {
-			return true, false, nil //nolint:nilerr // unreadable symlink target => treat as foreign, not a hard error
-		}
-		resolvedDest := dest
-		if !filepath.IsAbs(resolvedDest) {
-			resolvedDest = filepath.Join(filepath.Dir(target), resolvedDest)
-		}
-		resolvedDest, destErr := filepath.Abs(filepath.Clean(resolvedDest))
-		if destErr != nil {
-			return true, false, nil //nolint:nilerr // unresolvable destination is foreign, not a hard filesystem failure
-		}
-		expected, expectedErr := filepath.Abs(filepath.Clean(filepath.Join(root, ssotRel)))
-		if expectedErr != nil {
-			return true, false, expectedErr
-		}
-
-		// Compare canonical filesystem destinations when both exist, while
-		// retaining a clean absolute comparison for a temporarily missing SSOT.
-		if evaluatedDest, evalErr := filepath.EvalSymlinks(resolvedDest); evalErr == nil {
-			if evaluatedExpected, expectedEvalErr := filepath.EvalSymlinks(expected); expectedEvalErr == nil {
-				return true, evaluatedDest == evaluatedExpected, nil
-			}
-		}
-		return true, resolvedDest == expected, nil
+		return ""
 	}
-
+	page := entry
 	if info.IsDir() {
-		return true, dirHasMarkerTag(target), nil
+		page = filepath.Join(entry, entryFile)
 	}
-	return true, fileHasMarkerTag(target), nil
+	data, err := root.ReadFile(page)
+	if err != nil || !strings.Contains(string(data), linkMarkerTag) {
+		return ""
+	}
+	return string(data)
 }
 
-// dirHasMarkerTag reports whether target/SKILL.md carries linkMarkerTag
-// (a prior stub of ours). An absent/unreadable SKILL.md means "not ours".
-func dirHasMarkerTag(target string) bool {
-	return fileHasMarkerTag(filepath.Join(target, "SKILL.md"))
-}
-
-// fileHasMarkerTag reports whether the file at path contains linkMarkerTag
-// on its own line. A stub SKILL.md carries valid Agent-Skill frontmatter
-// first (the format requires "---" to lead the file), so the marker tag
-// cannot be the file's literal first line the way skillProvenanceTag is in
-// cmd_skill.go's PROVENANCE.md — it is checked for presence, not prefix. An
-// absent/unreadable file means "not ours".
-func fileHasMarkerTag(path string) bool {
-	data, err := os.ReadFile(path)
+// leadsTo reports whether the symlink at entry leads to the folder rel of the
+// same repository: by its text, so a link whose folder is gone still counts, or
+// because both are the same folder.
+func leadsTo(root *os.Root, entry, rel string) bool {
+	dest, err := root.Readlink(entry)
 	if err != nil {
 		return false
 	}
-	return strings.Contains(string(data), linkMarkerTag)
+	want := filepath.FromSlash(rel)
+	if filepath.IsAbs(dest) {
+		return insideAs(root.Name(), dest) == want
+	}
+	if filepath.Join(filepath.Dir(entry), dest) == want {
+		return true
+	}
+	linked, linkErr := root.Stat(entry)
+	folder, dirErr := root.Stat(want)
+	return linkErr == nil && dirErr == nil && os.SameFile(linked, folder)
+}
+
+// insideAs returns the absolute path dest relative to dir, trying dir as given
+// and then its real path, or "" when dest is not below it.
+func insideAs(dir, dest string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return ""
+	}
+	bases := []string{abs}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		bases = append(bases, resolved)
+	}
+	for _, base := range bases {
+		if rel, err := filepath.Rel(base, dest); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
+	}
+	return ""
 }

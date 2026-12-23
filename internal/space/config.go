@@ -26,8 +26,10 @@ const defaultMirrorSubdir = ".a2a/cache/mirrors"
 // system id and every connected space (repo URL + mirror-location key).
 // It never carries credentials.
 type ProjectConfig struct {
-	System   string `yaml:"system"`
-	Spaces   []Ref  `yaml:"spaces"`
+	System string `yaml:"system"`
+	Spaces []Ref  `yaml:"spaces"`
+	// SkillDir is where this repository keeps its own copy of the a2ahub
+	// skill, relative to the project root. Empty means it keeps none.
 	SkillDir string `yaml:"skill_dir,omitempty"`
 	// AdaptedThrough is the release-notes version this REPOSITORY was last
 	// adapted to (P13 spec "adapt-from-a-baseline" §"the config field") —
@@ -50,16 +52,13 @@ type ProjectConfig struct {
 	AdaptedAhead []string `yaml:"adapted_ahead,omitempty"`
 }
 
-// DefaultSkillDir is the provider-neutral installed-skill home used by old
-// configs. SkillDir is always stored relative to the project root.
-const DefaultSkillDir = ".a2ahub/skill"
-
-// NormalizeSkillDir validates and normalizes ProjectConfig.SkillDir. Absolute
-// paths, the project root itself and any path escaping through `..` are
-// refused. The slash form is stable in committed config across platforms.
+// NormalizeSkillDir validates and normalizes ProjectConfig.SkillDir. Empty stays
+// empty: the repository asked for no copy of the skill. Absolute paths, the
+// project root itself and any path escaping through `..` are refused. The slash
+// form is stable in committed config across platforms.
 func NormalizeSkillDir(value string) (string, error) {
 	if value == "" {
-		return DefaultSkillDir, nil
+		return "", nil
 	}
 	if filepath.IsAbs(value) {
 		return "", fmt.Errorf("%w: skill_dir must be relative to the project root", ErrManifestInvalid)

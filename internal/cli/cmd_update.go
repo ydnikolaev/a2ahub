@@ -28,6 +28,7 @@ import (
 
 	"github.com/ydnikolaev/a2ahub/internal/release"
 	"github.com/ydnikolaev/a2ahub/internal/space"
+	"github.com/ydnikolaev/a2ahub/internal/surface"
 	"github.com/ydnikolaev/a2ahub/internal/version"
 )
 
@@ -87,8 +88,8 @@ type UpdateCommand struct {
 	//   - refreshManagedNotificationComponents repairs a2a-managed
 	//     component installations recorded in machine config, preserving VS
 	//     Code profile ownership and never enabling a disabled channel.
-	//   - refreshInstalledSkill execs the child's own `skill install` so an
-	//     existing managed skill tree is refreshed from the CHILD's embed
+	//   - refreshInstalledSkill execs the child's own `skill install --refresh`
+	//     so the copy a repository keeps is refreshed from the CHILD's embed
 	//     and stamped with the CHILD's own version — never this (old)
 	//     process's embedded tree, which is what it did before this rename
 	//     (1c5feb9a onward: every update silently downgraded the manual
@@ -460,14 +461,16 @@ func (c *UpdateCommand) printPostUpdateDigest(ctx context.Context, execPath stri
 	_, _ = fmt.Fprint(stdio.Stdout, out)
 }
 
-// refreshInstalledSkill best-effort refreshes an EXISTING managed skill
-// install (skillTargetState's owned==true) by EXEC'ING the just-swapped NEW
-// binary's own `skill install` (no flags) in projectRoot — never renders
-// from this (old) process's own embed, so the tree that lands and the
-// version stamped on it are both decided by exactly one process (P4,
-// judge-the-thing-2026-08 spec 04). Never creates a new install (the
-// ownership gate below stays in THIS process, before any exec), and never
-// fails the already-succeeded update on any error.
+// refreshInstalledSkill best-effort refreshes the copy of the skill a repository
+// asked to keep (skill_dir) by EXEC'ING the just-swapped NEW binary's own
+// `skill install --refresh` in projectRoot — never renders from this (old)
+// process's own embed, so the tree that lands and the version stamped on it are
+// both decided by exactly one process (P4, judge-the-thing-2026-08 spec 04).
+// --refresh keeps the rest of the repository as it is: a new binary does not
+// adapt a repository. The machine's own skill needs nothing here, since the new
+// binary refreshes it on its first verb. Never creates a new install (the
+// ownership gate below stays in THIS process, before any exec), and never fails
+// the already-succeeded update on any error.
 //
 // The human confirmation line is printed ONLY after the child exits 0 —
 // there is no path on which this process announces a refresh it did not
@@ -476,24 +479,20 @@ func (c *UpdateCommand) printPostUpdateDigest(ctx context.Context, execPath stri
 // stderr regardless of jsonMode and names the remedy: `a2a skill install
 // --force` is safe to recommend here specifically, because the ownership
 // gate just verified the target was a2ahub-owned before this command
-// touched it (a child interrupted between installSkillTree's os.RemoveAll
-// and its PROVENANCE.md write, cmd_skill.go:294/303, leaves a non-empty
-// tree with no marker, which a plain `a2a skill install` would refuse).
+// touched it.
 func (c *UpdateCommand) refreshInstalledSkill(ctx context.Context, execPath string, res release.ApplyResult, stdio IO, jsonMode bool) {
 	if c.projectRoot == "" || c.postSwapRunner == nil {
 		return
 	}
 	cfg, _ := c.loadProjectConfig(c.projectConfigPath)
 	rel, err := space.NormalizeSkillDir(cfg.SkillDir)
-	if err != nil {
+	if err != nil || rel == "" {
 		return
 	}
-	target := filepath.Join(c.projectRoot, filepath.FromSlash(rel))
-	_, owned, err := skillTargetState(target)
-	if err != nil || !owned {
+	if state, err := surface.Inspect(c.projectRoot, rel); err != nil || !state.Owned {
 		return
 	}
-	if err := c.postSwapRunner(ctx, execPath, c.projectRoot, "skill", "install"); err != nil {
+	if err := c.postSwapRunner(ctx, execPath, c.projectRoot, "skill", "install", "--refresh"); err != nil {
 		_, _ = fmt.Fprintf(stdio.Stderr,
 			"update: skill refresh failed (non-fatal): %v — %s was verified a2ahub-owned before this ran; if it now refuses, run `a2a skill install --force`\n",
 			err, rel)

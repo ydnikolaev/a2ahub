@@ -20,7 +20,7 @@ func TestNormalizeSkillDir(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{"", DefaultSkillDir, false},
+		{"", "", false},
 		{"tools/../agent/skill", "agent/skill", false},
 		{"../escape", "", true},
 		{".", "", true},
