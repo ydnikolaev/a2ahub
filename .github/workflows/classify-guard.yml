@@ -101,7 +101,7 @@ jobs:
           # scripts/classify-guard.sh — so the derivation this step could not
           # do is now the thing it does. There is no hand-typed copy left.
           # THE DERIVATION IS ONE PHYSICAL LINE, AND THAT IS DELIBERATE.
-          # `ci-parity-audit` extracts every `run:` LINE as a CI command and
+          # `ci-parity-audit-check` extracts every `run:` LINE as a CI command and
           # refuses any that no local step executes and no written excuse
           # covers — correctly, since this step is gated to the public repo and
           # runs nowhere locally. A readable eight-line loop would therefore add

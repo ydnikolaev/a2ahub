@@ -80,7 +80,7 @@ integrations/vscode/**
 # stripped at publish (D-2, devkit-adoption-2026-12), and only the parts below
 # are ungated: scripts/lib/gate-lib.sh writes .claude/.telemetry/, which is
 # local state, and reads nothing there. The rule go-conventions.md is NOT here:
-# operational-confidence-guard reads and claims it. A glob that matches no file
+# operational-confidence-check reads and claims it. A glob that matches no file
 # yet passes.
 #
 # Devkit's light gates read this block in every `make check` (kit-harness,
@@ -138,7 +138,7 @@ CLAUDE.md
 
 # Archived audit records and inbox prose under the architecture plan. The
 # LIVE plan corpus — docs/the-plan/plan/** — is claimed by
-# operational-confidence-guard and skill-citations; these two are history.
+# operational-confidence-check and skill-citations-check; these two are history.
 docs/the-plan/audit-*/**
 docs/the-plan/inbox/**
 
@@ -243,7 +243,7 @@ feedback/digest.md
 
 # Resolved backlog rows, moved out of docs/backlog.md on 2026-08-12 because
 # that file's own header asks for it (102 of its 138 rows were already `[x]`).
-# Nothing reads this file: `feedback-corpus` claims docs/backlog.md because it
+# Nothing reads this file: `feedback-corpus-check` claims docs/backlog.md because it
 # resolves the `refs:` a feedback record points at, and a CLOSED row is not a
 # referent — every accepted record's row lives in the live file. The archive is
 # a reading surface for humans and a place where a measurement can be found

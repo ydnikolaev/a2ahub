@@ -1665,7 +1665,7 @@ func honestyForMakePhase(root string, doc *makefileDoc, d Declaration) (refusals
 			// Coverage — that is the WHOLE point of putting such a gate's
 			// lane-inputs on its tracked Makefile recipe rather than in the
 			// untracked script. Before that move, the claim vanished with the
-			// script and `lane-declarations` reported the paths as unclaimed
+			// script and `lane-declarations-check` reported the paths as unclaimed
 			// everywhere the harness was absent: private CI on `main` was red
 			// on exactly this from 2026-08-09, and the v0.19.10 candidate would
 			// have failed its own `make ceiling-check` at the first phase.
@@ -1711,7 +1711,7 @@ func honestyForMakePhase(root string, doc *makefileDoc, d Declaration) (refusals
 		// The third (harness-check) has NO lane-inputs block of its own
 		// inside scripts/verify.sh — its declaration sits on the Makefile
 		// target, and the reads it actually describes are
-		// `_harness-check`'s presence-gated `[ -f ... ]` guards, which are
+		// `harness-teeth-test`'s presence-gated `[ -f ... ]` guards, which are
 		// not a read-shaped construct in D-11's contract at all (grep, cat,
 		// find, source, wc, head, tail, sed, awk — not a shell `[ -f ]`
 		// test). It therefore has no honest window here either, the same

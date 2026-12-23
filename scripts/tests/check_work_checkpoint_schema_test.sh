@@ -17,7 +17,7 @@ fail() {
 # stats it and reports a reduced comparison surface. The fixture builder did
 # not, and under `set -e` an absent source made `cp` abort the whole teeth run.
 # In a public checkout that is not a hypothetical: `docs/**` is stripped at
-# publish, so this line reddened `_harness-check` on public `main` while the
+# publish, so this line reddened `harness-teeth-test` on public `main` while the
 # candidate ref carrying the identical tree was green.
 DOCS_SPEC="docs/features/archive/operational-confidence-2026-08/specs/02-reported-work-checkpoints.md"
 docs_present=false

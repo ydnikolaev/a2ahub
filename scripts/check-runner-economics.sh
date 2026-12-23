@@ -111,7 +111,7 @@
 # check-pendency-uniqueness.sh already do — it is not needed today because
 # there is exactly one workflow directory this gate has any business judging.
 #
-# The declaration below and the `runner-economics` REPO_GATES entry that backs
+# The declaration below and the `runner-economics-check` REPO_GATES entry that backs
 # it landed in ONE commit, which is not tidiness: check-lane-declarations.sh's
 # D-2 refuses the whole tree for a declaration whose phase nothing runs, and
 # the mirror case — a phase with no declaration — refuses too. The wave that

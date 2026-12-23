@@ -271,7 +271,7 @@ assert_released_dates_match_tags() { # $1 = repo
       # CANDIDATE's SHA (release-public.md Phase 3 step 13), so whatever the candidate
       # carries is what gets tagged; the date must be inside the candidate, and
       # the candidate is published before any tag exists. Meanwhile
-      # `release-preflight` REFUSES the sentinel at cut time, because a tagged
+      # `release-preflight-check` REFUSES the sentinel at cut time, because a tagged
       # version whose date is not a date kills the whole public site — not
       # hypothetical: v0.23.0 shipped that way on 2026-08-20 and pages.yml has
       # been failing with `RangeError: Invalid time value` since.

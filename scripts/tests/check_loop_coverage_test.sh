@@ -9,7 +9,7 @@
 # siblings cite as the shape they copied — check_loop_reachability_test.sh's own
 # header calls itself "the check-loop-coverage.sh / check-human-gates.sh sibling
 # shape". Both siblings got a wrapper. The model did not. `make ceiling-check` ran the
-# gate in plain mode only (Makefile `loop-coverage`), so for eight mutations'
+# gate in plain mode only (Makefile `loop-coverage-check`), so for eight mutations'
 # worth of self-test, nothing had ever proved the gate bites.
 #
 # It does: the teeth passed on the first run after being wired. The defect was

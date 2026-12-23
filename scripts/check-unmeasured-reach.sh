@@ -304,7 +304,7 @@ run_check() {
   # it reads `\t` as a literal `t`, so the pattern matched nothing and the
   # check was inert on every Linux host, exactly where CI runs. The container
   # phase of the ship gate caught it, by its own tooth, which is the entire
-  # reason `ci-parity-docker` exists. A Makefile recipe line begins with a real
+  # reason `ci-parity-check-docker` exists. A Makefile recipe line begins with a real
   # tab; matching that byte is portable, and `[[:blank:]]` would be wrong
   # because a space-indented line is not a recipe at all.
   local mk n mkbad=0 tab

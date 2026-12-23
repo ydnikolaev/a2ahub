@@ -47,7 +47,7 @@
 #
 # Scope note: this scans web/design-source/**, the AUTHORED components.
 # internal/html/template.html is generated from them and is proven identical
-# by the `dashboard-template-drift` gate, which runs in the same lane — so a
+# by the `dashboard-drift-check` gate, which runs in the same lane — so a
 # component fixed here cannot ship unfixed there without that gate reding.
 #
 # Usage: bash scripts/check-view-vocabulary.sh            # check the components

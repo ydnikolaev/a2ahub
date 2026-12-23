@@ -77,7 +77,7 @@
 #
 # ---- 2026-10-29: RESEEDED 57 -> 58 (fast-loop-2026-10 P1) ----
 #
-#  +1  scripts/deliver.sh (the `deliver` target, `lane-inputs: NEVER`). It is
+#  +1  scripts/deliver.sh (the `deliver-install` target, `lane-inputs: NEVER`). It is
 #      an installer, not a gate, and every read the classifier refuses is a
 #      runtime artifact rather than a repository path: the verify telemetry
 #      under .a2a/cache/verify/ and the release receipts under
@@ -88,7 +88,7 @@
 #      :262, :310). No declared glob could cover them, because none of them is
 #      tracked. The header above was restored by hand after the reseed, again.
 # ---- 2026-10-30: RAISED 58 -> 59 (release-speed-2026-11 P8) ----
-# +1 `release-carry`: a new Makefile phase over scripts/ci-parity.sh, which
+# +1 `release-carry-check`: a new Makefile phase over scripts/ci-parity.sh, which
 # already carries the directive for the teeth-capable reason above. No new
 # construct was waved past the classifier.
 #

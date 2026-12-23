@@ -10,7 +10,7 @@
 # inside 25ms — and both were found by accident, after the tag, on CI.
 #
 # The parity machinery could not have caught either, and that is the point
-# worth keeping: `ci-parity` and `ci-parity-docker` answer "is the environment
+# worth keeping: `ci-parity-check` and `ci-parity-check-docker` answer "is the environment
 # the same?". They answered it correctly. Nobody was asking "does this test
 # always pass?", and no amount of environment fidelity answers that. A test
 # that fails one run in three passes a single-run gate two times in three,

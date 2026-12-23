@@ -341,7 +341,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 
   # Each probe is a FRESH subshell loading this lib from disk, so counters
   # never bleed between cases and GITHUB_ACTIONS is set explicitly rather than
-  # inherited (`_harness-check` pins it empty for the whole teeth block).
+  # inherited (`harness-teeth-test` pins it empty for the whole teeth block).
   # GATE_ROOT is repointed AFTER the load — the lib sets it unconditionally
   # from its own location — so gate_telemetry writes into the scratch dir
   # instead of the real .claude/.telemetry.

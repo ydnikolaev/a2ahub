@@ -612,7 +612,7 @@ projection-check: ## Judge the SHIPPED suite against a faithful public projectio
 	  echo "projection: skip — scripts/check-projection.sh absent (public checkout); there is nothing to project inside a projection."; \
 	fi
 
-# The projection's command-set contract against ci.yml's `check` job, text only (a second). `projection` reads it
+# The projection's command-set contract against ci.yml's `check` job, text only (a second). `projection-check` reads it
 # first, but it runs only in `release-check`: a ci.yml edit would stale the block with no red until the next
 # release. config/check-map selects this goal from a `.github/workflows` edit (and from an edit of the script
 # that holds the block), so `make check` in the lane that makes the edit sees the red. It is no lane phase: a
@@ -1057,85 +1057,3 @@ harness-teeth-test:
 	bash scripts/lib/harness-run.sh tests $(HARNESS_TESTS) || rc=1; \
 	HARNESS_TEETH_JOBS=1 bash scripts/lib/harness-run.sh teeth $(HARNESS_TEETH_SERIAL) || rc=1; \
 	exit $$rc
-
-# Old goal names, one release each (standards/make.md §1 Renames): `<old>: <new>`, no recipe, and the row
-# `<old> ... alias of <new>` in config/goals.list. The release step goal-aliases-gone deletes them.
-_harness-check: harness-teeth-test
-_print-repo-gates: repo-gates-list
-_print-repo-gates-slow: repo-gates-slow-list
-card-content: card-content-check
-check-validators: validators-check
-ci-parity: ci-parity-check
-ci-parity-audit: ci-parity-audit-check
-ci-parity-docker: ci-parity-check-docker
-classify-guard: classify-check
-contract-carried-set: contract-carried-set-check
-coverage: coverage-test
-cross-layer-test-import-ceiling: cross-layer-imports-check
-cross-surface-citations: cross-surface-citations-check
-dashboard-cards: dashboard-cards-check
-dashboard-derivation: dashboard-derivation-check
-dashboard-props: dashboard-props-check
-dashboard-template-drift: dashboard-drift-check
-deadcode-ceiling: deadcode-ceiling-check
-deliver: deliver-install
-discard-ceiling: discard-ceiling-check
-error-codes: error-codes-check
-event-writer-receipts: event-writer-receipts-check
-feedback-corpus: feedback-corpus-check
-feedback-sync: feedback-pull
-frozen-allowlist: frozen-allowlist-check
-go-project-gates: go-project-check
-gosec-scope: gosec-scope-check
-harness-present: harness-present-check
-harness-roster: harness-roster-check
-human-gates: human-gates-check
-import-rule-coverage: import-rule-coverage-check
-lane: lane-list
-lane-declarations: lane-declarations-check
-lane-run-strict: lane-strict-run
-linux-cli: linux-cli-build
-live-e2e-evidence: live-e2e-evidence-check
-localserver-readonly-routes: localserver-routes-check
-loop-coverage: loop-coverage-check
-loop-reachability: loop-reachability-check
-mcp-schema-decodable: mcp-schema-decodable-check
-notify-secrets: notify-secrets-check
-notify-selector-coverage: notify-selectors-check
-notify-workflow: notify-workflow-check
-npm-audit: npm-audit-scan
-operational-confidence-guard: operational-confidence-check
-operational-projection-single-source: operational-projection-check
-pendency-uniqueness: pendency-uniqueness-check
-pipefail-early-exit: pipefail-early-exit-check
-plugin-manifests: plugin-manifests-check
-projection: projection-check
-projection-contract: projection-contract-check
-prose-coverage: prose-coverage-check
-prose-roster: prose-roster-check
-provider-tier-deferral: provider-tier-deferral-check
-publish-teeth: publish-teeth-test
-release-carry: release-carry-check
-release-note-detect: release-note-detect-check
-release-notes-freshness: release-notes-freshness-check
-release-postflight: release-postflight-check
-release-preflight: release-preflight-check
-release-record: release-record-check
-render-ledger: render-ledger-check
-roadmap-release-decisions: roadmap-decisions-check
-runner-economics: runner-economics-check
-site-check-teeth: site-teeth-test
-skill-citations: skill-citations-check
-space-template-baseline: space-template-ratchet
-spec-verify-refs: spec-verify-refs-check
-test-scoped: scoped-test
-tools: tools-install
-unmeasured-reach: unmeasured-reach-check
-usage-workflow: usage-workflow-check
-verdict-exit-mapping: verdict-exit-mapping-check
-view-vocabulary: view-vocabulary-check
-vocabulary-carriers: vocabulary-carriers-check
-vulncheck: vuln-scan
-web-dist: web-dist-check
-web-quality: web-quality-check
-work-checkpoint-schema: work-checkpoint-schema-check

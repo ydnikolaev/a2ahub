@@ -11,7 +11,7 @@ const port = Number.isInteger(slot) && slot > 0 ? 5520 + (slot % 60) : 5524;
 const origin = `http://127.0.0.1:${port}`;
 
 // The pinned browser image has no go. `make e2e` / `make kit-e2e-test` first build the CLI for linux into
-// .artifacts/e2e/ (Makefile `linux-cli`); the repo is mounted at /work, so the same relative path resolves in the
+// .artifacts/e2e/ (Makefile `linux-cli-build`); the repo is mounted at /work, so the same relative path resolves in the
 // container. A binary the caller already named wins; with no prebuilt one the specs build with go, as on a host.
 const prebuiltCLI = fileURLToPath(new URL('../.artifacts/e2e/a2a-linux', import.meta.url));
 if (process.platform === 'linux' && !process.env.A2A_VERIFY_BINARY && existsSync(prebuiltCLI)) {

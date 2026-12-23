@@ -21,7 +21,7 @@ type makeTarget struct {
 
 // makefileDoc is a parsed Makefile: every target found, plus the REPO_GATES
 // list (Makefile:56's ONE list, consumed by both `check` and
-// `check-validators`).
+// `validators-check`).
 type makefileDoc struct {
 	Lines     []string
 	RepoGates []string
@@ -124,7 +124,7 @@ func corpusFromMakefile(root string) ([]Phase, *makefileDoc, error) {
 		required[name] = true
 	}
 	// Every OTHER real target is an optional phase. A declaration may name
-	// one (web-quality does) and is then reconciled against a target that
+	// one (web-quality-check does) and is then reconciled against a target that
 	// demonstrably exists; a target without a declaration is simply not a
 	// lane phase and is never refused for it. Admitting them by existence
 	// rather than by a second hand-kept list is the same rule D-2 applies
@@ -148,8 +148,8 @@ func corpusFromMakefile(root string) ([]Phase, *makefileDoc, error) {
 // recipe invokes it — restricted to the phases actually IN corpusPhases.
 //
 // Restricting to the corpus (rather than scanning every target) matters:
-// _harness-check re-invokes ~20 of the same gate scripts with --teeth
-// (Makefile:179-215), and space-template-baseline invokes the same script
+// harness-teeth-test re-invokes ~20 of the same gate scripts with --teeth
+// (Makefile:179-215), and space-template-ratchet invokes the same script
 // as space-template-baseline-check. Mapping across every target makes
 // nearly every script ambiguous; mapping only the corpus's own recipes
 // keeps the map exactly as wide as what declarations get reconciled
@@ -160,10 +160,10 @@ func scriptToPhase(doc *makefileDoc, corpusPhases []Phase) map[string]string {
 		// OPTIONAL phases are excluded on purpose. Corpus() admits every real
 		// Makefile target as an opt-in phase, and mapping across all of them
 		// reintroduces exactly the ambiguity this function was written to
-		// avoid: space-template-baseline invokes the same script as
-		// space-template-baseline-check, and _harness-check re-invokes ~20 gate
+		// avoid: space-template-ratchet invokes the same script as
+		// space-template-baseline-check, and harness-teeth-test re-invokes ~20 gate
 		// scripts with --teeth. Widening this map silently cost
-		// roadmap-release-decisions and space-template-baseline-check their
+		// roadmap-decisions-check and space-template-baseline-check their
 		// script->phase resolution, which then read as "phase has no
 		// declaration" — a confident, specific, wrong refusal.
 		if p.Optional {

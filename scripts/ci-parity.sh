@@ -42,7 +42,7 @@
 #     false on every run still contributes its `run:` lines, so the audit reports
 #     them covered while CI executes them never. `ci.yml`'s `web` job is exactly
 #     that today: added 2026-08-14, `skipped` in 100% of runs since, so
-#     `dashboard-template-drift` and `npm run check:unit` have never once
+#     `dashboard-drift-check` and `npm run check:unit` have never once
 #     executed in CI. The audit said "covered" throughout.
 #   - It runs on darwin with BSD userland; every non-notifier CI job runs on
 #     Linux with GNU userland. Same command, different verdict — three live
@@ -78,7 +78,7 @@ export VERIFY_AGAIN=1
 # fb-20260818-76f29d read "accepted" while the tree's own record read
 # "shipped" — invisible here, refused there).
 #
-# Container parity was never the gap. `ci-parity-docker` mounts this repo's
+# Container parity was never the gap. `ci-parity-check-docker` mounts this repo's
 # .git, hub ref included, so the container inherited the same blind spot: it
 # gives GNU-userland parity, not MACHINE-STATE parity. Naming that distinction
 # is the point — every gate whose source of truth can be a fetched ref rather
@@ -116,7 +116,7 @@ excused_reason() { # $1 = command
       # --prime is `go install` wearing the gate's own name: it exists so the
       # version has ONE home instead of being restated in a workflow. It
       # fetches the oracle and asserts nothing, and the thing it provisions is
-      # judged by the deadcode-ceiling phase this suite already runs. Excused
+      # judged by the deadcode-ceiling-check phase this suite already runs. Excused
       # from the audit, not from provisioning: the container's entrypoint runs
       # both `go mod download` and --prime, as ci.yml does.
       echo "provisioning, not a check" ;;
@@ -263,11 +263,11 @@ excused_reason() { # $1 = command
     #   * `scripts/verify.sh`'s MODE=full ordered set is run_repo_gates plus
     #     gofmt, vet, golangci-lint, go-test, coverage-policy and logic-e2e.
     #     `run_derived_phase` can emit exactly those names plus four others:
-    #     harness-teeth, web-quality, web-dist and projection, and `go-test-scoped:<pkg>`
+    #     harness-teeth, web-quality-check, web-dist-check and projection, and `go-test-scoped:<pkg>`
     #     — which is `go test <pkg>`, a strict subset of go-test's `./...`.
     #   * Three of the others are EXECUTES members in their own right:
-    #     `make harness-check` (harness-teeth), `npm run check` (web-dist, and the
-    #     first half of web-quality), `npm run check:a11y` (web-quality's
+    #     `make harness-check` (harness-teeth), `npm run check` (web-dist-check, and the
+    #     first half of web-quality-check), `npm run check:a11y` (web-quality-check's
     #     Playwright half, every spec, in the container) and
     #     `npm run check:quality:host` (its Lighthouse half, on the host;
     #     release-speed P10). The fourth, projection, is a member
@@ -292,7 +292,7 @@ excused_reason() { # $1 = command
     # it can prove is that no phase goes unrun, which is what the list above
     # does.
     "make lane-strict-run")
-      echo "every phase it can derive is run by the suite around it — MODE=full covers all of them except harness-teeth, web-quality and web-dist, each an EXECUTES member of its own ('make harness-check', 'npm run check', and for web-quality 'npm run check:a11y' plus 'npm run check:quality:host'), and projection, an EXECUTES member of its own ('make projection-check', R-1 / D-041), and the derivation refusal it adds is 'make lane-list', also below. Re-running it re-paid a whole ceiling per userland." ;;
+      echo "every phase it can derive is run by the suite around it — MODE=full covers all of them except harness-teeth, web-quality-check and web-dist-check, each an EXECUTES member of its own ('make harness-check', 'npm run check', and for web-quality-check 'npm run check:a11y' plus 'npm run check:quality:host'), and projection-check, an EXECUTES member of its own ('make projection-check', R-1 / D-041), and the derivation refusal it adds is 'make lane-list', also below. Re-running it re-paid a whole ceiling per userland." ;;
 
     # Group 7 — shell scaffolding (set/exit lines with no check of their own).
     "set -e" | "set +e" | "set -euo pipefail" | "set -o pipefail" \
@@ -850,7 +850,7 @@ audit() {
 
 # audit_composed — the workflow half plus AC3's half.
 #
-# AC3's half is reached by `--audit`, so `ci-parity-audit` runs it: that target
+# AC3's half is reached by `--audit`, so `ci-parity-audit-check` runs it: that target
 # is a REPO_GATES member, which means `make ceiling-check`, the derived lane AND the
 # projection each execute it. A gate nothing runs is this epic's own subject —
 # `make harness-check` was reached by no local flow for a week and a tooth
@@ -874,7 +874,7 @@ audit_composed() {
   # stripped at publish), and audit_runbook reports gate_unmeasured on a missing
   # file rather than a clean pass — right for a gate, wrong for a public
   # checkout that legitimately does not carry the input. So the presence check
-  # comes first, the same shape `make projection-check` and `_harness-check` already
+  # comes first, the same shape `make projection-check` and `harness-teeth-test` already
   # use for stripped inputs.
   if [ -f "$RELEASE_RUNBOOK" ]; then
     audit_runbook "$RELEASE_RUNBOOK" || return $?
@@ -960,7 +960,7 @@ a2a_validate_dogfood_step() (
 #     contributing (the derivation refusal). `make projection-check` is a member
 #     again (R-1 / D-041, release-speed P6; it left in fast-loop P4 when the
 #     public candidate's CI was the judge): that gate catches the
-#     `_harness-check` Error 127 class, and under R-1 the local release-check
+#     `harness-teeth-test` Error 127 class, and under R-1 the local release-check
 #     is the ONE judge, so it must run before the push. `make projection-check` runs
 #     the template rehearsal first, fail-fast, so a separate
 #     `check-projection --template-only` member would run it twice.
@@ -1000,7 +1000,7 @@ suite_members() {
   run_step "make lane-list"                                 env A2A_VERIFY_REQUIRE_NONEMPTY=true LANE_FILES="${LANE_FILES:-$(git diff --name-only HEAD~1 | tr '\n' ' ')}" make lane-list
   # The projection is a member again (R-1 / D-041, release-speed P6): the local
   # release-check is the one judge and promotion reads no CI verdict. `make
-  # projection` runs the template pin/floor rehearsal first, fail-fast, then CI's
+  # projection-check` runs the template pin/floor rehearsal first, fail-fast, then CI's
   # own `check` inside a public projection, so no separate rehearsal member.
   run_step "make projection-check"                           make projection-check
   # THE ONLY MEMBER HERE THAT CI DOES NOT RUN, and it is deliberate.
@@ -1009,7 +1009,7 @@ suite_members() {
   # cannot answer the question. CI runs the suite ONCE, so a test failing one
   # run in three passes it two times in three — which is exactly how two
   # timing-sensitive tests reached the v0.25.0 tag on 2026-08-22 and were then
-  # found by accident, on CI, after the tag. `ci-parity` and `ci-parity-docker`
+  # found by accident, on CI, after the tag. `ci-parity-check` and `ci-parity-check-docker`
   # could not have caught either: they prove the environment matches, correctly,
   # and no amount of environment fidelity answers "does this test always pass?".
   #
@@ -1431,9 +1431,9 @@ release_step_member() { # $1 = command
   case "$1" in
     "make release-check")
       echo "the composed gate itself" ;;
-    "make ci-parity-docker"|"make ci-parity-check-docker")  # the first name is an alias of the second for one release; the runbook (a record) still names it
+    "make ci-parity-check-docker")
       echo "the composed gate's container phase — the full suite, in the userland every non-notifier CI job runs" ;;
-    "make ci-parity"|"make ci-parity-check")  # the first name is an alias of the second for one release; the runbook (a record) still names it
+    "make ci-parity-check")
       echo "the same suite on the host, plus the macos-15 delta; every gate it runs is a composed-gate member" ;;
     *) return 1 ;;
   esac
@@ -1446,11 +1446,11 @@ release_step_member() { # $1 = command
 # to permit.
 release_step_excused() { # $1 = command
   case "$1" in
-    "make release-preflight"|"make release-preflight-check")  # the first name is an alias of the second for one release; the runbook (a record) still names it
+    "make release-preflight-check")
       echo "judges the RELEASE COORDINATES, not the tree — needs the network to assert the version is free on the release remote and that the template's pins resolve to published tags. A tree-judging composition cannot contain it and must not imply it ran" ;;
-    "make live-e2e"|"make live-e2e-evidence"|"make live-e2e-evidence-check")  # live-e2e-evidence is an alias of live-e2e-evidence-check for one release
+    "make live-e2e"|"make live-e2e-evidence-check")
       echo "the provider tier: real GitHub, real credentials, hours. Declared NEVER to the lane deriver for the same reason, and gated on a published candidate that does not exist when the composed gate runs" ;;
-    "make release-postflight"|"make release-postflight-check"|"make space-template-baseline"|"make space-template-ratchet")  # each old name is an alias of the new one after it for one release
+    "make release-postflight-check"|"make space-template-ratchet")
       echo "runs AFTER the tag exists; there is no tag when the composed gate judges the tree" ;;
     *) return 1 ;;
   esac
@@ -1578,7 +1578,7 @@ _list_run_steps() {
 #     US-3's worry: a pass that only reorders refusals cannot teach an operator
 #     to bypass it, because there is nothing on the other side of the bypass.
 #
-#   TIER B — moved forward from `release-preflight` (step 6), which is
+#   TIER B — moved forward from `release-preflight-check` (step 6), which is
 #     network-gated as a whole while these three assertions are pure local
 #     reads. These ARE new refusals at step 5, so each must be argued
 #     satisfiable by step 5, and each is:
@@ -1602,7 +1602,7 @@ _list_run_steps() {
 # The dirty-tree refusal stays ahead of it too, and that ordering is load
 # bearing rather than incidental: after it, the working tree IS the tree the
 # receipt will name, so every file this pass reads is a file the container
-# will read. It is also why `release-notes-freshness` is a member at all —
+# will read. It is also why `release-notes-freshness-check` is a member at all —
 # the "uncommitted notes file" state that gate correctly refuses cannot reach
 # here, because a tree carrying one is refused two checks earlier.
 #
@@ -3008,7 +3008,7 @@ EOF
   # phases or lets the refusal fall through reds here.
   #
   # THE DIRTY-TREE CHECK IS READ TOO, and it is not decoration. Two members —
-  # `release-notes-freshness` and `check-release-record` — can be correctly red
+  # `release-notes-freshness-check` and `check-release-record` — can be correctly red
   # on a tree whose notes file is authored but not yet committed, and the spec
   # rejected both as members for exactly that reason. They are members here
   # because that state cannot REACH this pass: `release_gate` refuses a dirty
@@ -3257,7 +3257,7 @@ EOF
     printf 'ci-parity --teeth: FAIL - T32: an identical tree behind a post-notes fix: commit must pass the identity plan (rc %s), RED release-notes-freshness naming the commit (rc %s), and the carry must run make validators-check with the three history gates in REPO_GATES\n%s\n%s\n' "$rc31" "$rnrc31" "$out31" "$rn31" >&2
     teeth_fail=1
   else
-    printf 'ci-parity --teeth: T32 - a post-notes fix: behind an identical tree passes the identity but reds release-notes-freshness, and the carry runs check-validators, which holds the three history gates\n'
+    printf 'ci-parity --teeth: T32 - a post-notes fix: behind an identical tree passes the identity but reds release-notes-freshness, and the carry runs validators-check, which holds the three history gates\n'
   fi
 
   # T33 - the nearest receipt is a carry: the walk passes over it.

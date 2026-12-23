@@ -39,7 +39,7 @@ import (
 // it needs no approval in a confirm space.
 //
 // The write floor (`min_binary_version`) is deliberately NOT raised. `make
-// deliver` stamps the last DATED release note's version, so a binary reports a
+// deliver-install` stamps the last DATED release note's version, so a binary reports a
 // version below the one a raised floor would name, and the floor would lock out
 // every member including the renamer; raising it to this binary's own version
 // is CC-085's argument against (spaceUpdateFloor). An older binary is safe: it

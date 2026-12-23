@@ -450,7 +450,7 @@ path_without_rg() {
 # and `docs/features/**` are both stripped at publish. `run_all` above already
 # presence-gates each of them at its call site; `run_teeth` did not, so in a
 # public checkout the `cp -R` copied nothing, `check_ids` reported all 27
-# normative ids "found 0", and `_harness-check` exited 1.
+# normative ids "found 0", and `harness-teeth-test` exited 1.
 #
 # That is not hypothetical. Public `main` was RED on it at f2a0b54e (run
 # 31682736134) while the candidate ref carrying the identical tree was GREEN —

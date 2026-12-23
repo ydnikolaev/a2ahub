@@ -288,7 +288,7 @@ _release_preflight_baseline_tag() { # $1 = repo, $2 = version (vX.Y.Z)
 #     Phase 1 step 4 asserts (the floor still names the previous release);
 #     it is what keeps the floor pointing at a tag assert_pins_resolve above
 #     could actually verify — `bump-space-template.sh` / `make
-#     space-template-baseline` moves the floor and the workflow pins as ONE
+#     space-template-ratchet` moves the floor and the workflow pins as ONE
 #     PAIR and REFUSES to write a tag that is not published (the 2026-07-26
 #     outage this guards), so forcing the floor to name $VERSION pre-tag
 #     would drag the paired pin to a ref assert_pins_resolve cannot resolve

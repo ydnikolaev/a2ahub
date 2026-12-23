@@ -436,13 +436,15 @@ cheaper_than() { # $1 = mode
 # make_target_for — the command an operator would actually retype. A refusal
 # that names a target `make` does not have teaches the reader to distrust the
 # rest of the message; `verify.sh validators` is reached as `make
-# check-validators`, and the mode name is not the target name for four of the
+# validators-check`, and the mode name is not the target name for five of the
 # seven guarded modes.
 make_target_for() { # $1 = mode
   case "$1" in
     full)       echo "ceiling-check" ;;
-    validators) echo "check-validators" ;;
+    validators) echo "validators-check" ;;
     harness)    echo "harness-check" ;;
+    coverage)   echo "coverage-test" ;;
+    projection) echo "projection-check" ;;
     *)          echo "$1" ;;
   esac
 }
@@ -470,7 +472,7 @@ repeat_guard() {
 
   # A RUNNER IS NOT AN ITERATING HUMAN, and a gate that refuses to run is the
   # last thing CI should ever do. On a hosted runner the cache is empty anyway,
-  # so this is belt and braces — but `ci-parity-docker` reuses a NAMED VOLUME
+  # so this is belt and braces — but `ci-parity-check-docker` reuses a NAMED VOLUME
   # between runs, so a second ship gate over an identical clean tree WOULD have
   # met this guard inside the container and reported `make ceiling-check` as exit 1.
   # That is a composed gate blocked by an ergonomics feature, which is not a
@@ -965,8 +967,8 @@ logic_stage_rows() {
 #
 # The first draft asked `.PHONY`, and this refusal — the one that exists to stop
 # a silent drop — became a FALSE REFUSAL on its first real lane, against
-# `runner-economics`. Three REPO_GATES targets are outside `.PHONY` today
-# (dashboard-props, card-content, runner-economics), all of them perfectly
+# `runner-economics-check`. Three REPO_GATES targets are outside `.PHONY` today
+# (dashboard-props-check, card-content-check, runner-economics-check), all of them perfectly
 # runnable. A guard that reads a proxy for the fact instead of the fact is the
 # same defect one layer up.
 phase_is_dispatchable() {
@@ -1299,7 +1301,7 @@ run_teeth() {
   # reads a PROXY for "a recipe exists" turns it into a refusal of working
   # gates. The first draft asked `.PHONY` membership, and three REPO_GATES
   # targets are outside `.PHONY` — so the very first real lane after the
-  # refusal shipped refused `runner-economics`, which runs perfectly well.
+  # refusal shipped refused `runner-economics-check`, which runs perfectly well.
   #
   # A one-off enumeration missed it because the enumeration used the same
   # proxy. This asserts the invariant against the REAL predicate instead.
@@ -1330,7 +1332,7 @@ run_teeth() {
 
   # ── gate-lib's ANNOTATION MODE, which every other tooth is now blind to. ──
   #
-  # `_harness-check` pins GITHUB_ACTIONS empty for the whole teeth block (see
+  # `harness-teeth-test` pins GITHUB_ACTIONS empty for the whole teeth block (see
   # the Makefile comment), because a self-test asserts what a gate SAYS and the
   # annotation format is presentation owned by CI. That fix has a cost: with
   # the format pinned, nothing else exercises the annotation path at all. This
@@ -1756,7 +1758,7 @@ prepare_cache_root
 # run ("this exact tree already passed it"), so a tree nothing had fully judged
 # both looked proven AND could not be re-judged without VERIFY_AGAIN=1.
 #
-# Observed, not theorised: a `lane-run` terminated inside `_harness-check`,
+# Observed, not theorised: a `lane-run` terminated inside `harness-teeth-test`,
 # 309 log lines of ~1250 with logic-e2e never reached, recorded
 # `run:lane-run pass` 2.8 min after it started, and the next invocation refused.
 #
@@ -1824,7 +1826,7 @@ run_derived_phase() {
       ;;
     *)
       # Everything else is a Makefile target: the REPO_GATES entries and the
-      # opt-in ones (web-quality).
+      # opt-in ones (web-quality-check).
       run_phase "$1" make --no-print-directory "$1"
       ;;
   esac
@@ -1928,7 +1930,7 @@ if [ "$MODE" = lane ] || [ "$MODE" = lane-run ]; then
     derived=$((derived + 1))
     if [ -n "$ship_phases" ] && grep -qxF "$phase" <<<"$ship_phases"; then
       deferred=$((deferred + 1))
-      echo "lane: $phase — DERIVED and DEFERRED to the ship lane (\`lane-tier: ship\`). Not run here; the public candidate's CI runs its commands before promotion (release runbook steps 11-13), and \`make $phase\` pays it now."
+      echo "lane: $phase — DERIVED and DEFERRED to the ship lane (\`lane-tier: ship\`). Not run here; the public candidate's CI runs its commands before promotion (release runbook steps 11-13), and \`make $(make_target_for "$phase")\` pays it now."
       continue
     fi
     case "$phase" in
@@ -1957,7 +1959,7 @@ if [ "$MODE" = lane ] || [ "$MODE" = lane-run ]; then
   # (release-speed P2, spec 02 T1). Same tiers, same collect-all, same two
   # boundaries as `full`; only the phases the diff reached run. Membership is
   # untouched: every phase in run_now still runs exactly once. Phases that are
-  # not static gates (go-test, logic-e2e, harness-teeth, web-quality) keep the
+  # not static gates (go-test, logic-e2e, harness-teeth, web-quality-check) keep the
   # derivation order after the block.
   split_repo_gates
   # Roster order, not derivation order, inside each tier: the same order `full`
@@ -2030,7 +2032,7 @@ fi
 if [ "$MODE" != live ] && [ "$MODE" != logic-e2e ] && [ "$MODE" != validators ] && [ "$MODE" != full ]; then
   # lane-inputs: ALWAYS
   # lane-reason: a prerequisite, not a verdict — the binary-backed static gates
-  #   (skill-citations runs `a2a __catalog`, localserver-readonly-routes probes the
+  #   (skill-citations-check runs `a2a __catalog`, localserver-routes-check probes the
   #   built router) need it whatever the diff touched. ~405 ms median, n=53.
   run_phase build-cli build_cli
 fi

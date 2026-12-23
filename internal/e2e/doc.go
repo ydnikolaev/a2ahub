@@ -33,7 +33,7 @@
 // invariants over it, one of them a security boundary: a `pull_request_target`
 // workflow must never checkout PR-head content. A commit that ADDED an
 // `actions/checkout` to that workflow selected `workflow-lint` and
-// `runner-economics` — neither of which knows the rule — and no Go phase at
+// `runner-economics-check` — neither of which knows the rule — and no Go phase at
 // all, because the diff touched no `.go` file. The ceiling caught it; the
 // commit gate could not have. `make ceiling-check` is not a substitute for a
 // declaration, and this is the exact hole check-convention.md names when it

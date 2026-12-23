@@ -92,7 +92,7 @@ OVERRIDE_MARKER_EXAMPLE='consecutive-deferral-acknowledged: <N> — <who authori
 # release-note entry is invisible to this binding. The notes are the release's
 # own machine-readable statement of what it carries and the SSOT three other
 # readers already use, but their completeness is the notes corpus's own
-# invariant (`release-notes-freshness`, `release-record`), not this gate's. A
+# invariant (`release-notes-freshness-check`, `release-record-check`), not this gate's. A
 # green here means "the record names everything the notes declare" — never "the
 # record describes the diff".
 #
@@ -1681,7 +1681,7 @@ teeth() {
 
   # THE REPLAY NEEDS A COMMIT, AND A PUBLISHED CHECKOUT'S HISTORY DOES NOT HAVE
   # ONE. This script is on the Makefile's HARNESS_TEETH list and is NOT stripped
-  # at publish, so `_harness-check` runs these teeth on the published candidate
+  # at publish, so `harness-teeth-test` runs these teeth on the published candidate
   # too — that is how v0.24.0's third candidate died with Error 127. The public
   # repository's history is created fresh by publish-to-public.sh, so a72ee625
   # is not in it and never can be; refusing there would red a candidate for a

@@ -36,7 +36,7 @@
 # worth stating so nobody adds one back. A declaration must name the corpus
 # phase whose Makefile recipe invokes the script directly, and this script has
 # no gate phase of its own — it is a reporter, not a verdict. Its only
-# invocation is `--teeth` inside `_harness-check`, whose recipe maps only its
+# invocation is `--teeth` inside `harness-teeth-test`, whose recipe maps only its
 # FIRST script call (internal/lane/makefile.go:156-180, and the comment there
 # explains what widening that map already cost). A declaration here therefore
 # refuses to load the whole tree, which is exactly what happened when this
@@ -76,7 +76,7 @@ NIGHTLY_CRON='23 2 * * *'
 # AC11b. The inbound corpus every shipped binary writes to. A pull request
 # whose diff is entirely inside it cannot change a Go verdict, a Swift build,
 # or a schema — the lane derivation says so out loud: `LANE_FILES=` one inbox
-# record selects `feedback-corpus` plus the four universal phases, and NOT
+# record selects `feedback-corpus-check` plus the four universal phases, and NOT
 # `logic-e2e`, `go-test` or the conformance matrix.
 FEEDBACK_PREFIX='feedback/'
 
@@ -269,7 +269,7 @@ run_report() {
 #
 # The saving is the largest single bucket left on the public side: 426
 # equivalent minutes over 100 runs in the measured window, against a lane that
-# selects `feedback-corpus` and four universal phases — seconds, not minutes.
+# selects `feedback-corpus-check` and four universal phases — seconds, not minutes.
 #
 # WHAT A RELEASE BUYS (R-1 / D-041, release-speed P6): the local
 # `make release-check` is the one judge and runs BEFORE the push, so public CI
@@ -415,7 +415,7 @@ run_teeth() {
   # It counted the comparisons and demanded EXACTLY ONE, which was accurate
   # while exactly one job consumed the signal and became wrong the moment a
   # second legitimately did: on 2026-08-26 the `lane` job gained a Node setup
-  # gated on the same output, because the lane can derive `web-quality` and had
+  # gated on the same output, because the lane can derive `web-quality-check` and had
   # no Node to run it with. Two consumers of one exported output do not create a
   # competing authority; a `paths:` filter in this workflow would.
   #

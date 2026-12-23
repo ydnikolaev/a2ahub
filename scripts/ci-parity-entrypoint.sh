@@ -19,7 +19,7 @@
 #
 # What is NOT excluded, and why it matters: .git. `check-feedback-corpus` reads
 # `refs/remotes/public/feedback-hub`, `gitleaks git` walks history, and
-# `lane-run-strict` derives its file set from `git diff HEAD~1`. A fresh clone
+# `lane-strict-run` derives its file set from `git diff HEAD~1`. A fresh clone
 # would carry none of those, so the copy is a copy, refs included.
 set -euo pipefail
 
