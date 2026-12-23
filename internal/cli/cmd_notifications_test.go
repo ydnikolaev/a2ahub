@@ -327,13 +327,18 @@ func TestNotificationsCommand_HumanOutputAndRuntimeError(t *testing.T) {
 			AvailableChannels: []notification.Channel{notification.ChannelMacOS, notification.ChannelVSCode},
 			InstalledChannels: []notification.Channel{notification.ChannelMacOS},
 			Offer:             notification.Offer{State: "ask"},
+			Components: []notification.ComponentHealth{
+				{Channel: notification.ChannelMacOS, Installed: true, Detail: "why and how to repair"},
+				{Channel: notification.ChannelVSCode, Detail: "no editor on this machine"},
+			},
 		}}
 		stdio, out, _ := newIO()
-		code := cli.NewNotificationsCommand(backend).Run(context.Background(), []string{"status"}, stdio)
+		code := cli.NewNotificationsCommand(backend).Run(context.Background(), []string{"status", "--probe"}, stdio)
 		if code != 0 {
 			t.Fatalf("code = %d, want 0", code)
 		}
-		if got, want := out.String(), "available: macos, vscode\ninstalled: macos\noffer: ask\n"; got != want {
+		want := "available: macos, vscode\ninstalled: macos\noffer: ask\nmacos: why and how to repair\n"
+		if got := out.String(); got != want {
 			t.Fatalf("stdout = %q, want %q", got, want)
 		}
 	})

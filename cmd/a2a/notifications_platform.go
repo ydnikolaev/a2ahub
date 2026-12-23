@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ydnikolaev/a2ahub/internal/companion"
 	"github.com/ydnikolaev/a2ahub/internal/notification"
 	"github.com/ydnikolaev/a2ahub/internal/release"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -148,26 +149,8 @@ func (m *localComponentManager) Health(ctx context.Context) ([]notification.Comp
 		binary := filepath.Join(m.macAppPath(), "Contents", "MacOS", "A2ANotifier")
 		if info, statErr := os.Stat(binary); statErr == nil && info.Mode().IsRegular() {
 			item.Installed = true
-			var status struct {
-				ProductVersion  string `json:"product_version"`
-				ProtocolVersion int    `json:"protocol_version"`
-				Permission      string `json:"permission"`
-				LoginItem       string `json:"login_item"`
-				CLIHandshake    string `json:"cli_handshake"`
-			}
 			raw, probeErr := runBoundedOutput(ctx, 3*time.Second, binary, "--status", "--config", m.macConfigPath())
-			if probeErr != nil {
-				item.Handshake = "failed"
-				item.Detail = probeErr.Error()
-			} else if len(raw) > 0 {
-				if json.Unmarshal(raw, &status) == nil {
-					item.Version = status.ProductVersion
-					item.Protocol = status.ProtocolVersion
-					item.Permission = status.Permission
-					item.LoginItem = status.LoginItem
-					item.Handshake = status.CLIHandshake
-				}
-			}
+			companion.ReadStatus(&item, raw, probeErr, m.version)
 		}
 		health = append(health, item)
 	}
@@ -204,6 +187,9 @@ func (m *localComponentManager) Health(ctx context.Context) ([]notification.Comp
 							item.Version = fields[1]
 						}
 						item.Handshake = notificationComponentHandshake(item.Version, m.version)
+						if item.Handshake == "mismatch" {
+							item.Detail = companion.ExtensionMismatch(component.Profile, component.CodePath, item.Version, m.version)
+						}
 						break
 					}
 				}
