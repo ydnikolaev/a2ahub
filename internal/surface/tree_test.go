@@ -158,7 +158,8 @@ func TestInstallAndCompare(t *testing.T) {
 // A2AHUB-047: a folder that leads out of the repository is never written.
 func TestInstallAndLinkStayInTheRepository(t *testing.T) {
 	t.Parallel()
-	root, outside, tree := t.TempDir(), t.TempDir(), testTree(t, "1.0.0")
+	world, tree := t.TempDir(), testTree(t, "1.0.0")
+	root, outside := filepath.Join(world, "repo"), filepath.Join(world, "outside")
 	put(t, filepath.Join(outside, "keep.md"), "keep\n")
 	before := snapshot(t, outside)
 	link(t, outside, filepath.Join(root, ".a2ahub"))

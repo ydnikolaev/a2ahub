@@ -111,6 +111,16 @@ func TestHomeInstall(t *testing.T) {
 		assertLeadsToSource(t, h, h.entry(".claude"))
 	})
 
+	t.Run("what an earlier install left is replaced", func(t *testing.T) {
+		t.Parallel()
+		replaceEarlierEntries(t, testHome(t), tree)
+	})
+}
+
+// replaceEarlierEntries puts each thing an earlier install may have left at the
+// .claude entry of one home, and installs over it.
+func replaceEarlierEntries(t *testing.T, h Home, tree Tree) {
+	t.Helper()
 	earlier := map[string]func(t *testing.T, h Home){
 		"an older a2ahub link": func(t *testing.T, h Home) {
 			old := filepath.Join(h.UserDir, "repo", ".a2ahub", "skill")
@@ -131,9 +141,9 @@ func TestHomeInstall(t *testing.T) {
 		},
 	}
 	for name, seed := range earlier {
-		t.Run(name+" is replaced", func(t *testing.T) {
-			t.Parallel()
-			h := testHome(t)
+		t.Run(name, func(t *testing.T) {
+			// reason: serial, the cases share one home and the entry in it.
+			removeAll(t, h.entry(".claude"))
 			seed(t, h)
 			installHome(t, h, tree)
 			assertLeadsToSource(t, h, h.entry(".claude"))

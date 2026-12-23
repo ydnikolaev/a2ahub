@@ -992,7 +992,7 @@ func TestUpdateSkillRefreshWritesTheChildBinarysOwnTree(t *testing.T) {
 	execPath := updateChildBinary(t)
 	cmd := newTestUpdateCommand(t, "0.1.0")
 	// The child installs for its machine too, so its home is a folder of this test.
-	t.Setenv("HOME", t.TempDir())
+	t.Setenv("HOME", filepath.Join(cmd.projectRoot, "home"))
 	seedSkillProject(t, cmd.projectRoot, surface.OldCopyDir)
 
 	// Seed a PRE-EXISTING managed skill install (provenance-marked, stale

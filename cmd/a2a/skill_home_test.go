@@ -19,7 +19,11 @@ type skillHost struct{ home, repo, source string }
 
 func newSkillHost(t *testing.T) skillHost {
 	t.Helper()
-	h := skillHost{home: t.TempDir(), repo: t.TempDir()}
+	home := t.TempDir()
+	h := skillHost{home: home, repo: filepath.Join(home, "work", "repo")}
+	if err := os.MkdirAll(h.repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	h.source = filepath.Join(h.home, ".local", "share", "a2a", "skill", "a2ahub")
 	t.Setenv("HOME", h.home)
 	t.Chdir(h.repo)
@@ -135,33 +139,35 @@ func TestRunRefreshesSkillHome(t *testing.T) {
 	})
 }
 
+// seedRepository sets the current folder up as 0.27.5 left a repository and
+// returns the path of its copy.
+func (h skillHost) seedRepository(t *testing.T) string {
+	t.Helper()
+	putHostFile(t, filepath.Join(h.repo, ".a2a", "config.yaml"), "system: axon\nspaces: []\n")
+	putHostFile(t, filepath.Join(h.repo, "AGENTS.md"),
+		"# Ours\n\n<!-- a2ahub:pointer:start -->\nold text\n<!-- a2ahub:pointer:end -->\n")
+	tree, err := surface.LoadTree(skill.Files, "0.27.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := surface.Install(h.repo, surface.OldCopyDir, tree, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range surface.Registry() {
+		if _, err := surface.Link(h.repo, s, surface.OldCopyDir, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(h.repo, surface.OldCopyDir)
+}
+
 // One `a2a skill install` in process: the machine, the repository and the exit
 // code together.
 func TestSkillInstallOnHost(t *testing.T) {
 	// reason: each case sets HOME, the current folder and the build version.
-	seedRepository := func(t *testing.T, h skillHost) string {
-		t.Helper()
-		putHostFile(t, filepath.Join(h.repo, ".a2a", "config.yaml"), "system: axon\nspaces: []\n")
-		putHostFile(t, filepath.Join(h.repo, "AGENTS.md"),
-			"# Ours\n\n<!-- a2ahub:pointer:start -->\nold text\n<!-- a2ahub:pointer:end -->\n")
-		tree, err := surface.LoadTree(skill.Files, "0.27.5")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := surface.Install(h.repo, surface.OldCopyDir, tree, false); err != nil {
-			t.Fatal(err)
-		}
-		for _, s := range surface.Registry() {
-			if _, err := surface.Link(h.repo, s, surface.OldCopyDir, false); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return filepath.Join(h.repo, surface.OldCopyDir)
-	}
-
 	t.Run("a seeded repository", func(t *testing.T) {
 		h := newSkillHost(t)
-		seedRepository(t, h)
+		h.seedRepository(t)
 		if err := os.Mkdir(filepath.Join(h.home, ".claude"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +207,7 @@ func TestSkillInstallOnHost(t *testing.T) {
 
 	t.Run("a foreign home entry", func(t *testing.T) {
 		h := newSkillHost(t)
-		copyDir := seedRepository(t, h)
+		copyDir := h.seedRepository(t)
 		putHostFile(t, filepath.Join(h.agentsLink(), "SKILL.md"), "mine\n")
 		if code, _, errOut := h.as(t, "1.0.1", "skill", "install"); code != 1 {
 			t.Errorf("exit %d, want 1; stderr=%s", code, errOut)

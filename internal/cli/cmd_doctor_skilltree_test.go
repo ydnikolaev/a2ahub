@@ -133,12 +133,12 @@ func TestDoctorCheckSkillManualCurrent_ModifiedAlone(t *testing.T) {
 // and quietly ignore any file so named, spec 05 "The exclusion rule").
 func TestDoctorCheckSkillManualCurrent_UnexpectedFile(t *testing.T) {
 	t.Parallel()
+	root := t.TempDir()
+	target := filepath.Join(root, surface.OldCopyDir)
+	mustInstallSkillTree(t, target, "0.23.0")
 
 	t.Run("root PROVENANCE.md is exempt", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		target := filepath.Join(root, surface.OldCopyDir)
-		mustInstallSkillTree(t, target, "0.23.0")
+		// reason: serial, the next case adds a file to the same copy.
 		// The install already wrote the root PROVENANCE.md — a round
 		// trip with nothing else changed proves it is not counted, since a
 		// clean PASS (asserted elsewhere) would otherwise be impossible.
@@ -150,10 +150,6 @@ func TestDoctorCheckSkillManualCurrent_UnexpectedFile(t *testing.T) {
 	})
 
 	t.Run("reference/PROVENANCE.md is NOT exempt", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		target := filepath.Join(root, surface.OldCopyDir)
-		mustInstallSkillTree(t, target, "0.23.0")
 		if err := os.WriteFile(filepath.Join(target, "reference", "PROVENANCE.md"), []byte("not exempt\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -491,8 +487,8 @@ func TestDocsManifestCarriesNoDigestKey(t *testing.T) {
 // between cmd/a2a/wire.go's two call sites of the package-level `version`).
 func TestDoctorSkillManualVersionRegexpRoundTripsSkillProvenance(t *testing.T) {
 	t.Parallel()
+	target := filepath.Join(t.TempDir(), "skill")
 	for _, v := range []string{"0.23.0", "1.0.0", "0.0.1"} {
-		target := filepath.Join(t.TempDir(), "skill")
 		mustInstallSkillTree(t, target, v)
 		provenance := readSkillFile(t, filepath.Join(target, skillProvenanceFile))
 		match := doctorSkillManualVersionPattern.FindStringSubmatch(provenance)
@@ -553,9 +549,12 @@ func TestDoctorSkillHome(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			home, root := testSkillHome(t), t.TempDir()
-			if err := os.Mkdir(filepath.Join(home.UserDir, ".claude"), 0o755); err != nil {
-				t.Fatal(err)
+			home := testSkillHome(t)
+			root := filepath.Join(home.UserDir, "repo")
+			for _, dir := range []string{root, filepath.Join(home.UserDir, ".claude")} {
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
 				t.Fatal(err)
@@ -594,7 +593,8 @@ func relinkSkill(t *testing.T, dest, entry string) {
 // repository is judged beside the machine's skill.
 func TestDoctorSkillPlaces(t *testing.T) {
 	t.Parallel()
-	home, root := testSkillHome(t), t.TempDir()
+	home := testSkillHome(t)
+	root := filepath.Join(home.UserDir, "repo")
 	status, detail := newSkillHomeDoctor(home, root, "0.3.0").doctorCheckSkillDiscoverable()
 	if status != doctorCheckPass || !strings.Contains(detail, "no a2ahub skill installed") {
 		t.Errorf("nothing installed: %v %q, want PASS and a note", status, detail)

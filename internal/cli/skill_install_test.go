@@ -108,7 +108,8 @@ type skillFixture struct {
 
 func newSkillFixture(t *testing.T, version, skillDir string) skillFixture {
 	t.Helper()
-	f := skillFixture{home: testSkillHome(t), root: t.TempDir(), version: version, files: skill.Files}
+	home := testSkillHome(t)
+	f := skillFixture{home: home, root: filepath.Join(home.UserDir, "work", "repo"), version: version, files: skill.Files}
 	seedSkillProject(t, f.root, skillDir)
 	return f
 }
