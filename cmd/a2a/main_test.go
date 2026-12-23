@@ -21,6 +21,13 @@ import (
 // git IS a grandchild of this test binary — that's what this hook makes
 // safe.
 func TestMain(m *testing.M) {
+	// A verb that starts os.Executable() starts this test binary when a test
+	// reaches it through run(). Without this check that child would run the whole
+	// suite again, detached, and the suite would start the next one.
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		fmt.Fprintf(os.Stderr, "this is a test binary, not a2a: refusing %q\n", os.Args[1:])
+		os.Exit(2)
+	}
 	os.Exit(runInTestRoot(m))
 }
 

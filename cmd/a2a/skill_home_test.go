@@ -105,10 +105,12 @@ func TestRunRefreshesSkillHome(t *testing.T) {
 		name   string
 		seed   func(t *testing.T)
 		binary string
-		verb   string
+		line   string
 		want   string
 	}{
-		{"statusline stays fast", nil, "1.0.1", "statusline", "1.0.0"},
+		// --sample: a plain statusline starts os.Executable() as a detached sync,
+		// and here that is this test binary.
+		{"statusline stays fast", nil, "1.0.1", "statusline --sample", "1.0.0"},
 		{"a development build", nil, "dev", "version", "1.0.0"},
 		{"a newer binary", nil, "1.0.1", "version", "1.0.1"},
 		{"the skill folder went missing", func(t *testing.T) { remove(t, h.source) }, "1.0.1", "version", "1.0.1"},
@@ -123,11 +125,15 @@ func TestRunRefreshesSkillHome(t *testing.T) {
 			if tc.seed != nil {
 				tc.seed(t)
 			}
-			_, _, _ = h.as(t, tc.binary, tc.verb) // reason: the case is about the skill, not about the verb's own exit
+			_, _, _ = h.as(t, tc.binary, strings.Fields(tc.line)...) // reason: the case is about the skill, not about the verb's own exit
 			if got := skillVersion(t, h.source); got != tc.want {
 				t.Errorf("metadata.version = %q, want %q", got, tc.want)
 			}
 		})
+	}
+	// A detached sync claims its lease in the current folder before it starts.
+	if entries, err := os.ReadDir(h.repo); err != nil || len(entries) != 0 {
+		t.Errorf("the folder holds %v, %v, want nothing: a case started a detached sync", entries, err)
 	}
 }
 
