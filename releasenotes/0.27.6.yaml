@@ -467,3 +467,68 @@ changes:
     why: >
       An agent finds the same, current a2ahub skill in every repository on the
       machine, and a repository carries one line instead of a copy.
+- id: RN-02706-21
+  kind: fix
+  impact: high
+  subject: the macOS notifier adds itself to the login items, so it starts again after a restart
+  detail: >
+    On a Mac that had never seen the app, `a2a notifications install --channel
+    macos` did not add it to the login items. The app did not start after a
+    restart, so notifications stopped. The install now registers it. If the
+    login item is still not enabled, the install reports `approval-required` and
+    what to do: turn A2A Notifier on under System Settings > General > Login
+    Items, adding `~/Applications/A2A Notifier.app` if it is not listed, then
+    check with `a2a doctor`.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to change in a repository. If the notifier does not start after a
+      restart, run `a2a notifications install --channel macos` again after
+      updating.
+- id: RN-02706-22
+  kind: fix
+  impact: normal
+  subject: the dashboard says when the thread list is cut, and the Versions filter has a chip for every kind of change
+  detail: >
+    Threads listed at most 8 threads and did not say there were more. With all
+    spaces selected, a cut list now says "Showing N of M." above it. The
+    Versions filter had a fixed set of kinds, so breaking and schema changes had
+    no chip and the chips did not add up to All. It now has a chip for each kind
+    the listed releases carry.
+  affects: ["a2a html", "a2a serve", "threads"]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+- id: RN-02706-23
+  kind: fix
+  impact: normal
+  subject: a2a note and the other lifecycle verbs find a contract id in any connected space
+  detail: >
+    In a project connected to several spaces, `a2a note` and the other lifecycle
+    verbs, given a contract id (`XC-...`), looked only in the first space in
+    `.a2a/config.yaml`. A contract held by another connected space could not be
+    read. They now use the connected space whose mirror holds the contract,
+    refreshing the mirrors once if none does. They refuse when no space does
+    (REF-025) or when more than one does, and name the spaces.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to do.
+- id: RN-02706-24
+  kind: fix
+  impact: normal
+  subject: a2a moves to the patched version of a YAML library (GO-2026-7138)
+  detail: >
+    GO-2026-7138 is a denial of service in
+    `github.com/go-openapi/swag/yamlutils` before v0.27.1: its `YAMLToJSON` can
+    use an uncontrolled amount of resources when it expands YAML anchors and
+    aliases. `govulncheck` reported it as reachable from a2a's code. a2a now
+    builds with v0.27.1, which has the fix.
+  affects: ["a2a binary"]
+  action:
+    scope: none
+    why: >
+      Nothing to do beyond updating a2a.
