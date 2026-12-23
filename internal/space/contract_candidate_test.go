@@ -249,7 +249,7 @@ func TestReadContractCandidateRefusesSocketLeaf(t *testing.T) {
 	}
 }
 
-func TestReadContractCandidateEnforcesPerFileCountAndAggregateBounds(t *testing.T) {
+func TestReadContractCandidateEnforcesPerFileAndAggregateBounds(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -260,14 +260,6 @@ func TestReadContractCandidateEnforcesPerFileCountAndAggregateBounds(t *testing.
 			name: "per-file",
 			setup: func(t *testing.T, root string) {
 				writeContractCandidateBytes(t, root, "schema/large.json", bytes.Repeat([]byte{'x'}, contract.MaxFileBytes+1))
-			},
-		},
-		{
-			name: "count",
-			setup: func(t *testing.T, root string) {
-				for i := 0; i <= maxContractCandidateFiles; i++ {
-					writeContractCandidateFile(t, root, filepath.ToSlash(filepath.Join("schema", contractCandidateIndexName(i))), "")
-				}
 			},
 		},
 		{
@@ -337,44 +329,49 @@ func TestReadContractCandidateAppliesProfileBoundsAfterRawFreeze(t *testing.T) {
 func TestReadContractCandidateEnforcesTopologyBounds(t *testing.T) {
 	t.Parallel()
 
+	// fits sits exactly at the bound and over is one path past it. A trailing
+	// "/" makes a directory.
 	for _, tc := range []struct {
 		name  string
-		setup func(t *testing.T, root string)
+		lower func(*contractCandidateLimits)
+		fits  []string
+		over  string
+		want  string
 	}{
 		{
-			name: "depth",
-			setup: func(t *testing.T, root string) {
-				relative := "schema"
-				for i := 0; i < maxContractCandidateDepth; i++ {
-					relative = filepath.Join(relative, "d")
-				}
-				if err := os.MkdirAll(filepath.Join(root, relative), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			},
+			name:  "depth",
+			lower: func(*contractCandidateLimits) {},
+			fits:  []string{"schema/" + strings.Repeat("d/", maxContractCandidateDepth-1)},
+			over:  "schema/" + strings.Repeat("d/", maxContractCandidateDepth),
+			want:  "exceeds directory depth 64",
 		},
 		{
-			name: "directories",
-			setup: func(t *testing.T, root string) {
-				for i := 0; i < maxContractCandidateDirectories; i++ {
-					if err := os.MkdirAll(filepath.Join(root, "schema", contractCandidateIndexName(i)), 0o755); err != nil {
-						t.Fatal(err)
-					}
-				}
-			},
+			name:  "files",
+			lower: func(limits *contractCandidateLimits) { limits.files = 2 },
+			fits:  []string{"schema/a", "schema/b"},
+			over:  "schema/c",
+			want:  "more than 2 files",
 		},
 		{
-			name: "nodes",
-			setup: func(t *testing.T, root string) {
-				for i := 0; i < 600; i++ {
-					if err := os.MkdirAll(filepath.Join(root, "schema", "dir-"+contractCandidateIndexName(i)), 0o755); err != nil {
-						t.Fatal(err)
-					}
-				}
-				for i := 0; i < 425; i++ {
-					writeContractCandidateFile(t, root, filepath.ToSlash(filepath.Join("schema", contractCandidateIndexName(i))), "")
-				}
-			},
+			name:  "nodes",
+			lower: func(limits *contractCandidateLimits) { limits.nodes = 2 },
+			fits:  []string{"schema/a", "schema/b"},
+			over:  "schema/c",
+			want:  "more than 2 filesystem nodes",
+		},
+		{
+			name:  "top-level directories",
+			lower: func(limits *contractCandidateLimits) { limits.directories = 2 },
+			fits:  []string{"schema/", "fixtures/"},
+			over:  "artifacts/",
+			want:  "more than 2 directories",
+		},
+		{
+			name:  "nested directories",
+			lower: func(limits *contractCandidateLimits) { limits.directories = 2 },
+			fits:  []string{"schema/d/"},
+			over:  "schema/e/",
+			want:  "more than 2 directories",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -382,10 +379,32 @@ func TestReadContractCandidateEnforcesTopologyBounds(t *testing.T) {
 			project := t.TempDir()
 			root := filepath.Join(project, "candidate")
 			writeContractCandidateFile(t, root, "contract.md", "descriptor")
-			tc.setup(t, root)
-			_, err := ReadContractCandidate(t.Context(), project, ContractCandidateLocation{Path: "candidate", Source: ContractCandidateSourceMirror})
-			if !errors.Is(err, ErrContractBoundedResult) {
-				t.Fatalf("topology bound error = %v", err)
+			add := func(path string) {
+				if !strings.HasSuffix(path, "/") {
+					writeContractCandidateFile(t, root, path, "")
+				} else if err := os.MkdirAll(filepath.Join(root, path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, path := range tc.fits {
+				add(path)
+			}
+			reader, err := OpenContractCandidateReader(project, ContractCandidateLocation{Path: "candidate", Source: ContractCandidateSourceMirror})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = reader.Close() }() // reason: the reads report the primary failure
+			if want := (contractCandidateLimits{files: 512, nodes: 1024, directories: 768}); reader.limits != want {
+				t.Fatalf("default limits = %+v, want %+v", reader.limits, want)
+			}
+			tc.lower(&reader.limits)
+			if _, err := reader.Read(t.Context()); err != nil {
+				t.Fatalf("read at the bound: %v", err)
+			}
+			add(tc.over)
+			_, err = reader.Read(t.Context())
+			if !errors.Is(err, ErrContractBoundedResult) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("read past the bound = %v, want ErrContractBoundedResult naming %q", err, tc.want)
 			}
 		})
 	}

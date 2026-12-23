@@ -29,6 +29,14 @@ const (
 	maxContractCandidateDirectories   = 768
 )
 
+// contractCandidateLimits are the count bounds of one raw freeze. A reader
+// opens with the constants; package tests lower them.
+type contractCandidateLimits struct {
+	files       int
+	nodes       int
+	directories int
+}
+
 // ContractCandidateSource identifies where a frozen candidate was observed.
 // It is presentation metadata; the fingerprint itself depends only on exact
 // relative paths, kinds, modes, and bytes so equal mirror/staging trees agree.
@@ -148,6 +156,7 @@ type ContractCandidateReader struct {
 	location   ContractCandidateLocation
 	identity   os.FileInfo
 	hooks      contractCandidateHooks
+	limits     contractCandidateLimits
 }
 
 // contractCandidateHooks makes component/leaf replacement races
@@ -217,6 +226,11 @@ func OpenContractCandidateReader(configuredRoot string, location ContractCandida
 		root:       selected,
 		location:   location,
 		identity:   identity,
+		limits: contractCandidateLimits{
+			files:       maxContractCandidateFiles,
+			nodes:       maxContractCandidateNodes,
+			directories: maxContractCandidateDirectories,
+		},
 	}, nil
 }
 
@@ -267,7 +281,7 @@ func (r *ContractCandidateReader) Read(ctx context.Context) (ContractCandidateSn
 	if err := r.verifySelectedPath(); err != nil {
 		return ContractCandidateSnapshot{}, err
 	}
-	state := &contractWalkState{source: r.location.Source}
+	state := &contractWalkState{source: r.location.Source, limits: r.limits}
 	descriptor, err := readRootContractFile(ctx, r.root, contract.DescriptorPath, contract.DescriptorPath, r.location.Source, r.hooks.afterLeafLstat)
 	if err != nil {
 		// A missing descriptor at the ROOT of an already-opened candidate
@@ -325,6 +339,7 @@ type contractWalkState struct {
 	listingBytes int
 	nodes        int
 	directories  int
+	limits       contractCandidateLimits
 }
 
 func walkOptionalContractDirectory(ctx context.Context, parent *os.Root, name string, state *contractWalkState, hooks contractCandidateHooks) error {
@@ -339,8 +354,8 @@ func walkOptionalContractDirectory(ctx context.Context, parent *os.Root, name st
 		return fmt.Errorf("%w: %q must be a real directory", ErrContractUnsafeEntry, name)
 	}
 	state.directories++
-	if state.directories > maxContractCandidateDirectories {
-		return fmt.Errorf("%w: raw candidate has more than %d directories", ErrContractBoundedResult, maxContractCandidateDirectories)
+	if state.directories > state.limits.directories {
+		return fmt.Errorf("%w: raw candidate has more than %d directories", ErrContractBoundedResult, state.limits.directories)
 	}
 	dir, _, err := openContractDirectory(parent, name, name, func() {
 		if hooks.afterDirectoryLstat != nil {
@@ -377,8 +392,8 @@ func walkContractDirectory(ctx context.Context, dir *os.Root, relative string, d
 				return err
 			}
 			state.nodes++
-			if state.nodes > maxContractCandidateNodes {
-				return fmt.Errorf("%w: raw candidate has more than %d filesystem nodes", ErrContractBoundedResult, maxContractCandidateNodes)
+			if state.nodes > state.limits.nodes {
+				return fmt.Errorf("%w: raw candidate has more than %d filesystem nodes", ErrContractBoundedResult, state.limits.nodes)
 			}
 			state.listingBytes += len(entry.Name()) + 1
 			if state.listingBytes > maxContractFilesystemListingBytes {
@@ -394,8 +409,8 @@ func walkContractDirectory(ctx context.Context, dir *os.Root, relative string, d
 			}
 			if info.IsDir() {
 				state.directories++
-				if state.directories > maxContractCandidateDirectories {
-					return fmt.Errorf("%w: raw candidate has more than %d directories", ErrContractBoundedResult, maxContractCandidateDirectories)
+				if state.directories > state.limits.directories {
+					return fmt.Errorf("%w: raw candidate has more than %d directories", ErrContractBoundedResult, state.limits.directories)
 				}
 				child, _, openErr := openContractDirectory(dir, entry.Name(), entryPath, func() {
 					if hooks.afterDirectoryLstat != nil {
@@ -419,8 +434,8 @@ func walkContractDirectory(ctx context.Context, dir *os.Root, relative string, d
 				return fmt.Errorf("%w: %q has mode %s", ErrContractUnsafeEntry, entryPath, info.Mode())
 			}
 			state.explicit++
-			if state.explicit > maxContractCandidateFiles {
-				return fmt.Errorf("%w: raw candidate has more than %d files", ErrContractBoundedResult, maxContractCandidateFiles)
+			if state.explicit > state.limits.files {
+				return fmt.Errorf("%w: raw candidate has more than %d files", ErrContractBoundedResult, state.limits.files)
 			}
 			file, fileErr := readRootContractFile(ctx, dir, entry.Name(), entryPath, state.source, hooks.afterLeafLstat)
 			if fileErr != nil {
