@@ -69,7 +69,7 @@ func newHostRig(t *testing.T, ownSystem string, systems ...string) *hostRig {
 // run execs the built binary in the rig's project, against the fake host.
 func (r *hostRig) run(args ...string) (stdout, stderr string, code int) {
 	r.t.Helper()
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), args...)
+	cmd := exec.Command(filepath.Join(binDir(r.t), "a2a"), args...)
 	cmd.Dir = r.projectDir
 	cmd.Env = append(os.Environ(),
 		"HOME="+r.homeDir,
@@ -360,7 +360,7 @@ const feedbackHubBranchForFixtures = "feedback-hub"
 // than a connected space (A2A_FEEDBACK_REPO overrides the product repo).
 func (r *hostRig) runFeedback(args ...string) (stdout, stderr string, code int) {
 	r.t.Helper()
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), append([]string{"feedback"}, args...)...)
+	cmd := exec.Command(filepath.Join(binDir(r.t), "a2a"), append([]string{"feedback"}, args...)...)
 	cmd.Dir = r.projectDir
 	cmd.Env = append(os.Environ(),
 		"HOME="+r.homeDir,
@@ -494,7 +494,7 @@ func credentialFreeRun(t *testing.T, dir, home string, args ...string) (stdout, 
 	}
 	env = append(env, "HOME="+home, "PATH="+bin, "A2A_GITHUB_API=http://127.0.0.1:1")
 
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), args...)
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	var out, errBuf bytes.Buffer
@@ -798,7 +798,7 @@ func TestHostLoopContractGates(t *testing.T) {
 // which the package's shared report decoder does not carry.
 func validateCIAuthz(t *testing.T, dir, base, author string) (code int, codes []string, stderr string) {
 	t.Helper()
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "validate", "--ci", "--mode=v3-pr", "--base="+base, "--author="+author)
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), "validate", "--ci", "--mode=v3-pr", "--base="+base, "--author="+author)
 	cmd.Dir = dir
 	var out, errBuf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errBuf

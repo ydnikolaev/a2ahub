@@ -29,11 +29,11 @@ func BenchmarkHtmlDevkitScale(b *testing.B) {
 
 	env := append(os.Environ(),
 		"HOME="+home,
-		"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"PATH="+binDir(b)+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"DEVKITSPACE_TOKEN=bench",
 		"A2A_ACTOR_NAME=bench",
 	)
-	bin := filepath.Join(binDir, "a2a")
+	bin := filepath.Join(binDir(b), "a2a")
 	out := filepath.Join(root, "dashboard.html")
 
 	phaseTotals := map[string]time.Duration{}

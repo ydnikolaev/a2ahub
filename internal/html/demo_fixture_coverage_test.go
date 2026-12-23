@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/operational"
+	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 )
 
 type demoFixturePair struct {
@@ -196,6 +197,11 @@ func TestDemoFixtureExercisesHonestBounds(t *testing.T) {
 func demoFixtureCatalogue(t *testing.T) map[VocabularyFamily][]string {
 	t.Helper()
 	root := demoFixtureRepoRoot(t)
+	// Built or supplied, the binary is read by a child process: declare its
+	// sources, or a change of the vocabulary leaves this result cached.
+	if err := childsources.Declare(root); err != nil {
+		t.Fatal(err)
+	}
 	var command *exec.Cmd
 	if binary := os.Getenv("A2A_VERIFY_BINARY"); binary != "" {
 		command = exec.Command(binary, "__catalog", "--vocabulary", "--json")

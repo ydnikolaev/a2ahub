@@ -64,11 +64,11 @@ func TestHtmlWalksThePublishEventHistoryOnceWhateverTheContractCount(t *testing.
 	}
 
 	out := filepath.Join(root, "dashboard.html")
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "html", "--no-open", "--out", out)
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), "html", "--no-open", "--out", out)
 	cmd.Dir = project
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
-		"PATH="+shims+string(os.PathListSeparator)+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"PATH="+shims+string(os.PathListSeparator)+binDir(t)+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"SHIMS="+shims, "SPAWNS="+spawns,
 		"DEVKITSPACE_TOKEN=test",
 		"A2A_ACTOR_NAME=test",

@@ -22,12 +22,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 )
 
 // submitRequestSite is one composite literal of type space.SubmitRequest
@@ -111,43 +112,22 @@ func TestEverySubmitRequestCarriesTheWriteFloor(t *testing.T) {
 
 	root := repoRootForFloorScan(t)
 
+	files, err := childsources.GoFiles(root)
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
 	var offenders, checked []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	for _, rel := range files {
+		if strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		if d.IsDir() {
-			switch d.Name() {
-			// `.a2a` is a LIVE CACHE, not source. `a2a`'s feedback reader
-			// clones the public repository into
-			// .a2a/cache/feedback-repo/<slug>/, so an unpruned walk finds a
-			// SECOND, OLDER copy of this very package and judges it — this
-			// scan reported internal/feedback/submit.go as an offender when
-			// the tracked copy was fine, because the flagged file was the
-			// clone. Same defect check-pendency-uniqueness.sh was fixed for
-			// on 2026-08-12; the generalisable rule is that a check walking
-			// the FILESYSTEM asks a different question from one walking the
-			// TRACKED SET, and only the second one is about this repository.
-			case ".git", ".a2a", "testdata", "node_modules":
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		raw, rerr := os.ReadFile(path)
-		if rerr != nil {
-			return rerr
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			return rerr
-		}
-		rel = filepath.ToSlash(rel)
-		sites, perr := findSubmitRequestSites(rel, string(raw))
-		if perr != nil {
-			return perr
+		sites, err := findSubmitRequestSites(rel, string(raw))
+		if err != nil {
+			t.Fatal(err)
 		}
 		for _, site := range sites {
 			key := site.File + ":" + site.Func
@@ -160,10 +140,6 @@ func TestEverySubmitRequestCarriesTheWriteFloor(t *testing.T) {
 			}
 			offenders = append(offenders, key)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
 	}
 
 	if len(checked) == 0 {

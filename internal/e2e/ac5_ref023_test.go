@@ -207,7 +207,7 @@ func ac5CIHasViolation(rep ac5CIReport, path, code string) bool {
 // always writes JSON to stdout, even on a non-zero exit).
 func ac5RunValidateCI(t *testing.T, dir, mode, base, author string) (code int, rep ac5CIReport, stderr string) {
 	t.Helper()
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "validate", "--ci", "--mode="+mode, "--base="+base, "--author="+author)
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), "validate", "--ci", "--mode="+mode, "--base="+base, "--author="+author)
 	cmd.Dir = dir
 	var out, errBuf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errBuf
@@ -294,7 +294,7 @@ func (r *hostRig) ac5RunMCPTool(toolName string, arguments any) ac5ToolsCallResu
 		r.t.Fatalf("marshal mcp request: %v", err)
 	}
 
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "mcp")
+	cmd := exec.Command(filepath.Join(binDir(r.t), "a2a"), "mcp")
 	cmd.Dir = r.projectDir
 	cmd.Env = append(os.Environ(),
 		"HOME="+r.homeDir,

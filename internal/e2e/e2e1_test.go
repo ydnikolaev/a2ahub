@@ -369,7 +369,7 @@ func runReadVerbAs(t *testing.T, mirrorDir, spaceID, ownSystem, verb string, arg
 		t.Fatalf("runReadVerbAs: write machine config: %v", err)
 	}
 
-	bin := filepath.Join(binDir, "a2a")
+	bin := filepath.Join(binDir(t), "a2a")
 	cmdArgs := append([]string{verb}, args...)
 	cmd := exec.Command(bin, cmdArgs...)
 	cmd.Dir = projectDir

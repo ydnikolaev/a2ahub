@@ -214,10 +214,13 @@ func loadDocGoDeclarations(root string) ([]Declaration, []error) {
 			// a check that walks the FILESYSTEM answering a different
 			// question from one that walks the TRACKED SET — and the first
 			// one in Go rather than in a shell gate. The same prune, with
-			// the same reason, is already in internal/e2e/writefloor_test.go
-			// and testkit/gitfixture/hygiene_test.go.
+			// the same reason, is testkit/childsources.GoFiles' for the scans
+			// that live in tests.
+			//
+			// `.artifacts` holds what the checks write: every run changes it, so
+			// a walk that opens it is a new question to Go's test cache each time.
 			switch d.Name() {
-			case ".git", ".a2a", "node_modules":
+			case ".git", ".a2a", ".artifacts", "node_modules":
 				return filepath.SkipDir
 			}
 			return nil

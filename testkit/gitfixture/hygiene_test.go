@@ -46,13 +46,14 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 )
 
 // gitSite is one exec.Command/exec.CommandContext call whose first COMMAND
@@ -290,56 +291,23 @@ func repoRoot(t *testing.T) string {
 	return abs
 }
 
-// walkGoFiles calls fn(relPath, source) for every .go file in the module,
-// skipping .git, testdata, and vendor. This is filesystem-bound harness
-// code, not a "detection" function — the pure logic under test lives in
-// fn's own body / the functions it delegates to.
+// walkGoFiles calls fn(relPath, source) for every .go file in the module.
+// This is filesystem-bound harness code, not a "detection" function — the
+// pure logic under test lives in fn's own body / the functions it delegates
+// to. Which directories hold source, and which hold a cache or a second copy
+// of this repository, is childsources' answer.
 func walkGoFiles(t *testing.T, root string, fn func(relPath, source string)) {
 	t.Helper()
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			// `.a2a` is a LIVE CACHE, and the THIRD site in this repo to be
-			// caught judging it as if it were source. `a2a`'s feedback
-			// reader clones the public repository into
-			// .a2a/cache/feedback-repo/<slug>/, so an unpruned walk finds a
-			// full second copy of this repository — including this very
-			// file's own fixtures — and reports its exec sites as
-			// violations. The other two were
-			// scripts/check-pendency-uniqueness.sh (fixed 2026-08-12) and
-			// internal/e2e's write-floor scan (fixed 2026-08-13, same hour
-			// as this one).
-			//
-			// The generalisable rule, worth carrying because it will recur:
-			// a check that walks the FILESYSTEM asks a different question
-			// from one that walks the TRACKED SET, and only the second is
-			// about this repository. Every new tree-walking gate inherits
-			// this bug until it prunes.
-			case ".git", ".a2a", "testdata", "vendor":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		fn(rel, string(data))
-		return nil
-	})
+	files, err := childsources.GoFiles(root)
 	if err != nil {
 		t.Fatalf("hygiene: walk %s: %v", root, err)
+	}
+	for _, rel := range files {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("hygiene: read %s: %v", rel, err)
+		}
+		fn(rel, string(data))
 	}
 }
 

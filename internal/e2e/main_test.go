@@ -9,14 +9,33 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/contract"
+	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
 
-// binDir holds the directory containing the ONE `a2a` binary TestMain
+// builtBinDir holds the directory containing the ONE `a2a` binary TestMain
 // builds — every testscript-driven T3 script puts this on $PATH (plan 10
 // Placement decision: "testscript drives the BUILT binary via exec, not
-// in-process" — cmd/a2a is package main, not importable).
-var binDir string
+// in-process" — cmd/a2a is package main, not importable). A test reaches it
+// through binDir, never directly.
+var builtBinDir string
+
+// binDir returns the directory holding the built `a2a`, and first declares
+// the binary's sources as inputs of the running test: the build is a child
+// process, so without this an edit of a package this one does not import
+// leaves the result cached and green (testkit/childsources). It is the one
+// way to the binary, so a run narrowed to a single test declares them too.
+func binDir(tb testing.TB) string {
+	tb.Helper()
+	root, err := repoRoot()
+	if err != nil {
+		tb.Fatalf("repoRoot: %v", err)
+	}
+	if err := childsources.Declare(root); err != nil {
+		tb.Fatal(err)
+	}
+	return builtBinDir
+}
 
 // harnessStampedVersion is the ONE source for the version this package
 // stamps into the built `a2a` binary (below) — never a repeated literal.
@@ -107,8 +126,8 @@ func runTestMain(m *testing.M) int {
 		if code := checkSuppliedBinary(supplied); code != 0 {
 			return code
 		}
-		binDir = filepath.Dir(supplied)
-		if code := buildLocalBinary(root, binDir); code != 0 {
+		builtBinDir = filepath.Dir(supplied)
+		if code := buildLocalBinary(root, builtBinDir); code != 0 {
 			return code
 		}
 		return m.Run()
@@ -137,7 +156,7 @@ func runTestMain(m *testing.M) int {
 		return 1
 	}
 
-	binDir = dir
+	builtBinDir = dir
 	if code := buildLocalBinary(root, dir); code != 0 {
 		return code
 	}

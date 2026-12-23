@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/contract"
+	"github.com/ydnikolaev/a2ahub/testkit/childsources"
 	"github.com/ydnikolaev/a2ahub/testkit/fakegithub"
 )
 
@@ -86,6 +87,10 @@ func buildLogicBinary(ctx context.Context, dir string) (string, error) {
 	root, err := logicRepoRoot()
 	if err != nil {
 		return "", err
+	}
+	// Every caller is a running test, so the declaration lands in its inputs.
+	if err := childsources.Declare(root); err != nil {
+		return "", fmt.Errorf("livee2e: buildLogicBinary: %w", err)
 	}
 	bin := filepath.Join(dir, "a2a")
 	// #nosec G204 -- executable/package/ldflags are fixed literals; the only

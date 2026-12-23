@@ -38,10 +38,15 @@ func repoRoot(t *testing.T) string {
 	return root
 }
 
-// installScriptPath returns the absolute path to scripts/install.sh.
+// installScriptPath returns the absolute path to scripts/install.sh. It reads
+// the script too: only a child `sh` runs it, and Go's test cache sees what the
+// test process opens, so without the read an edit of install.sh leaves this
+// package cached and green.
 func installScriptPath(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(repoRoot(t), "scripts", "install.sh")
+	path := filepath.Join(repoRoot(t), "scripts", "install.sh")
+	mustReadFile(t, path)
+	return path
 }
 
 // a2aStub is a POSIX-sh executable that answers `a2a completion <shell>`

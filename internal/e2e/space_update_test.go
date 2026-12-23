@@ -101,7 +101,7 @@ func TestHostLoopSpaceUpdateWrittenPathsAreAuthzClean(t *testing.T) {
 		t.Fatalf("the merged space carries no caller workflow — space update did not land: %v", err)
 	}
 
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "validate", "--ci", "--mode=v3-full-repo")
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), "validate", "--ci", "--mode=v3-full-repo")
 	cmd.Dir = checkout
 	cmd.Env = append(os.Environ(), "HOME="+r.homeDir)
 	out, err := cmd.CombinedOutput()

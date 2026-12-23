@@ -43,7 +43,7 @@ func TestSkillReferenceIsByteCurrent(t *testing.T) {
 
 	// The binary TestMain already built is the one to ask — building a second
 	// copy here would double this package's slowest step.
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "__catalog")
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), "__catalog")
 	cmd.Dir = root
 	got, err := cmd.Output()
 	if err != nil {
@@ -117,7 +117,7 @@ func TestAuthoringPagesMatchTheTemplatesTheyDocument(t *testing.T) {
 	t.Parallel()
 
 	root := repoRootForTest(t)
-	bin := filepath.Join(binDir, "a2a")
+	bin := filepath.Join(binDir(t), "a2a")
 
 	// The type list comes from the binary too, so a NEW envelope type cannot
 	// ship without an authoring page: a hard-coded list would simply not know

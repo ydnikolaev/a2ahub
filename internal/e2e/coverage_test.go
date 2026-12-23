@@ -26,7 +26,7 @@ import (
 // stale row surviving a rename/removal is caught, not silently ignored.
 func TestE2ECoverageParity(t *testing.T) {
 	root := repoRootForTest(t)
-	bin := filepath.Join(binDir, "a2a")
+	bin := filepath.Join(binDir(t), "a2a")
 
 	catalogOutput, err := runCatalogBinary(bin)
 	if err != nil {

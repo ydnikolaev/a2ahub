@@ -60,7 +60,7 @@ func loggedOutGHFirstOnPath(t *testing.T) string {
 // runFeedbackInbox execs the built binary's `feedback` family in dir.
 func runFeedbackInbox(t *testing.T, dir string, env []string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), append([]string{"feedback"}, args...)...)
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), append([]string{"feedback"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = env
 	var out, errBuf bytes.Buffer

@@ -74,6 +74,7 @@ func TestT3Scripts(t *testing.T) {
 	}))
 	t.Cleanup(deniedAPI.Close)
 
+	bin := binDir(t) // here, not in Setup: Setup runs on a script's own goroutine, where t may not fail
 	testscript.Run(t, testscript.Params{
 		Dir: "testdata/t3",
 		Setup: func(env *testscript.Env) error {
@@ -118,7 +119,7 @@ func TestT3Scripts(t *testing.T) {
 			// Pin the API root to the local denial fixture so NO script can
 			// reach api.github.com or leak FIXTURE_TOKEN to a third party.
 			env.Setenv("A2A_GITHUB_API", deniedAPI.URL)
-			env.Setenv("PATH", binDir+string(os.PathListSeparator)+env.Getenv("PATH"))
+			env.Setenv("PATH", bin+string(os.PathListSeparator)+env.Getenv("PATH"))
 			// testscript builds its own curated Env.Vars — it does NOT
 			// inherit the outer test process's os.Environ() (see HOME/PATH
 			// being re-set above; if it did, that would be unnecessary). So

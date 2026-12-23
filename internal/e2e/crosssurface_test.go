@@ -950,7 +950,7 @@ func csRunMCPTool(t *testing.T, dir, home, toolName string, arguments any) ac5To
 	if err != nil {
 		t.Fatalf("marshal mcp request: %v", err)
 	}
-	cmd := exec.Command(filepath.Join(binDir, "a2a"), "mcp")
+	cmd := exec.Command(filepath.Join(binDir(t), "a2a"), "mcp")
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.Stdin = bytes.NewReader(append(reqLine, '\n'))
