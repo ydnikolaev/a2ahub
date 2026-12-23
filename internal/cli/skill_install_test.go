@@ -28,10 +28,15 @@ func skillProvenance(version string) string {
 		"Source: github.com/ydnikolaev/a2ahub — skill/a2ahub/.\n"
 }
 
-// testSkillHome is an empty home folder for one test, never the real one.
+// testSkillHome is the home folder of one test in testRoot, empty at first and
+// never the real one. Every call in one test gives the same folder.
 func testSkillHome(t *testing.T) surface.Home {
 	t.Helper()
-	dir := t.TempDir()
+	dir := filepath.Join(testRoot, t.Name())
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) }) // reason: best effort, testRoot goes at exit
 	return surface.Home{UserDir: dir, Source: filepath.Join(dir, ".local", "share", "a2a", "skill", "a2ahub")}
 }
 
@@ -98,7 +103,8 @@ func assertSkillTree(t *testing.T, target, version string) {
 	}
 }
 
-// skillFixture is one machine and one repository of `a2a skill` tests.
+// skillFixture is a repository of `a2a skill` tests on a machine the cases of one
+// test share.
 type skillFixture struct {
 	home    surface.Home
 	root    string
@@ -106,10 +112,10 @@ type skillFixture struct {
 	files   fs.FS
 }
 
-func newSkillFixture(t *testing.T, version, skillDir string) skillFixture {
+func newSkillFixture(t *testing.T, home surface.Home, version, skillDir string) skillFixture {
 	t.Helper()
-	home := testSkillHome(t)
-	f := skillFixture{home: home, root: filepath.Join(home.UserDir, "work", "repo"), version: version, files: skill.Files}
+	root := filepath.Join(home.UserDir, "work", filepath.Base(t.Name()))
+	f := skillFixture{home: home, root: root, version: version, files: skill.Files}
 	seedSkillProject(t, f.root, skillDir)
 	return f
 }
@@ -143,10 +149,10 @@ func gone(path string) bool {
 // included, and every install brings it up to date.
 func TestSkillInstallRecordedCopy(t *testing.T) {
 	t.Parallel()
+	home := testSkillHome(t) // the cases share this machine, so they are serial
 
 	t.Run("--dir records the path and a plain install refreshes the copy", func(t *testing.T) {
-		t.Parallel()
-		f := newSkillFixture(t, "1.0.1", "")
+		f := newSkillFixture(t, home, "1.0.1", "")
 		f.mustRun(t, "install", "--dir", "docs/a2a")
 		cfg, err := space.LoadProjectConfig(f.path(".a2a/config.yaml"))
 		if err != nil || cfg.SkillDir != "docs/a2a" {
@@ -159,8 +165,7 @@ func TestSkillInstallRecordedCopy(t *testing.T) {
 	})
 
 	t.Run("a recorded copy at the old path keeps its links", func(t *testing.T) {
-		t.Parallel()
-		f := newSkillFixture(t, "1.0.1", surface.OldCopyDir)
+		f := newSkillFixture(t, home, "1.0.1", surface.OldCopyDir)
 		mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
 		claude, _ := surface.ByID("claude")
 		if _, err := surface.Link(f.root, claude, surface.OldCopyDir, false); err != nil {
@@ -174,8 +179,7 @@ func TestSkillInstallRecordedCopy(t *testing.T) {
 	})
 
 	t.Run("--refresh leaves the rest of the repository alone", func(t *testing.T) {
-		t.Parallel()
-		f := newSkillFixture(t, "1.0.1", "docs/a2a")
+		f := newSkillFixture(t, home, "1.0.1", "docs/a2a")
 		const agents = "# Ours\n\n<!-- a2ahub:pointer:start -->\nold\n<!-- a2ahub:pointer:end -->\n"
 		putSkillFile(t, f.path("AGENTS.md"), agents)
 		mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
@@ -193,7 +197,7 @@ func TestSkillInstallRecordedCopy(t *testing.T) {
 // nothing left to do.
 func TestSkillInstallMovesTheRepository(t *testing.T) {
 	t.Parallel()
-	f := newSkillFixture(t, "1.0.1", "")
+	f := newSkillFixture(t, testSkillHome(t), "1.0.1", "")
 	mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
 	out := f.mustRun(t, "install")
 	if !strings.Contains(out, "commit these changes") || !strings.Contains(out, "removed "+surface.OldCopyDir) {
@@ -218,6 +222,7 @@ func TestSkillInstallMovesTheRepository(t *testing.T) {
 // for a folder that is set up for a2ahub.
 func TestSkillInstallLeavesTheRepositoryAlone(t *testing.T) {
 	t.Parallel()
+	home := testSkillHome(t) // the cases share this machine, so they are serial
 	for _, tc := range []struct {
 		name   string
 		seed   func(t *testing.T, f *skillFixture)
@@ -228,10 +233,6 @@ func TestSkillInstallLeavesTheRepositoryAlone(t *testing.T) {
 			putSkillFile(t, f.path(".a2a/config.yaml"), "system: [\n")
 			mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
 		}, 1, "its config cannot be read"},
-		{"a foreign entry in the home folder", func(t *testing.T, f *skillFixture) {
-			putSkillFile(t, filepath.Join(f.home.UserDir, ".agents", "skills", "a2ahub", "SKILL.md"), "mine\n")
-			mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
-		}, 1, "not put there by a2ahub"},
 		{"a folder that is not set up", func(t *testing.T, f *skillFixture) {
 			if err := os.RemoveAll(f.path(".a2a")); err != nil {
 				t.Fatal(err)
@@ -241,10 +242,17 @@ func TestSkillInstallLeavesTheRepositoryAlone(t *testing.T) {
 			mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
 			f.home = surface.Home{}
 		}, 1, "cannot find your home folder"},
+		{"a foreign entry in the home folder", func(t *testing.T, f *skillFixture) {
+			entry := filepath.Join(f.home.UserDir, ".agents", "skills", "a2ahub")
+			if err := os.RemoveAll(entry); err != nil { // the link an earlier case made
+				t.Fatal(err)
+			}
+			putSkillFile(t, filepath.Join(entry, "SKILL.md"), "mine\n")
+			mustInstallSkillTree(t, f.path(surface.OldCopyDir), "1.0.0")
+		}, 1, "not put there by a2ahub"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			f := newSkillFixture(t, "1.0.1", "")
+			f := newSkillFixture(t, home, "1.0.1", "")
 			tc.seed(t, &f)
 			hadCopy := !gone(f.path(surface.OldCopyDir))
 			code, out, errOut := f.run("install")
@@ -265,7 +273,7 @@ func TestSkillInstallLeavesTheRepositoryAlone(t *testing.T) {
 // the copy the repository just asked for.
 func TestSkillInstallKeepsACopyItCouldNotRecord(t *testing.T) {
 	t.Parallel()
-	f := newSkillFixture(t, "1.0.1", "")
+	f := newSkillFixture(t, testSkillHome(t), "1.0.1", "")
 	cmd := NewSkillCommand(f.files, f.version)
 	cmd.Home, cmd.ProjectRoot, cmd.ProjectConfigPath = f.home, f.root, f.path(".a2a/config.yaml")
 	cmd.writeFile = func(string, []byte, os.FileMode) error { return fs.ErrPermission }

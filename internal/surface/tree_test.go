@@ -119,7 +119,7 @@ func TestLoadTreeStampsTheVersion(t *testing.T) {
 
 func TestInstallAndCompare(t *testing.T) {
 	t.Parallel()
-	root, tree := t.TempDir(), testTree(t, "1.0.0")
+	root, tree := testDir(t), testTree(t, "1.0.0")
 	copyDir := filepath.Join(root, "docs", "a2a")
 	put(t, filepath.Join(copyDir, "notes.md"), "mine\n")
 
@@ -158,7 +158,7 @@ func TestInstallAndCompare(t *testing.T) {
 // A2AHUB-047: a folder that leads out of the repository is never written.
 func TestInstallAndLinkStayInTheRepository(t *testing.T) {
 	t.Parallel()
-	world, tree := t.TempDir(), testTree(t, "1.0.0")
+	world, tree := testDir(t), testTree(t, "1.0.0")
 	root, outside := filepath.Join(world, "repo"), filepath.Join(world, "outside")
 	put(t, filepath.Join(outside, "keep.md"), "keep\n")
 	before := snapshot(t, outside)

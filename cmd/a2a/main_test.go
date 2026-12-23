@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -20,7 +21,22 @@ import (
 // git IS a grandchild of this test binary — that's what this hook makes
 // safe.
 func TestMain(m *testing.M) {
-	os.Exit(gitfixture.RunTests(m))
+	os.Exit(runInTestRoot(m))
+}
+
+// testRoot is the one temporary folder this package's shared worlds live in
+// (standards/testing-go.md#worlds). TestMain makes it and removes it.
+var testRoot string
+
+func runInTestRoot(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "a2a-cmd-test-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "make the test root:", err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // reason: best-effort temp cleanup at exit
+	testRoot = dir
+	return gitfixture.RunTests(m)
 }
 
 func TestRun_noSubcommand(t *testing.T) {

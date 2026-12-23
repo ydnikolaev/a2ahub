@@ -53,7 +53,7 @@ func assertCleanKeeps(t *testing.T, root, recorded string) {
 // it left.
 func TestCleanRepo(t *testing.T) {
 	t.Parallel()
-	world := t.TempDir()
+	world := testDir(t)
 	root := filepath.Join(world, "repo")
 	put(t, filepath.Join(root, ".gitignore"), "node_modules/\n.a2ahub/\n")
 	put(t, filepath.Join(root, ".claude", "skills", "other", entryFile), "neighbour\n")
@@ -174,7 +174,7 @@ func TestWriteLine(t *testing.T) {
 			t.Errorf("%s: the second run gives %q, %v, want no change", tc.name, again, err)
 		}
 	}
-	world := t.TempDir()
+	world := testDir(t)
 	writeLineToFiles(t, filepath.Join(world, "repo"))
 	writeLineThroughLinks(t, filepath.Join(world, "linked"), filepath.Join(world, "shared.md"))
 }

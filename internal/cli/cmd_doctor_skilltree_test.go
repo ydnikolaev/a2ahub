@@ -518,6 +518,13 @@ func newSkillHomeDoctor(home surface.Home, root, version string) *DoctorCommand 
 func TestDoctorSkillHome(t *testing.T) {
 	t.Parallel()
 	const install = "run 'a2a skill install'"
+	home := testSkillHome(t)
+	root := filepath.Join(home.UserDir, "repo")
+	for _, dir := range []string{root, filepath.Join(home.UserDir, ".claude")} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	agents := func(home surface.Home) string { return filepath.Join(home.UserDir, ".agents", "skills", "a2ahub") }
 	for _, tc := range []struct {
 		name string
@@ -548,18 +555,14 @@ func TestDoctorSkillHome(t *testing.T) {
 		}, 1, []string{"skill manual current: FAIL", "0 missing, 1 modified, 0 unexpected", install}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			home := testSkillHome(t)
-			root := filepath.Join(home.UserDir, "repo")
-			for _, dir := range []string{root, filepath.Join(home.UserDir, ".claude")} {
-				if err := os.Mkdir(dir, 0o755); err != nil {
-					t.Fatal(err)
-				}
+			// reason: serial, the cases share one machine; each repairs it first.
+			if err := os.RemoveAll(filepath.Join(root, ".a2ahub")); err != nil {
+				t.Fatal(err)
 			}
 			if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
 				t.Fatal(err)
 			}
-			if links := home.InstallLinks(false); !home.LinksReady() {
+			if links := home.InstallLinks(true); !home.LinksReady() {
 				t.Fatalf("the home links are not ready: %+v", links)
 			}
 			tc.seed(t, home, root)

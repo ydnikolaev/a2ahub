@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-// testHome is an empty user home. The package takes its paths as values, so no
-// test reads the real one.
+// testHome is the user home the cases of one test share, empty at first. The
+// package takes its paths as values, so no test reads the real one.
 func testHome(t *testing.T) Home {
 	t.Helper()
-	dir := t.TempDir()
+	dir := testDir(t)
 	return Home{UserDir: dir, Source: filepath.Join(dir, ".local", "share", "a2a", "skill", "a2ahub")}
 }
 
@@ -53,13 +53,13 @@ func assertLeadsToSource(t *testing.T, h Home, entry string) {
 	}
 }
 
+// The cases run in order on one home: each starts from what the one before it
+// left.
 func TestHomeInstall(t *testing.T) {
 	t.Parallel()
-	tree := testTree(t, "1.2.3")
+	h, tree := testHome(t), testTree(t, "1.2.3")
 
 	t.Run("an empty home gets the source and one link", func(t *testing.T) {
-		t.Parallel()
-		h := testHome(t)
 		installHome(t, h, tree)
 		source, err := filepath.EvalSymlinks(h.Source)
 		if err != nil {
@@ -89,8 +89,6 @@ func TestHomeInstall(t *testing.T) {
 	})
 
 	t.Run("a home with .claude gets both links", func(t *testing.T) {
-		t.Parallel()
-		h := testHome(t)
 		put(t, filepath.Join(h.UserDir, ".claude", "settings.json"), "{}\n")
 		installHome(t, h, tree)
 		assertLeadsToSource(t, h, h.entry(".agents"))
@@ -98,8 +96,7 @@ func TestHomeInstall(t *testing.T) {
 	})
 
 	t.Run("a .claude kept as a link into another folder", func(t *testing.T) {
-		t.Parallel()
-		h := testHome(t)
+		removeAll(t, filepath.Join(h.UserDir, ".claude"))
 		dotfiles := filepath.Join(h.UserDir, "work", "dotfiles", "claude")
 		if err := os.MkdirAll(dotfiles, 0o755); err != nil {
 			t.Fatal(err)
@@ -110,8 +107,8 @@ func TestHomeInstall(t *testing.T) {
 	})
 
 	t.Run("what an earlier install left is replaced", func(t *testing.T) {
-		t.Parallel()
-		replaceEarlierEntries(t, testHome(t), tree)
+		removeAll(t, filepath.Join(h.UserDir, ".claude"))
+		replaceEarlierEntries(t, h, tree)
 	})
 }
 
@@ -154,7 +151,7 @@ func replaceEarlierEntries(t *testing.T, h Home, tree Tree) {
 
 func TestHomeLinkForeign(t *testing.T) {
 	t.Parallel()
-	tree := testTree(t, "1.2.3")
+	h, tree := testHome(t), testTree(t, "1.2.3")
 	foreign := map[string]func(t *testing.T, h Home){
 		"folder": func(t *testing.T, h Home) { put(t, filepath.Join(h.entry(".claude"), entryFile), "mine\n") },
 		"file":   func(t *testing.T, h Home) { put(t, h.entry(".claude"), "mine\n") },
@@ -165,8 +162,8 @@ func TestHomeLinkForeign(t *testing.T) {
 	}
 	for name, seed := range foreign {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			h := testHome(t)
+			// reason: serial, the cases share one home and the entry in it.
+			removeAll(t, h.entry(".claude"))
 			seed(t, h)
 			before := snapshot(t, filepath.Join(h.UserDir, ".claude"))
 			if err := h.InstallSource(tree); err != nil {
