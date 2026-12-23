@@ -1818,7 +1818,7 @@ func TestInit_NoAgentsPointerHelp(t *testing.T) {
 	if code := cli.NewInitCommand("").Run(context.Background(), []string{"-h"}, io); code != 2 {
 		t.Fatalf("init -h: code = %d, want 2", code)
 	}
-	const want = "do NOT add the a2ahub pointers to AGENTS.md and CLAUDE.md (added by default)"
+	const want = "do NOT change AGENTS.md or CLAUDE.md (AGENTS.md gets one a2ahub line by default)"
 	if !strings.Contains(errOut.String(), want) {
 		t.Errorf("init -h printed %q, want it to contain %q", errOut.String(), want)
 	}
@@ -1841,7 +1841,7 @@ func TestInit_PrintsCommitTable(t *testing.T) {
 		project := t.TempDir()
 		cmd := cli.NewInitCommand(filepath.Join(project, ".a2a", "config.yaml"))
 		cmd.SkillFiles = files
-		cmd.SkillTarget = filepath.Join(project, ".a2ahub", "skill")
+		cmd.Home, cmd.ProjectRoot, cmd.Version = initHome(t), project, "1.0.0"
 		return cmd
 	}
 	for _, flags := range [][]string{

@@ -1,7 +1,7 @@
 # onboarding.md — setup walkthroughs (§9 digests)
 
-> **Answers:** the §9 setup walkthroughs — install profiles, making the
-> installed skill discoverable, the new-participant and new-space runbooks,
+> **Answers:** the §9 setup walkthroughs — install profiles, installing the
+> skill once per machine, the new-participant and new-space runbooks,
 > the hello-world announcement, and how to make the loop run without a human.
 >
 > **Read it when:** you are setting a2a up in a project for the first time, or
@@ -19,19 +19,29 @@
 > for what each check means). The non-overengineering bar (§9): every runbook
 > must be executable by one person in the stated time.
 
-> **Make the installed skill discoverable.** `a2a skill install` writes this
-> tree into `.a2ahub/skill/` — a provider-neutral namespace nothing reads by
-> default. After installing (or via `a2a init`, which does both by default),
-> run `a2a skill link` to place a discovery entry for each agent surface this
-> repo already shows: a `.claude/skills/a2ahub` symlink for Claude Code, a
-> `.codex/skills/a2ahub` symlink for Codex, a `.dsh/skills/a2ahub` symlink for
-> DeepSeek Harness, and so on — pointing back at the
-> installed tree. This matters because **Claude Code reads `CLAUDE.md`, not
-> `AGENTS.md`** — the AGENTS.md pointer alone reaches Codex, not Claude Code;
-> the skill link (plus a `CLAUDE.md` pointer `a2a init` also writes when
-> `CLAUDE.md` already exists) is what makes the manual discoverable there.
-> `a2a doctor`'s "skill discoverable" check flags an installed-but-unlinked
-> skill.
+> **Install the skill once per machine.** `a2a skill install` writes this manual
+> to `~/.local/share/a2a/skill/a2ahub` and links it from
+> `~/.agents/skills/a2ahub`. If `~/.claude` exists, it also links it from
+> `~/.claude/skills/a2ahub`, because Claude Code reads only its own folder. After
+> that, every repository on the machine uses the same skill, and the next `a2a`
+> command after an update refreshes it. `a2a init` runs the same steps.
+>
+> In a repository, the command removes what earlier versions left there: the
+> `.a2ahub/skill` copy, the links to it, and the a2ahub block in `AGENTS.md` and
+> `CLAUDE.md`. It then writes one line to `AGENTS.md` that names the version the
+> repository is adapted to and the install command. Commit that change. Everyone
+> who works in the repository updates `a2a` first: an older `a2a` does not know
+> the line, and its `a2a skill install` puts the copy and the block back.
+>
+> **To keep a copy in the repository**, for a CI job, a cloud agent or an agent
+> that does not read `~/.agents/skills`, run `a2a skill install --dir <path>` and
+> then `a2a skill link`. For DeepSeek Harness, a2ahub has not confirmed that it
+> reads that folder, so keep a copy if it does not find the skill. The path is stored
+> as `skill_dir` in `.a2a/config.yaml`, and later installs refresh the copy. To
+> stop keeping it, delete `skill_dir` from the config, and delete the folder and
+> the links to it.
+>
+> `a2a doctor` names a missing or broken link in its "skill discoverable" row.
 
 <!-- a2a:commit-table:begin -->
 > **What to commit after `a2a init`.** Every path `a2a` writes into the
@@ -41,8 +51,9 @@
 > |---|---|---|
 > | `.a2a/config.yaml` | commit | the project's spaces; every clone needs it |
 > | `.a2a/bindings.yaml` | commit | which contract sites live where ([reference/bindings.md](reference/bindings.md)) |
-> | `.a2ahub/skill/` | commit | the installed manual; refresh it with `a2a skill install`, never by hand |
-> | `.claude/skills/a2ahub` and the other surface links | commit | a relative symlink into `.a2ahub/skill/`; commit both or neither, or a fresh clone gets a dangling link |
+> | `AGENTS.md` | commit | one line with the a2ahub version this repository is adapted to; `a2a skill install` rewrites it |
+> | the folder in `skill_dir` | commit | only if you keep a copy of the manual here (`a2a skill install --dir <path>`); refresh it with `a2a skill install`, never by hand |
+> | `.claude/skills/a2ahub` and the other links of `a2a skill link` | commit | only with that copy; commit both or neither, or a fresh clone gets a dangling link |
 > | `.a2a/cache/`, `.a2a/staging/` | ignore | a mirror cache and drafts; both are rebuilt |
 >
 > If the repository's own checks refuse files they do not know about, expect

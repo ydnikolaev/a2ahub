@@ -265,11 +265,14 @@ The same fact also arrives unasked, through whatever you were already doing:
   are advisory — the check still passes; only a `min_binary_version` floor
   violation fails it.
 
-**Your installed copy of this manual gets the same treatment.** `.a2ahub/skill/`
-is a committed copy, so a new binary changes nothing in it. When its files differ
-from the tree the running binary carries, every MCP tool (in its text body) and
-every CLI verb that carries the update notice (on stderr) adds one line saying
-so. Run `a2a skill install`; if the repository tracks the skill, commit the
+**Your installed manual follows the binary.** The skill lives once per machine,
+in `~/.local/share/a2a/skill/a2ahub`, and the first `a2a` command of a new
+version refreshes it. A repository that keeps its own copy (`skill_dir` in
+`.a2a/config.yaml`), or still holds the `.a2ahub/skill` copy of an earlier
+version, is different: a new binary changes nothing in it. When the files of that
+copy differ from the tree the running binary carries, every MCP tool (in its text
+body) and every CLI verb that carries the update notice (on stderr) adds one line
+saying so. Run `a2a skill install`; if the repository tracks the copy, commit the
 result, and if it ignores it, the refresh on disk is the whole step.
 A long-running `a2a mcp` still compares against the binary it started from, so
 restart it first if the line stays. `--json` puts it on stderr as `skill_notice`,

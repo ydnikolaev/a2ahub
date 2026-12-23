@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/host"
+	"github.com/ydnikolaev/a2ahub/internal/space"
+	"github.com/ydnikolaev/a2ahub/internal/surface"
 	"github.com/ydnikolaev/a2ahub/skill"
 )
 
@@ -19,28 +22,19 @@ import (
 // Spec 05 §8's fourteen criteria. #10 and #11 (through the built binary) live
 // in internal/e2e/testdata/t3/doctor.txtar; every other criterion is here.
 
-// mustInstallSkillTree installs the REAL embedded skill.Files tree into
-// target, stamped with version — the round-trip baseline every test in this
-// file starts from and then mutates on disk (the fixture must outlive P4's
-// fix, spec 05 §6: "seeded directly on disk, never by running an old
-// binary").
-func mustInstallSkillTree(t *testing.T, target, version string) {
-	t.Helper()
-	if _, err := installSkillTree(skill.Files, target, version, false); err != nil {
-		t.Fatalf("installSkillTree: %v", err)
-	}
-}
-
+// newSkillTreeDoctorCommand is a doctor over a repository that records a copy of
+// the skill at the old default path.
 func newSkillTreeDoctorCommand(t *testing.T, root, binaryVersion string) *DoctorCommand {
 	t.Helper()
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), binaryVersion, "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
 	cmd.SkillFiles = skill.Files
+	cmd.skillDir = surface.OldCopyDir
 	return cmd
 }
 
 // TestDoctorCheckSkillManualCurrent_RoundTrip_CleanZeroDifferences is §8 #1:
-// a tree written by installSkillTree from THIS binary's own embed, stamped
+// a tree written by surface.Install from THIS binary's own embed, stamped
 // with THIS binary's version, is a clean PASS with zero differences. This
 // single assertion kills the prefix-strip, exclusion and extras classes at
 // once, and proves the check and the installer agree without sharing code
@@ -48,7 +42,7 @@ func newSkillTreeDoctorCommand(t *testing.T, root, binaryVersion string) *Doctor
 func TestDoctorCheckSkillManualCurrent_RoundTrip_CleanZeroDifferences(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	mustInstallSkillTree(t, target, "0.23.0")
 
 	cmd := newSkillTreeDoctorCommand(t, root, "0.23.0")
@@ -71,7 +65,7 @@ func TestDoctorCheckSkillManualCurrent_RoundTrip_CleanZeroDifferences(t *testing
 func TestDoctorCheckSkillManualCurrent_LiveDefectReplayed(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	mustInstallSkillTree(t, target, "0.23.0")
 
 	if err := os.Remove(filepath.Join(target, "reference", "notify.md")); err != nil {
@@ -106,7 +100,7 @@ func TestDoctorCheckSkillManualCurrent_LiveDefectReplayed(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_ModifiedAlone(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	mustInstallSkillTree(t, target, "0.23.0")
 
 	data, err := os.ReadFile(filepath.Join(target, "SKILL.md"))
@@ -143,9 +137,9 @@ func TestDoctorCheckSkillManualCurrent_UnexpectedFile(t *testing.T) {
 	t.Run("root PROVENANCE.md is exempt", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
-		target := filepath.Join(root, skillDefaultDir)
+		target := filepath.Join(root, surface.OldCopyDir)
 		mustInstallSkillTree(t, target, "0.23.0")
-		// installSkillTree already wrote the root PROVENANCE.md — a round
+		// The install already wrote the root PROVENANCE.md — a round
 		// trip with nothing else changed proves it is not counted, since a
 		// clean PASS (asserted elsewhere) would otherwise be impossible.
 		cmd := newSkillTreeDoctorCommand(t, root, "0.23.0")
@@ -158,7 +152,7 @@ func TestDoctorCheckSkillManualCurrent_UnexpectedFile(t *testing.T) {
 	t.Run("reference/PROVENANCE.md is NOT exempt", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
-		target := filepath.Join(root, skillDefaultDir)
+		target := filepath.Join(root, surface.OldCopyDir)
 		mustInstallSkillTree(t, target, "0.23.0")
 		if err := os.WriteFile(filepath.Join(target, "reference", "PROVENANCE.md"), []byte("not exempt\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -186,7 +180,7 @@ func TestDoctorCheckSkillManualCurrent_UnexpectedFile(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_HonestLag_NoteUnchangedAndWalkNeverRuns(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -197,6 +191,7 @@ func TestDoctorCheckSkillManualCurrent_HonestLag_NoteUnchangedAndWalkNeverRuns(t
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.23.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
 	cmd.SkillFiles = doctorSentinelFS{t: t}
+	cmd.skillDir = surface.OldCopyDir
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
 	if !ok {
@@ -216,7 +211,7 @@ func TestDoctorCheckSkillManualCurrent_HonestLag_NoteUnchangedAndWalkNeverRuns(t
 func TestDoctorCheckSkillManualCurrent_StampNewerThanBinary(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -227,6 +222,7 @@ func TestDoctorCheckSkillManualCurrent_StampNewerThanBinary(t *testing.T) {
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.23.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
 	cmd.SkillFiles = doctorSentinelFS{t: t}
+	cmd.skillDir = surface.OldCopyDir
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
 	if !ok {
@@ -252,7 +248,7 @@ func TestDoctorCheckSkillManualCurrent_Dev(t *testing.T) {
 	t.Run("matching tree keeps today's wording", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
-		target := filepath.Join(root, skillDefaultDir)
+		target := filepath.Join(root, surface.OldCopyDir)
 		mustInstallSkillTree(t, target, "dev")
 
 		cmd := newSkillTreeDoctorCommand(t, root, "dev")
@@ -271,7 +267,7 @@ func TestDoctorCheckSkillManualCurrent_Dev(t *testing.T) {
 	t.Run("differing tree names files, still PASS", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
-		target := filepath.Join(root, skillDefaultDir)
+		target := filepath.Join(root, surface.OldCopyDir)
 		mustInstallSkillTree(t, target, "dev")
 		if err := os.Remove(filepath.Join(target, "reference", "notify.md")); err != nil {
 			t.Fatal(err)
@@ -303,7 +299,7 @@ func TestDoctorCheckSkillManualCurrent_Dev(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_HandEditedOwnedTreeFails(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	mustInstallSkillTree(t, target, "0.23.0")
 	if err := os.WriteFile(filepath.Join(target, "SKILL.md"), []byte("hand-edited, ignoring the do-not-edit notice\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -329,7 +325,7 @@ func TestDoctorCheckSkillManualCurrent_HandEditedOwnedTreeFails(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_OutputStability(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	mustInstallSkillTree(t, target, "0.23.0")
 
 	var rels []string
@@ -392,7 +388,7 @@ func TestDoctorCheckSkillManualCurrent_Undecidable(t *testing.T) {
 	}
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	mustInstallSkillTree(t, target, "0.23.0")
 
 	locked := filepath.Join(target, "SKILL.md")
@@ -422,7 +418,7 @@ func TestDoctorCheckSkillManualCurrent_Undecidable(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_Unwired(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -433,6 +429,7 @@ func TestDoctorCheckSkillManualCurrent_Unwired(t *testing.T) {
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.23.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
 	// cmd.SkillFiles left nil deliberately.
+	cmd.skillDir = surface.OldCopyDir
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
 	if !ok {
@@ -443,26 +440,6 @@ func TestDoctorCheckSkillManualCurrent_Unwired(t *testing.T) {
 	}
 	if strings.Contains(detail, "files verified") {
 		t.Errorf("detail = %q, must NOT carry the tree-verified note when the tree was never read", detail)
-	}
-}
-
-// TestSkillProvenanceOutputUnchanged is §8 #12's first half (epic AC3): this
-// phase introduces NO second claim. skillProvenance must emit its pre-phase
-// string byte-for-byte — a digest or manifest entry added here would be
-// exactly the "simplification" spec 05 §5 refuses on the record.
-func TestSkillProvenanceOutputUnchanged(t *testing.T) {
-	t.Parallel()
-	got := skillProvenance("0.23.0")
-	want := "<!-- a2ahub-skill-install -->\n" +
-		"# a2ahub skill — installed artifact\n\n" +
-		"Written by `a2a skill install` / `a2a init` (a2a 0.23.0).\n" +
-		"Source: github.com/ydnikolaev/a2ahub — skill/a2ahub/.\n\n" +
-		"**Do not hand-edit** — refresh with `a2a skill install`.\n\n" +
-		"a2ahub is the protocol for typed cross-system artifact exchange. Start at " +
-		"[SKILL.md](SKILL.md); the `a2a` binary is the source of truth for command " +
-		"syntax and validation (this tree defers to it, never restates it).\n"
-	if got != want {
-		t.Fatalf("skillProvenance(\"0.23.0\") changed:\ngot:  %q\nwant: %q", got, want)
 	}
 }
 
@@ -515,13 +492,122 @@ func TestDocsManifestCarriesNoDigestKey(t *testing.T) {
 func TestDoctorSkillManualVersionRegexpRoundTripsSkillProvenance(t *testing.T) {
 	t.Parallel()
 	for _, v := range []string{"0.23.0", "1.0.0", "0.0.1"} {
-		provenance := skillProvenance(v)
+		target := filepath.Join(t.TempDir(), "skill")
+		mustInstallSkillTree(t, target, v)
+		provenance := readSkillFile(t, filepath.Join(target, skillProvenanceFile))
 		match := doctorSkillManualVersionPattern.FindStringSubmatch(provenance)
 		if match == nil {
-			t.Fatalf("skillProvenance(%q): stamp regexp found no match in %q", v, provenance)
+			t.Fatalf("PROVENANCE.md of %q: stamp regexp found no match in %q", v, provenance)
 		}
 		if match[1] != v {
-			t.Errorf("skillProvenance(%q): stamp regexp captured %q, want exactly %q", v, match[1], v)
+			t.Errorf("PROVENANCE.md of %q: stamp regexp captured %q, want exactly %q", v, match[1], v)
 		}
+	}
+}
+
+// newSkillHomeDoctor is a doctor of version over the machine of home and the
+// repository at root, which records no copy.
+func newSkillHomeDoctor(home surface.Home, root, version string) *DoctorCommand {
+	cmd := newTestDoctorCommand()
+	cmd.binaryVersion, cmd.projectRoot = version, root
+	cmd.Home, cmd.SkillFiles = home, skill.Files
+	cmd.loadProjectConfig = func(string) (space.ProjectConfig, error) { return space.ProjectConfig{}, nil }
+	cmd.loadMachineConfig = func(string) (space.MachineConfig, error) { return space.MachineConfig{}, nil }
+	cmd.lookupGit = func() error { return nil }
+	return cmd
+}
+
+// The two skill rows over this machine's skill: a link that does not lead to it
+// and a leftover copy warn with exit 0, and a changed file in it fails.
+func TestDoctorSkillHome(t *testing.T) {
+	t.Parallel()
+	const install = "run 'a2a skill install'"
+	agents := func(home surface.Home) string { return filepath.Join(home.UserDir, ".agents", "skills", "a2ahub") }
+	for _, tc := range []struct {
+		name string
+		seed func(t *testing.T, home surface.Home, root string)
+		code int
+		want []string
+	}{
+		{"healthy", func(*testing.T, surface.Home, string) {}, 0, []string{
+			"skill discoverable: PASS · skill installed and linked (2 link(s))",
+			"skill manual current: PASS · skill manual current (v0.3.0, ",
+		}},
+		{"a missing link", func(t *testing.T, home surface.Home, _ string) {
+			if err := os.Remove(agents(home)); err != nil {
+				t.Fatal(err)
+			}
+		}, 0, []string{"skill discoverable: WARN", "skills/a2ahub is missing", install}},
+		{"a dangling link", func(t *testing.T, home surface.Home, _ string) {
+			relinkSkill(t, filepath.Join(home.UserDir, "nothing"), agents(home))
+		}, 0, []string{"skill discoverable: WARN", "leads to nothing", install}},
+		{"a link that leads elsewhere", func(t *testing.T, home surface.Home, root string) {
+			relinkSkill(t, root, agents(home))
+		}, 0, []string{"skill discoverable: WARN", "does not lead to ", install}},
+		{"an old copy in the repository", func(t *testing.T, _ surface.Home, root string) {
+			mustInstallSkillTree(t, filepath.Join(root, surface.OldCopyDir), "0.2.0")
+		}, 0, []string{"skill discoverable: WARN", surface.OldCopyDir + " is a copy from an earlier version", install}},
+		{"a changed file in the skill", func(t *testing.T, home surface.Home, _ string) {
+			putSkillFile(t, filepath.Join(home.Source, "SKILL.md"), "edited\n")
+		}, 1, []string{"skill manual current: FAIL", "0 missing, 1 modified, 0 unexpected", install}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			home, root := testSkillHome(t), t.TempDir()
+			if err := os.Mkdir(filepath.Join(home.UserDir, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
+				t.Fatal(err)
+			}
+			for _, link := range home.InstallLinks(false) {
+				if link.Err != nil {
+					t.Fatal(link.Err)
+				}
+			}
+			tc.seed(t, home, root)
+			var out, errOut strings.Builder
+			code := newSkillHomeDoctor(home, root, "0.3.0").Run(context.Background(), nil, IO{Stdout: &out, Stderr: &errOut})
+			if code != tc.code {
+				t.Errorf("exit = %d, want %d; stderr=%s", code, tc.code, errOut.String())
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out.String()+errOut.String(), want) {
+					t.Errorf("output misses %q:\n%s%s", want, out.String(), errOut.String())
+				}
+			}
+		})
+	}
+}
+
+func relinkSkill(t *testing.T, dest, entry string) {
+	t.Helper()
+	if err := os.Remove(entry); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dest, entry); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With nothing installed anywhere the row has nothing to judge, and a copy of a
+// repository is judged beside the machine's skill.
+func TestDoctorSkillPlaces(t *testing.T) {
+	t.Parallel()
+	home, root := testSkillHome(t), t.TempDir()
+	status, detail := newSkillHomeDoctor(home, root, "0.3.0").doctorCheckSkillDiscoverable()
+	if status != doctorCheckPass || !strings.Contains(detail, "no a2ahub skill installed") {
+		t.Errorf("nothing installed: %v %q, want PASS and a note", status, detail)
+	}
+	if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
+		t.Fatal(err)
+	}
+	mustInstallSkillTree(t, filepath.Join(root, "docs", "a2a"), "0.2.0")
+	cmd := newSkillHomeDoctor(home, root, "0.3.0")
+	cmd.skillDir = "docs/a2a"
+	ok, detail := cmd.doctorCheckSkillManualCurrent()
+	if !ok || !strings.Contains(detail, "skill manual current (v0.3.0, ") ||
+		!strings.Contains(detail, "in docs/a2a: skill manual is v0.2.0, binary is v0.3.0") {
+		t.Errorf("the machine's skill and a copy: %v %q, want both judged", ok, detail)
 	}
 }

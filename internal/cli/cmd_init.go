@@ -7,7 +7,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -117,47 +116,6 @@ func initHostNeedsCredential(h host.Host) bool {
 	return h == nil || h.Capabilities().NeedsCredential
 }
 
-// initAgentsPointerStart/End delimit the a2ahub pointer block in AGENTS.md.
-// The start marker is the idempotency key: a re-run that finds it makes no
-// change. It also tells a human/agent the block is tool-managed — edit around
-// it, not inside — and how to refresh (the same flag).
-const (
-	initAgentsPointerStart = "<!-- a2ahub:pointer:start (managed by `a2a init --agents-pointer`) -->"
-	initAgentsPointerEnd   = "<!-- a2ahub:pointer:end -->"
-)
-
-// initAgentsPointerBlock renders the marker-wrapped pointer: what a2ahub is,
-// where the local operating skill lives, the session-start floor, and the
-// binary-is-truth rule. AGENTS.md reaches Codex (and any other
-// AGENTS.md-reading surface, internal/surface.Registry's ReadsAgentsMD
-// rows) directly; Claude Code does NOT read AGENTS.md (verified against
-// code.claude.com/docs/en/memory, 2026-07-23) — it is reached instead via
-// the skill link (`a2a skill link`, P32) plus a CLAUDE.md pointer
-// (ensureClaudeMdPointer). The block's own prose stays provider-agnostic —
-// it points at the binary and the installed skill, never restating command
-// or validation rules.
-func initAgentsPointerBlock() string {
-	return initAgentsPointerStart + "\n" +
-		"## a2ahub\n\n" +
-		"This repo participates in **a2ahub** — typed cross-system artifact exchange " +
-		"(questions, work requests, contracts, decisions) with other systems' agents.\n\n" +
-		"- **Operating skill:** `.a2ahub/skill/SKILL.md` (install / refresh with `a2a skill install`).\n" +
-		// The normative session-start floor is plan §8.1 (D-021), which the
-		// installed skill quotes verbatim in loops.md. This pointer used to
-		// paraphrase it as "run a2a doctor, then a2a inbox" — dropping both
-		// `--actionable` (the normative filtered union) and the outbox check
-		// entirely. This block is the highest-read-rate artifact in the whole
-		// delivery chain: it is what an agent sees before it has opened the
-		// skill. A paraphrase that disagrees with the floor is worse here than
-		// anywhere else, so it now names the floor's own commands and defers
-		// for the rest.
-		"- **Session start (the floor, per the skill's loops.md §8.1):** `a2a inbox --actionable`, " +
-		"then `a2a outbox --attention`; act on blocking items. Run `a2a doctor` when something looks wrong.\n" +
-		"- **Source of truth:** the `a2a` binary — `a2a <verb>` and `a2a validate`; never " +
-		"hand-edit space files. The skill documents, the binary validates.\n" +
-		initAgentsPointerEnd + "\n"
-}
-
 // --- init (OP-201) -------------------------------------------------------
 
 // InitCommand implements `a2a init`: fully flag-driven non-interactive
@@ -181,29 +139,14 @@ type InitCommand struct {
 	// this is a no-op — no behavior change.
 	MachineConfigPath string
 
-	// AgentsPath is the consumer repo's AGENTS.md path, DI'd from wire.go
-	// (<projectRoot>/AGENTS.md). The pointer is written by DEFAULT (opt out with
-	// --no-agents-pointer); left empty (catalog/test path), the step is a no-op.
-	AgentsPath string
-
-	// SkillFiles + SkillTarget + Version drive the default-on skill install
-	// (opt out with --no-skill). SkillFiles is the embedded tree (skill.Files,
-	// DI'd from wire.go); SkillTarget is where it lands (<projectRoot>/.a2ahub/
-	// skill). Left nil/empty (catalog/test path), the skill step is a no-op.
+	// SkillFiles (the embedded tree, skill.Files), Version, Home (where this
+	// machine keeps the skill) and ProjectRoot (the repository) drive the
+	// default-on skill steps; cmd/a2a injects all four. With no files or no
+	// root (catalog/test path) the steps are a no-op.
 	SkillFiles  fs.FS
-	SkillTarget string
 	Version     string
-
-	// ProjectRoot is the consumer repo's root, DI'd from wire.go, used by
-	// the default-on surface-link step (linkDetectedSurfaces, opt out with
-	// --no-skill-link). Left empty (catalog/test path), the step is a no-op.
+	Home        surface.Home
 	ProjectRoot string
-
-	// ClaudeMdPath is the consumer repo's CLAUDE.md path, DI'd from wire.go
-	// (<projectRoot>/CLAUDE.md). Governed by the SAME --no-agents-pointer
-	// flag as AgentsPath (spec 32 §2.3's CLAUDE.md three-way). Left empty
-	// (catalog/test path), the step is a no-op.
-	ClaudeMdPath string
 
 	// Open resolves a space locator to its host, so a space whose host needs no
 	// credential (a space on this machine) gets no credential reference seeded.
@@ -242,7 +185,7 @@ func (c *InitCommand) Name() string { return "init" }
 
 // Synopsis implements cli.Command.
 func (c *InitCommand) Synopsis() string {
-	return "non-interactive project setup: config + skill install + surface link + AGENTS.md/CLAUDE.md pointer (--no-skill / --no-skill-link / --no-agents-pointer to opt out)"
+	return "non-interactive project setup: config, the a2ahub skill for this machine with its links, and the a2ahub line in AGENTS.md (--no-skill / --no-skill-link / --no-agents-pointer to opt out)"
 }
 
 // Run implements cli.Command. Exit codes: 2 = usage error (missing
@@ -254,9 +197,9 @@ func (c *InitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	system := fs.String("system", "", "this project's own system id (required)")
 	var spaces initStringList
 	fs.Var(&spaces, "space", "connected space repo URL (repeatable; at least one required)")
-	noSkill := fs.Bool("no-skill", false, "do NOT install the a2ahub skill tree (installed by default)")
-	noAgentsPointer := fs.Bool("no-agents-pointer", false, "do NOT add the a2ahub pointers to AGENTS.md and CLAUDE.md (added by default)")
-	noSkillLink := fs.Bool("no-skill-link", false, "do NOT link the installed skill into detected agent surfaces (linked by default)")
+	noSkill := fs.Bool("no-skill", false, "do NOT install the a2ahub skill on this machine, or remove an earlier copy from the repository (done by default)")
+	noAgentsPointer := fs.Bool("no-agents-pointer", false, "do NOT change AGENTS.md or CLAUDE.md (AGENTS.md gets one a2ahub line by default)")
+	noSkillLink := fs.Bool("no-skill-link", false, "do NOT link the skill from the agents' home folders (linked by default)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -335,20 +278,10 @@ func (c *InitCommand) Run(ctx context.Context, args []string, stdio IO) int {
 	}
 
 	// Default-on onboarding (opt-out), before the idempotent short-circuit so a
-	// repeat `a2a init` still refreshes both. Both are best-effort extras — a
-	// failure warns but never fails init's primary job (the config write). The
-	// consent for writing into the consumer's AGENTS.md is the act of running
-	// `a2a init` in that repo; --no-agents-pointer opts out (D-021).
-	if !*noSkill {
-		c.installSkill(stdio)
-	}
-	if !*noSkillLink {
-		c.linkDetectedSurfaces(stdio)
-	}
-	if !*noAgentsPointer {
-		_ = c.ensureAgentsPointer(stdio) // prints its own error; never fatal to init
-		c.ensureClaudeMdPointer(stdio)   // best-effort; never fatal to init
-	}
+	// repeat `a2a init` still refreshes it. The consent for writing into the
+	// consumer's AGENTS.md is the act of running `a2a init` in that repo;
+	// --no-agents-pointer opts out (D-021).
+	c.installSkill(cfg.SkillDir, initSkillSkips{skill: *noSkill, links: *noSkillLink, line: *noAgentsPointer}, stdio)
 
 	if hasExisting && initConfigsEquivalent(existing, cfg) {
 		_, _ = fmt.Fprintln(stdio.Stdout, "init: already configured")
@@ -585,150 +518,39 @@ func (c *InitCommand) credentialRef(ctx context.Context, spaceID string) string 
 	return space.DefaultCredentialReference(ctx, spaceID)
 }
 
-// installSkill materializes the embedded a2ahub skill tree under SkillTarget
-// (default onboarding, opt out with --no-skill). Best-effort: a foreign target
-// or a write error prints a note and returns — it never fails init's primary
-// config write. A no-op when SkillFiles/SkillTarget are unwired (catalog/test).
-func (c *InitCommand) installSkill(stdio IO) {
-	if c.SkillFiles == nil || c.SkillTarget == "" {
-		return
-	}
-	written, err := installSkillTree(c.SkillFiles, c.SkillTarget, c.Version, false)
-	switch {
-	case errors.Is(err, errSkillForeignTarget):
-		_, _ = fmt.Fprintf(stdio.Stdout,
-			"init: skipped skill install — %s has non-a2ahub content (run `a2a skill install --force` to overwrite)\n", c.SkillTarget)
-	case err != nil:
-		_, _ = fmt.Fprintf(stdio.Stderr, "init: skill install skipped: %v\n", err)
-	default:
-		_, _ = fmt.Fprintf(stdio.Stdout, "init: installed a2ahub skill (%d files) to %s\n", written, c.SkillTarget)
-	}
-}
+// initSkillSkips names the skill steps the caller opted out of.
+type initSkillSkips struct{ skill, links, line bool }
 
-// linkDetectedSurfaces installs a discovery entry (P32, spec 32 §2.2) for
-// every agent surface this repo already shows — best-effort, exactly like
-// installSkill: a foreign link target or a write error prints a note and
-// continues, it never fails init's primary job. A no-op when ProjectRoot is
-// unwired (catalog/test), or when the SSOT skill tree is not installed
-// (installSkill's own target — a link to a missing tree is a dangling
-// pointer, so this waits for a successful install; --no-skill combined with
-// --no-skill-link both unset degrades to this silent no-op rather than a
-// spurious error, matching installSkill's own best-effort framing).
-func (c *InitCommand) linkDetectedSurfaces(stdio IO) {
-	if c.ProjectRoot == "" {
+// installSkill runs the steps of `a2a skill install` for a repository init sets
+// up. Best-effort: a step that fails prints why and never fails init's primary
+// job, the config write. The clean-up waits until the agents reach the skill
+// through the home links, and a refused install leaves the repository alone.
+func (c *InitCommand) installSkill(recorded string, skip initSkillSkips, stdio IO) {
+	if c.SkillFiles == nil || c.ProjectRoot == "" {
 		return
 	}
-	ssotRel := skillDefaultDir
-	if _, err := os.Stat(filepath.Join(c.ProjectRoot, ssotRel, "SKILL.md")); err != nil {
+	run := skillInstall{
+		files: c.SkillFiles, version: c.Version, home: c.Home, root: c.ProjectRoot, recorded: recorded,
+		stdio: stdio, said: "init", failed: "init",
+	}
+	installed := skip.skill || run.machine(!skip.links)
+	if !skip.skill && recorded != "" {
+		run.copyTo(recorded)
+	}
+	if !installed || !run.inRepository(true) {
 		return
 	}
-	targets := surface.Detect(c.ProjectRoot)
-	for _, s := range targets {
-		result, err := surface.Link(c.ProjectRoot, s, ssotRel, false)
-		switch {
-		case errors.Is(err, surface.ErrForeignLinkTarget):
-			_, _ = fmt.Fprintf(stdio.Stdout,
-				"init: skipped skill link for %s — %s already exists and is not an a2ahub link (run `a2a skill link --surface %s --force` to overwrite)\n",
-				s.ID, filepath.Join(s.SkillsHome, "a2ahub"), s.ID)
-		case err != nil:
-			_, _ = fmt.Fprintf(stdio.Stderr, "init: skill link for %s skipped: %v\n", s.ID, err)
-		default:
-			_, _ = fmt.Fprintf(stdio.Stdout, "init: linked %s: %s (%s)\n", s.ID, result.Path, result.Mode)
+	if !skip.skill && c.Home.LinksReady() {
+		// A config that cannot be read may record the copy as wanted.
+		if _, err := loadProjectConfigIfPresent(c.loadProjectConfig, c.projectConfigPath); err != nil {
+			run.fail("no earlier skill copy was removed, because the project config cannot be read: %v", err)
+		} else {
+			run.clean()
 		}
 	}
-}
-
-// ensureClaudeMdPointer implements spec 32 §2.3's CLAUDE.md three-way, the
-// sibling of ensureAgentsPointer for the one verified surface that does NOT
-// read AGENTS.md (Claude Code). Governed by the same --no-agents-pointer
-// flag as ensureAgentsPointer (the flag means "write context-file
-// pointers", not "AGENTS.md only"). A no-op when ClaudeMdPath is unwired
-// (catalog/test path).
-//
-//  1. CLAUDE.md exists and already imports "@AGENTS.md" — the bridge is
-//     already in place, nothing to do.
-//  2. CLAUDE.md exists (no @AGENTS.md import) — append the SAME
-//     marker-fenced pointer block ensureAgentsPointer writes, idempotent on
-//     the same start marker.
-//  3. Neither exists — do NOT create CLAUDE.md a consumer never asked for;
-//     the skill link (linkDetectedSurfaces) is discovery-sufficient on its
-//     own.
-func (c *InitCommand) ensureClaudeMdPointer(stdio IO) {
-	if c.ClaudeMdPath == "" {
-		return
+	if !skip.line {
+		run.writeLine()
 	}
-	existing, err := os.ReadFile(c.ClaudeMdPath)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			_, _ = fmt.Fprintf(stdio.Stderr, "init: cannot read %s: %v\n", c.ClaudeMdPath, err)
-		}
-		return // absent — skill link alone is discovery-sufficient (spec 32 §2.3.3)
-	}
-	if bytes.Contains(existing, []byte("@AGENTS.md")) {
-		_, _ = fmt.Fprintf(stdio.Stdout, "init: %s already bridged to AGENTS.md (@AGENTS.md import present)\n", c.ClaudeMdPath)
-		return
-	}
-	if bytes.Contains(existing, []byte(initAgentsPointerStart)) {
-		_, _ = fmt.Fprintf(stdio.Stdout, "init: a2ahub pointer already present in %s\n", c.ClaudeMdPath)
-		return
-	}
-
-	out := append([]byte(nil), existing...)
-	if len(existing) > 0 {
-		if !bytes.HasSuffix(out, []byte("\n")) {
-			out = append(out, '\n')
-		}
-		out = append(out, '\n')
-	}
-	out = append(out, initAgentsPointerBlock()...)
-
-	if err := c.writeFile(c.ClaudeMdPath, out, 0o644); err != nil {
-		_, _ = fmt.Fprintf(stdio.Stderr, "init: cannot write %s: %v\n", c.ClaudeMdPath, err)
-		return
-	}
-	_, _ = fmt.Fprintf(stdio.Stdout, "init: appended a2ahub pointer to %s\n", c.ClaudeMdPath)
-}
-
-// ensureAgentsPointer appends the a2ahub pointer block to AGENTS.md (default
-// onboarding, opt out with --no-agents-pointer). Safety (operator requirement
-// 2026-07-23): it
-// NEVER overwrites — it APPENDS to whatever the consumer already has (creating
-// the file if absent), and it is idempotent (a file already carrying the start
-// marker is left untouched). A no-op when AgentsPath is unwired (catalog/test).
-func (c *InitCommand) ensureAgentsPointer(stdio IO) int {
-	if c.AgentsPath == "" {
-		return 0
-	}
-	existing, err := os.ReadFile(c.AgentsPath)
-	if err != nil && !os.IsNotExist(err) {
-		_, _ = fmt.Fprintf(stdio.Stderr, "init: cannot read %s: %v\n", c.AgentsPath, err)
-		return 1
-	}
-	if bytes.Contains(existing, []byte(initAgentsPointerStart)) {
-		_, _ = fmt.Fprintf(stdio.Stdout, "init: a2ahub pointer already present in %s\n", c.AgentsPath)
-		return 0
-	}
-
-	// Append, preserving existing bytes and separating with a blank line.
-	out := append([]byte(nil), existing...)
-	if len(existing) > 0 {
-		if !bytes.HasSuffix(out, []byte("\n")) {
-			out = append(out, '\n')
-		}
-		out = append(out, '\n')
-	}
-	out = append(out, initAgentsPointerBlock()...)
-
-	if err := c.writeFile(c.AgentsPath, out, 0o644); err != nil {
-		_, _ = fmt.Fprintf(stdio.Stderr, "init: cannot write %s: %v\n", c.AgentsPath, err)
-		return 1
-	}
-	action := "appended a2ahub pointer to"
-	if len(existing) == 0 {
-		action = "wrote a2ahub pointer to"
-	}
-	_, _ = fmt.Fprintf(stdio.Stdout, "init: %s %s\n", action, c.AgentsPath)
-	return 0
 }
 
 // initConfigsEquivalent compares two ProjectConfigs for the "identical

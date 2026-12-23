@@ -1,15 +1,23 @@
-# `a2a skill install` (spec 20): clean-repo install writes the embedded tree
-# + a PROVENANCE.md marker; a re-install onto a target with SOMEONE ELSE's
-# content (no marker) refuses without --force; a re-install onto OUR OWN
-# target (marker present) is self-refreshing and PRUNES a file the current
-# tree no longer ships (mirrors internal/cli/cmd_skill_test.go's own
-# clean-repo / foreign-refusal / refresh-prune scenarios, exec'd through the
-# real binary).
+# `a2a skill install` (SKILL-HOME): one skill for this machine, linked from the
+# agents' folders in the home folder, and one line in the repository. What an
+# earlier version left here goes away.
+exec a2a skill install
+stdout 'installed'
+stdout 'removed \.a2ahub/skill'
+exists home/.local/share/a2a/skill/a2ahub/SKILL.md
+exists home/.agents/skills/a2ahub/PROVENANCE.md
+! exists home/.claude
+! exists .a2ahub
+grep '^a2ahub: adapted to '$A2A_STAMPED_VERSION_RE'; install: `a2a skill install`$' AGENTS.md
+! grep 'a2ahub:pointer' AGENTS.md
+
+# `--dir` also keeps a copy in the repository (spec 20): a clean target gets the
+# embedded tree and a PROVENANCE.md marker.
 exec a2a skill install --dir myskill
 stdout 'installed'
-stdout 'SKILL.md'
 exists myskill/SKILL.md
 exists myskill/PROVENANCE.md
+grep 'skill_dir: myskill' .a2a/config.yaml
 
 # Someone else's directory (no provenance marker) — refuse, write nothing.
 ! exec a2a skill install --dir foreign
@@ -25,12 +33,22 @@ exists foreign/SKILL.md
 # Refresh-prune: a stale file left under OUR OWN target from a prior install
 # is removed (not orphaned) on the next install, since a refresh mirrors the
 # embedded tree exactly.
-cp stale-source/obsolete-type.md myskill/reference/authoring/obsolete-type.md
-exec a2a skill install --dir myskill
+cp stale-source/obsolete-type.md foreign/reference/authoring/obsolete-type.md
+exec a2a skill install
 stdout 'installed'
-! exists myskill/reference/authoring/obsolete-type.md
-exists myskill/SKILL.md
+! exists foreign/reference/authoring/obsolete-type.md
+exists foreign/SKILL.md
 
+-- .a2ahub/skill/PROVENANCE.md --
+<!-- a2ahub-skill-install -->
+-- .a2ahub/skill/SKILL.md --
+old
+-- AGENTS.md --
+# Ours
+
+<!-- a2ahub:pointer:start -->
+old text
+<!-- a2ahub:pointer:end -->
 -- foreign/user-file.md --
 mine
 -- stale-source/obsolete-type.md --

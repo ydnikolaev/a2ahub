@@ -1,8 +1,12 @@
 # OP-201 `a2a init`: fresh write, then AC-301.1 idempotent re-run is a no-op.
+# The skill goes to the machine, and the repository gets one line.
 rm -r .a2a
 exec a2a init --system axon --space $ORIGIN
 stdout 'wrote'
 exists .a2a/config.yaml
+exists home/.agents/skills/a2ahub/SKILL.md
+! exists .a2ahub
+grep '^a2ahub: adapted to '$A2A_STAMPED_VERSION_RE'; ' AGENTS.md
 
 exec a2a init --system axon --space $ORIGIN
 stdout 'already configured'

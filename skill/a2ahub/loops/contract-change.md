@@ -264,9 +264,10 @@ sees you, and that deprecation still reaches your inbox.
    | `json-schema*` | fixture-vs-new-schema break (POL-007/008); a published baseline exists at all (POL-009) | field-*meaning* changes that keep the schema valid |
    | `openapi-3.x`, `proto3`, other | declared-bump shape + fixture self-consistency only | everything else, including breakage |
 6. **What `a2a update` changes for you, and when it is not about your
-   contracts at all.** `a2a update` swaps the `a2a` binary and, only for a
-   repo whose skill install it owns, best-effort refreshes your installed
-   manual to match — it never touches an install you manage by hand. It
+   contracts at all.** `a2a update` swaps the `a2a` binary; the next `a2a`
+   command refreshes this machine's skill to match. In a repo that keeps
+   its own copy (`skill_dir`), it also best-effort refreshes that copy — it
+   never touches a folder a2ahub did not install. It
    then prints a `whatsnew` digest for the versions you crossed: each change
    carries an action scope — informational only, or a `detect`/`run` step
    YOU must carry out through your own funnel (a2a never runs one for you).
