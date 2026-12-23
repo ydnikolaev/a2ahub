@@ -1080,11 +1080,11 @@ func (e *contractNotAdoptedError) Error() string {
 }
 
 // resolveContractSpaceRef picks the connected space an `a2a contract` verb
-// acts on (fb-20261204-a24f26). resolveTargetSpaceRef cannot: an XC id is
-// never committed as "<id>.md", so it bypasses that walk and used to land
-// every contract verb in cfg.Spaces[0] — `contract adopt` then wrote
-// consumes.yaml into the first connected space although the contract was
-// published only in the second, exit 0, no warning.
+// acts on (fb-20261204-a24f26). An XC id is never committed as "<id>.md", so
+// the id walk cannot find it, and every contract verb used to land in
+// cfg.Spaces[0] — `contract adopt` then wrote consumes.yaml into the first
+// connected space although the contract was published only in the second,
+// exit 0, no warning.
 //
 // The rule, in order:
 //
@@ -1137,15 +1137,9 @@ func resolveContractSpaceRef(ctx context.Context, cfg space.ProjectConfig, machi
 		}
 	}
 	walk := func() ([]space.Ref, error) {
-		var found []space.Ref
-		for _, ref := range cfg.Spaces {
-			ok, err := holds(ref)
-			if err != nil {
-				return nil, fmt.Errorf("%s: cannot judge space %q for %s: %w", verb, ref.ID, q.ID, err)
-			}
-			if ok {
-				found = append(found, ref)
-			}
+		found, err := spacesHolding(cfg.Spaces, q.ID, holds)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", verb, err)
 		}
 		return found, nil
 	}
@@ -1684,7 +1678,7 @@ func buildLifecycleDepsForRef(ctx context.Context, p paths, cfg space.ProjectCon
 // cfg.Spaces[0], which used to run a write verb against the wrong space
 // whenever the id actually lived in a DIFFERENT connected space.
 //
-// Two cases never reach any walk and keep cfg.Spaces[0] instead — the
+// Two cases never reach any lookup and keep cfg.Spaces[0] instead — the
 // caller above already refused len(cfg.Spaces) == 0, so indexing it here is
 // safe:
 //
@@ -1712,11 +1706,12 @@ func buildLifecycleDepsForRef(ctx context.Context, p paths, cfg space.ProjectCon
 //     resolveFreshTargetSpaceRef then refreshes once); several refuse as
 //     *cache.DataPackageAmbiguousError. It used to resolve to cfg.Spaces[0]
 //     whatever space held the package (fb-20261204-a24f26's follow-up).
-//   - a contract id (XC-<slug>) still keeps cfg.Spaces[0] here. The
-//     `a2a contract` family no longer reaches this at all:
-//     resolveContractDeps resolves its space with resolveContractSpaceRef
-//     (fb-20261204-a24f26), and so does resolveDataDeps for the data verbs
-//     that route on an XC id (pack, request).
+//   - a contract id (XC-<system>-<slug>) is asked of the mirrors with
+//     contractHolderSpace: the one space whose mirror holds its descriptor.
+//     None refuses REF-025 (and is refreshed once); several refuse, naming
+//     them (A2AHUB-078). The `a2a contract` family and the data verbs that
+//     route on an XC id (pack, request) do not reach this: they use
+//     resolveContractSpaceRef, which also reads --space.
 func resolveTargetSpaceRef(cfg space.ProjectConfig, machine space.MachineConfig, projectRoot, id string) (space.Ref, error) {
 	if id == "" || len(cfg.Spaces) <= 1 {
 		return cfg.Spaces[0], nil
@@ -1726,7 +1721,7 @@ func resolveTargetSpaceRef(cfg space.ProjectConfig, machine space.MachineConfig,
 	}
 	switch idPrefix(id) {
 	case "XC":
-		return cfg.Spaces[0], nil
+		return contractHolderSpace(cfg, mirrorDir, id)
 	case "DP":
 		return cache.ResolveDataPackageSpace(cfg.Spaces, mirrorDir, id)
 	}
