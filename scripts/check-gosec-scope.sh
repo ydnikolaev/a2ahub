@@ -44,7 +44,7 @@ func main() {
 EOF
 
   set +e
-  output="$(cd "$tmp" && golangci-lint run --config "$CONFIG" ./... 2>&1)"
+  output="$(cd "$tmp" && golangci-lint run --allow-serial-runners --config "$CONFIG" ./... 2>&1)"
   rc=$?
   set -e
   rm -rf "$tmp"
