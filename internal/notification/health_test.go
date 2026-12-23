@@ -18,9 +18,9 @@ func (e exitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)
 func (e exitStatus) ExitCode() int { return int(e) }
 
 var (
-	exit3   = fmt.Errorf("A2ANotifier failed: %w", exitStatus(3))
-	killed  = fmt.Errorf("A2ANotifier failed: %w", exitStatus(-1))
-	timeout = errors.New("A2ANotifier timed out")
+	errExit3   = fmt.Errorf("A2ANotifier failed: %w", exitStatus(3))
+	errKilled  = fmt.Errorf("A2ANotifier failed: %w", exitStatus(-1))
+	errTimeout = errors.New("A2ANotifier timed out")
 )
 
 const repair = "run `a2a notifications install --channel macos` from the project root to repair it"
@@ -50,17 +50,17 @@ func TestReadAppStatus(t *testing.T) {
 		err  error
 		want notification.ComponentHealth
 	}{
-		{"exit 3 with a document", document("1.2.0", "mismatch"), exit3,
+		{"exit 3 with a document", document("1.2.0", "mismatch"), errExit3,
 			answered("mismatch", "the macOS companion is configured for a2a 1.2.0, but a2a 1.2.3 is running; "+repair)},
-		{"mismatch at the running version names the configured path", document("1.2.3", "mismatch"), exit3,
+		{"mismatch at the running version names the configured path", document("1.2.3", "mismatch"), errExit3,
 			answered("mismatch", "the macOS companion is configured for a2a 1.2.3, the version running, "+
 				"but /opt/a2a did not answer with it; "+repair)},
-		{"exit 3 with junk", []byte("A2A Notifier: invalid configuration"), exit3, failed(exit3)},
-		{"exit 3 with a document that has no handshake", []byte(`{}`), exit3, failed(exit3)},
-		{"exit 3 with a document that says ok", document("1.2.3", "ok"), exit3, answered("failed", exit3.Error())},
+		{"exit 3 with junk", []byte("A2A Notifier: invalid configuration"), errExit3, failed(errExit3)},
+		{"exit 3 with a document that has no handshake", []byte(`{}`), errExit3, failed(errExit3)},
+		{"exit 3 with a document that says ok", document("1.2.3", "ok"), errExit3, answered("failed", errExit3.Error())},
 		{"exit 0", document("1.2.3", "ok"), nil, answered("ok", "")},
-		{"timeout", document("1.2.0", "mismatch"), timeout, failed(timeout)},
-		{"killed by a signal", document("1.2.0", "mismatch"), killed, failed(killed)},
+		{"timeout", document("1.2.0", "mismatch"), errTimeout, failed(errTimeout)},
+		{"killed by a signal", document("1.2.0", "mismatch"), errKilled, failed(errKilled)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
