@@ -213,17 +213,22 @@ mkdir -p "$ROOT/.a2a/cache/parity-container"
 # Twin runs are not possible here by construction, not by the queue: a
 # worktree's `.git` is a file, so the entrypoint refuses anything but the main
 # checkout, and the shared work volume above allows one container at a time.
-# The volumes carry the owner label from creation, so a cleanup can find them
-# by label and never by name pattern. `dev` volumes are warm caches worth
-# keeping; `test` ones hold a run's tree and state. Docker cannot label an
-# existing volume, so one found without the label is refused, not adopted.
+# The volumes carry three labels from creation: the owner, so a cleanup can find
+# them by label and never by name pattern; the stack (`dev` volumes are warm
+# caches worth keeping, `test` ones hold a run's tree and state); and the class,
+# `cache` for all four (rebuilt on use), which tells a cleanup what may be
+# dropped. Docker cannot label an existing volume, so one found without the
+# owner label is refused, not adopted. One of ours made before the class label is
+# used as it is (config/docker-volumes.ini classes it): the run names the removal
+# a person may run and never runs it.
 parity_volume() { # $1 name, $2 stack
-  local owner
-  if owner="$(docker volume inspect --format '{{index .Labels "dev.a2ahub.owner"}}' "$1" 2>/dev/null)"; then
-    [ "$owner" = a2ahub ] || die "volume $1 exists without the dev.a2ahub.owner=a2ahub label, so nothing proves this
+  local labels
+  if labels="$(docker volume inspect --format '{{index .Labels "dev.a2ahub.owner"}}|{{index .Labels "dev.a2ahub.class"}}' "$1" 2>/dev/null)"; then
+    [ "${labels%%|*}" = a2ahub ] || die "volume $1 exists without the dev.a2ahub.owner=a2ahub label, so nothing proves this
        script made it. If it is ours (an older run's), remove it by that exact name: docker volume rm $1"
+    [ -n "${labels#*|}" ] || printf 'ci-parity-docker: %s has no dev.a2ahub.class label and the run goes on with it; to have it recreated with one, run: docker volume rm %s\n' "$1" "$1" >&2
   else
-    docker volume create --label dev.a2ahub.owner=a2ahub --label "dev.a2ahub.stack=$2" "$1" >/dev/null
+    docker volume create --label dev.a2ahub.owner=a2ahub --label "dev.a2ahub.stack=$2" --label dev.a2ahub.class=cache "$1" >/dev/null
   fi
 }
 # THE WORK VOLUME HAS A CEILING. It holds the run's tree and, until the Go caches

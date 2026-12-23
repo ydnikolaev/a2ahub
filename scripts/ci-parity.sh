@@ -3419,7 +3419,6 @@ EOF
   # load a page in the container and a web diff reds the everyday lane.
   local ok40=1
   grep -E '^run .*--shm-size=' "$d39/argv" >/dev/null 2>&1 || ok40=0
-  rm -rf "$d39"
   if [ "$ok39" -ne 1 ]; then
     printf 'ci-parity --teeth: FAIL — T39: ci-parity-docker.sh must write the verify marker for /work into its bind before docker runs\n' >&2
     teeth_fail=1
@@ -3611,12 +3610,71 @@ STUB
     printf 'ci-parity --teeth: T44 — the image sets no Go cache of its own; the volumes sit at the kit'"'"'s paths\n'
   fi
 
+  # T45 - EVERY PARITY VOLUME IS CREATED WITH ITS CLASS (devkit's Docker standard: owner, stack
+  # and class on a named volume at creation). T39's throwaway repo, the script run whole over a
+  # stubbed docker that logs its argv and fills the label templates of `volume inspect`, so no
+  # call reaches a daemon. An absent volume is created with all three labels; one of ours from
+  # before the class label is used as it is, with one line naming the removal a person may run;
+  # another owner's is refused before any create or run.
+  local ok45=1 rc45 out45 n45 spec45
+  mkdir -p "$d39/bin45"
+  cat >"$d39/bin45/docker" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$T45_ARGV"
+case "$1 $2" in
+  'volume inspect')
+    [ -n "$T45_OWNER" ] || exit 1 # no owner given: the volume is absent
+    out="$4"
+    p='{{index .Labels "dev.a2ahub.owner"}}'
+    out="${out//"$p"/$T45_OWNER}"
+    p='{{index .Labels "dev.a2ahub.class"}}'
+    out="${out//"$p"/$T45_CLASS}"
+    printf '%s\n' "$out"
+    ;;
+  'inspect '*) exit 1 ;;
+esac
+STUB
+  chmod +x "$d39/bin45/docker"
+  _t45() { # $1 owner ('' = absent), $2 class; sets rc45 / out45 and $d39/argv45
+    : >"$d39/argv45"
+    rc45=0
+    out45="$(cd "$d39/repo" && unset WORK_VOLUME &&
+      PATH="$d39/bin45:$PATH" T45_ARGV="$d39/argv45" T45_OWNER="$1" T45_CLASS="$2" \
+        bash scripts/ci-parity-docker.sh true 2>&1)" || rc45=$?
+  }
+  _t45 '' ''
+  [ "$rc45" -eq 0 ] || ok45=0
+  for spec45 in work:test state:test gocache:dev gomod:dev; do
+    grep -qxF "volume create --label dev.a2ahub.owner=a2ahub --label dev.a2ahub.stack=${spec45#*:} --label dev.a2ahub.class=cache a2ahub-parity-${spec45%:*}" "$d39/argv45" || ok45=0
+  done
+  _t45 a2ahub ''
+  [ "$rc45" -eq 0 ] || ok45=0
+  for n45 in work state gocache gomod; do
+    [ "$(grep -cE "docker volume rm a2ahub-parity-$n45\$" <<<"$out45")" -eq 1 ] || ok45=0
+  done
+  ! grep -qE '^volume (create|rm) ' "$d39/argv45" || ok45=0
+  grep -q '^run .*--name a2ahub-ci-parity ' "$d39/argv45" || ok45=0
+  _t45 a2ahub cache
+  [ "$rc45" -eq 0 ] || ok45=0
+  ! grep -qF 'docker volume rm' <<<"$out45" || ok45=0
+  _t45 other ''
+  [ "$rc45" -ne 0 ] || ok45=0
+  grep -qF 'without the dev.a2ahub.owner=a2ahub label' <<<"$out45" || ok45=0
+  ! grep -qE '^(volume (create|rm)|run) ' "$d39/argv45" || ok45=0
+  rm -rf "$d39"
+  if [ "$ok45" -ne 1 ]; then
+    printf 'ci-parity --teeth: FAIL — T45: ci-parity-docker.sh must create each parity volume with the owner, stack and class=cache labels, use one of ours that has no class label (one line naming its docker volume rm, never run) and refuse one of another owner; last run rc=%s:\n%s\n' "$rc45" "$out45" >&2
+    teeth_fail=1
+  else
+    printf 'ci-parity --teeth: T45 — the parity volumes are created with their class; ours without one is kept, another owner'"'"'s is refused\n'
+  fi
+
   if [ "$teeth_fail" -ne 0 ]; then
     printf 'ci-parity --teeth: FAIL\n' >&2
     exit 1
   fi
 
-  printf 'ci-parity --teeth: 44 case(s) green.\n'
+  printf 'ci-parity --teeth: 45 case(s) green.\n'
 }
 
 case "${1:---run}" in
