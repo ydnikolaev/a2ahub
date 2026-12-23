@@ -700,7 +700,7 @@ skill-citations-check: ## Every `a2a <verb>` and error code the shipped skill PR
 	  echo "skill-citations-check: skip — scripts/check-skill-citations.sh absent (public checkout)."; \
 	fi
 
-skills-shape-check: ##Every skill this repo ships meets devkit's `skills.shape` judge, skill/a2ahub included (SKILL-HOME REQ-9; private harness gate, presence-gated).
+skills-shape-check: ## Every skill this repo ships meets devkit's `skills.shape` judge, skill/a2ahub included (SKILL-HOME REQ-9; private harness gate, presence-gated).
 	@if [ -f scripts/check-skills-shape.sh ]; then \
 	  bash scripts/check-skills-shape.sh; \
 	else \
