@@ -559,10 +559,8 @@ func TestDoctorSkillHome(t *testing.T) {
 			if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
 				t.Fatal(err)
 			}
-			for _, link := range home.InstallLinks(false) {
-				if link.Err != nil {
-					t.Fatal(link.Err)
-				}
+			if links := home.InstallLinks(false); !home.LinksReady() {
+				t.Fatalf("the home links are not ready: %+v", links)
 			}
 			tc.seed(t, home, root)
 			var out, errOut strings.Builder

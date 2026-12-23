@@ -91,9 +91,7 @@ func TestHomeInstall(t *testing.T) {
 	t.Run("a home with .claude gets both links", func(t *testing.T) {
 		t.Parallel()
 		h := testHome(t)
-		if err := os.Mkdir(filepath.Join(h.UserDir, ".claude"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		put(t, filepath.Join(h.UserDir, ".claude", "settings.json"), "{}\n")
 		installHome(t, h, tree)
 		assertLeadsToSource(t, h, h.entry(".agents"))
 		assertLeadsToSource(t, h, h.entry(".claude"))
