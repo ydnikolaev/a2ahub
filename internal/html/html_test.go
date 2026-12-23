@@ -636,7 +636,7 @@ func TestDefaultTemplate_HumanFacingDashboardLabelsStayActionable(t *testing.T) 
 		`доступно без интернета`,
 		`count: releasesAll.reduce`,
 		`actionMatches(c, s.verAction)`,
-		`kindMatches(c, s.verKind)`,
+		`kindMatches(c, verKind)`,
 		`fix:"Исправление"`,
 		`ru ? "Нужно действие"`,
 		`operational.timeline`,

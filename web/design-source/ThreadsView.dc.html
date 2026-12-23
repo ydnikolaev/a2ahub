@@ -15,6 +15,7 @@
         <div style="{{ threadGridStyle }}">
           <sc-if value="{{ normalMode }}" hint-placeholder-val="{{ true }}">
           <div style="min-width:0; display:flex; flex-direction:column; gap:10px;">
+            <sc-if value="{{ threadsWindowVisible }}" hint-placeholder-val="{{ false }}"><div data-threads-window style="font-size:15px; color:var(--muted);">{{ threadsWindowText }}</div></sc-if>
             <sc-for list="{{ threadRows }}" as="t" hint-placeholder-count="5">
               <button type="button" class="a2a-pick" data-thread-space="{{ t.space }}" data-thread-id="{{ t.id }}" data-card-summary="{{ t.summaryAttr }}" aria-pressed="{{ t.selected }}" onClick="{{ t.openCard }}" style="{{ t.style }}">
                 <span style="display:flex; align-items:flex-start; gap:8px; flex-wrap:nowrap; margin-bottom:8px;">
@@ -830,6 +831,9 @@ class Component extends DCLogic {
     const unresolvedWindowText = collectionWindowSentence(tv && tv.windows && tv.windows.unresolved, ru);
     const deliveriesWindowText = collectionWindowSentence(tv && tv.windows && tv.windows.deliveries, ru);
     const linksWindowText = collectionWindowSentence(activeThread && activeThread.windows && activeThread.windows.links, ru);
+    // windows.threads bounds every space's threads together, so it describes
+    // the list only while no single space is selected (ExchangeView's rule).
+    const threadsWindowText = !cardMode && s.space === "all" ? collectionWindowSentence(d.windows && d.windows.threads, ru) : "";
     const tvOpenCount = activeThread && typeof activeThread.openCount === "number" ? activeThread.openCount : null;
     const tvWaitingOthers = activeThread && Array.isArray(activeThread.waitingOthers) ? activeThread.waitingOthers : null;
     const tvProtocolText = tvOpenCount == null
@@ -1057,6 +1061,8 @@ class Component extends DCLogic {
       tvHasSourceUnavailableEvidence:tvSourceUnavailableEvidence !== "",
       tvSyncStaleTechnical:tv ? "sync_stale=" + String(tv.sync_stale) : "",
       tvSnapshotText: tv ? (ru ? "снимок " : "snapshot ") + when(d.generatedAt) : "",
+      threadsWindowVisible:threadsWindowText !== "",
+      threadsWindowText,
       transcriptWindowVisible:transcriptWindowText !== "",
       transcriptWindowText,
       openItemsWindowVisible:openItemsWindowText !== "",

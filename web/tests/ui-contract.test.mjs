@@ -1957,3 +1957,66 @@ test('the expectation block names its state, reads it from the server, and says 
   const source = component('ExchangeView');
   assert.doesNotMatch(source, /isSettled\(|isAbandoned\(|isRefused\(/, 'the callout state is the carried outcome, never a browser-side verdict');
 });
+
+// A list the snapshot cut must say so, and only where the carried numbers are
+// true for the list on screen: windows.threads counts every space together, so
+// under a one-space filter it would describe some other list.
+test('the thread list says it is cut, in both locales, and only when the carried total fits it', () => {
+  const data = {
+    self:'atlas', vocabulary:{ entries:[], unknown:{} }, nodes:[], spaces:[{ id:'space-a', readable:true }],
+    unavailable:[], operational:{ sources:[] }, workReports:[], contracts:[], contractEdges:[], flags:[],
+    inbox:[], outbox:[], archive:[], artifactDetails:[], threadViews:[],
+    threads:[{ id:'thread-1', space:'space-a', title:'One intent', participants:['atlas'] }],
+    windows:{ threads:{ shown:8, total:9, truncated:true } },
+  };
+  const render = (locale, ui, windows = data.windows, actions = {}) => componentHarness('ThreadsView', {
+    ctx:{ data:{ ...data, windows }, locale, actions, ui:{ space:'all', ...ui } },
+  }).part.renderVals();
+
+  assert.equal(render('en', {}).threadsWindowText, 'Showing 8 of 9.');
+  assert.equal(render('ru', {}).threadsWindowText, 'Показано 8 из 9.');
+  assert.equal(render('en', {}).threadsWindowVisible, true);
+
+  const whole = render('en', {}, { threads:{ shown:9, total:9, truncated:false } });
+  assert.equal(whole.threadsWindowText, '');
+  assert.equal(whole.threadsWindowVisible, false);
+  assert.equal(render('ru', {}, {}).threadsWindowText, '', 'a snapshot with no thread window claims nothing');
+
+  assert.equal(render('en', { space:'space-a' }).threadsWindowText, '', 'the all-spaces total is not printed over a one-space list');
+  assert.equal(render('en', { card:{ kind:'thread', id:'card-1' } }, data.windows, { cardID:() => 'card-1' }).threadsWindowText, '', 'a card shows one thread, not the list');
+
+  assert.match(component('ThreadsView'), /value="\{\{ normalMode \}\}"[^<]*>\s*<div[^>]*>\s*<sc-if value="\{\{ threadsWindowVisible \}\}"[^>]*>[^\n]*\{\{ threadsWindowText \}\}[^\n]*<\/sc-if>\s*<sc-for list="\{\{ threadRows \}\}"/, 'the sentence is drawn above the thread list');
+});
+
+// The chips are read off the carried releases, so no kind in the data can be
+// left without one: a frozen list hid `break` and `schema` behind "All".
+test('every kind the releases carry has a Versions chip, and the chips add up to All', () => {
+  const change = (kind, scope) => ({ kind, subject:`${kind} ${scope}`, action:{ scope } });
+  const releaseNotes = [
+    { version:'0.1.0', changes:[change('known-issue', 'none'), change('deprecation', 'local'), change('policy', 'space'), change('break', 'none')] },
+    { version:'0.2.0', changes:[change('schema', 'space'), change('break', 'local'), change('feat', 'none'), change('fix', 'none')] },
+  ];
+  const render = (locale, verKind, verAction, notes = releaseNotes) => componentHarness('VersionsView', {
+    ctx:{ data:{ releaseNotes:notes, tooling:{}, updateDetail:{} }, locale, actions:{}, ui:{ verKind, verAction } },
+  }).part.renderVals();
+  const labels = values => Array.from(values.kindFilters, chip => chip.label);
+
+  assert.deepEqual(labels(render('en', 'all', 'all')), ['All','Fix','Feature','Breaking change','Schema','Policy','Known issue','deprecation']);
+  assert.deepEqual(labels(render('ru', 'all', 'all')), ['Все','Исправление','Новое','Несовместимое изменение','Схема','Правило','Известная проблема','deprecation']);
+
+  for (const action of ['all', 'local', 'none']) {
+    const [all, ...kinds] = Array.from(render('en', 'all', action).kindFilters, chip => chip.count);
+    assert.equal(kinds.length, 7, `a chip stays when the ${action} action filter empties it`);
+    assert.equal(kinds.reduce((sum, count) => sum + count, 0), all, `under ${action} the kind chips add up to All`);
+  }
+
+  const breaking = render('en', 'break', 'all');
+  const rows = Array.from(breaking.verReleases).flatMap(release => Array.from(release.changes));
+  assert.deepEqual(rows.map(row => [row.kind, row.tone]), [['break','attention'], ['break','attention']]);
+
+  const older = [releaseNotes[0]];
+  const gone = render('en', 'schema', 'all', older);
+  assert.equal(gone.kindFilters[0].pressed, 'true', 'a kind the snapshot no longer carries falls back to All');
+  assert.equal(Array.from(gone.verReleases).flatMap(release => Array.from(release.changes)).length, 4);
+  assert.ok(!labels(gone).includes('Schema'), 'a kind nothing carries has no chip');
+});

@@ -238,9 +238,11 @@ const DASHBOARD_RU = {
 
 const DASHBOARD_I18N = { en: DASHBOARD_EN, ru: DASHBOARD_RU };
 
-const KIND_TONE = { fix: "healthy", feature: "agent", feat: "agent", policy: "neutral", "known-issue": "attention", security: "blocking" };
+const KIND_TONE = { fix: "healthy", feature: "agent", feat: "agent", break: "attention", policy: "neutral", "known-issue": "attention", security: "blocking" };
 
-const VERSION_KINDS = ["all", "fix", "feat", "policy", "known-issue"];
+// A reading order only. Which chips exist comes from the carried releases, so a
+// kind this list does not know still gets one, after the known kinds.
+const VERSION_KIND_ORDER = ["fix", "feat", "break", "schema", "policy", "known-issue"];
 
 const VERSION_ACTIONS = ["all", "local", "none"];
 
@@ -318,7 +320,14 @@ class Component extends DCLogic {
     // had to scroll a year of releases to find the one they are running. The
     // carried array is re-read for display, never reordered in place.
     const releasesAll = d.releaseNotes.slice().reverse();
-    const filtered = s.verKind !== "all" || s.verAction !== "all";
+    const kindsCarried = [];
+    releasesAll.forEach(r => (r.changes || []).forEach(c => { if (c.kind && kindsCarried.indexOf(c.kind) < 0) kindsCarried.push(c.kind); }));
+    const versionKinds = ["all"].concat(
+      VERSION_KIND_ORDER.filter(kind => kindsCarried.indexOf(kind) >= 0),
+      kindsCarried.filter(kind => VERSION_KIND_ORDER.indexOf(kind) < 0));
+    // A selection the snapshot no longer carries would leave no chip pressed.
+    const verKind = versionKinds.indexOf(s.verKind) >= 0 ? s.verKind : "all";
+    const filtered = verKind !== "all" || s.verAction !== "all";
     const kindMatches = (c, kind) => kind === "all" || c.kind === kind;
     const actionMatches = (c, action) => {
       const scope = (c.action && c.action.scope) || "none";
@@ -326,7 +335,7 @@ class Component extends DCLogic {
     };
     const releasesShown = releasesAll.map(r => {
       const all = r.changes || [];
-      const shown = all.filter(c => kindMatches(c, s.verKind) && actionMatches(c, s.verAction));
+      const shown = all.filter(c => kindMatches(c, verKind) && actionMatches(c, s.verAction));
       return Object.assign({}, r, { shown });
     }).filter(r => r.shown.length > 0);
     const values = {
@@ -360,15 +369,15 @@ class Component extends DCLogic {
       },
       verUpdateStatus: upd.status || (ru ? "не проверялось" : "not evaluated"),
       verHeadline: upd.headline || "",
-      kindFilters: VERSION_KINDS.map(k => ({
-        label: k === "all" ? (ru ? "Все" : "All") : (ru ? ({ fix:"Исправление", feat:"Новое", policy:"Правило", "known-issue":"Известная проблема" }[k] || k) : ({ fix:"Fix", feat:"Feature", policy:"Policy", "known-issue":"Known issue" }[k] || k)),
-        count: releasesAll.reduce((n, r) => n + (r.changes || []).filter(c => (k === "all" || c.kind === k) && actionMatches(c, s.verAction)).length, 0),
-        pressed: s.verKind === k ? "true" : "false",
+      kindFilters: versionKinds.map(k => ({
+        label: k === "all" ? (ru ? "Все" : "All") : (ru ? ({ fix:"Исправление", feat:"Новое", break:"Несовместимое изменение", schema:"Схема", policy:"Правило", "known-issue":"Известная проблема" }[k] || k) : ({ fix:"Fix", feat:"Feature", break:"Breaking change", schema:"Schema", policy:"Policy", "known-issue":"Known issue" }[k] || k)),
+        count: releasesAll.reduce((n, r) => n + (r.changes || []).filter(c => kindMatches(c, k) && actionMatches(c, s.verAction)).length, 0),
+        pressed: verKind === k ? "true" : "false",
         go: () => this.setState({ verKind: k })
       })),
       actionFilters: VERSION_ACTIONS.map(a => ({
         label: a === "all" ? (ru ? "Любое" : "Any") : (a === "none" ? (ru ? "Ничего не нужно" : "No action") : (ru ? "Нужно действие" : "Action needed")),
-        count: releasesAll.reduce((n, r) => n + (r.changes || []).filter(c => kindMatches(c, s.verKind) && actionMatches(c, a)).length, 0),
+        count: releasesAll.reduce((n, r) => n + (r.changes || []).filter(c => kindMatches(c, verKind) && actionMatches(c, a)).length, 0),
         pressed: s.verAction === a ? "true" : "false",
         go: () => this.setState({ verAction: a })
       })),
