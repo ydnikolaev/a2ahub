@@ -68,13 +68,10 @@ func WithWorkLeaseClock(clock workreport.Clock) WorkLeaseStoreOption {
 // the directory opened by the constructor even if its pathname is replaced.
 // WorkLeaseStore is part of the public package API.
 type WorkLeaseStore struct {
-	root        *os.Root
-	randomToken func() (string, error)
-	clock       workreport.Clock
-	// The listing bounds: the constructor sets the constants, package tests
-	// lower them.
-	maxEntries      int
-	maxListingBytes int
+	root                        *os.Root
+	randomToken                 func() (string, error)
+	clock                       workreport.Clock
+	maxEntries, maxListingBytes int // listing bounds, lowered by tests
 }
 
 // NewWorkLeaseStore opens cacheRoot and creates its private work-leases
@@ -151,16 +148,12 @@ func NewWorkLeaseStore(cacheRoot string, options ...WorkLeaseStoreOption) (*Work
 		_ = leaseRoot.Close() // reason: the invalid capability is never returned
 		return nil, fmt.Errorf("%w: work-leases changed while opening", workreport.ErrInvalidLease)
 	}
-	closeCache = true
 	if err := cache.Close(); err != nil {
 		_ = leaseRoot.Close() // reason: preserve the cache close error while releasing the child capability
 		return nil, fmt.Errorf("space: close cache root: %w", err)
 	}
 	closeCache = false
-	return &WorkLeaseStore{
-		root: leaseRoot, randomToken: workLeaseRandomToken, clock: config.clock,
-		maxEntries: maximumWorkLeaseEntries, maxListingBytes: maximumWorkLeaseListingBytes,
-	}, nil
+	return &WorkLeaseStore{root: leaseRoot, randomToken: workLeaseRandomToken, clock: config.clock, maxEntries: maximumWorkLeaseEntries, maxListingBytes: maximumWorkLeaseListingBytes}, nil
 }
 
 func ensureWorkLeaseDirectory(root *os.Root) error {
