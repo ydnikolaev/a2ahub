@@ -112,6 +112,10 @@ integrations/vscode/**
 # declaration.go:138). It stays here for that reason, not for a wave that removes it.
 docs/status.md
 
+# devkit's autopilot file: the plan, the questions and the log a session keeps
+# while the owner is away. A person and the CTO session read it, never a gate.
+docs/meetbag.md
+
 # devkit's backlog store (the render wrote its readme in wave 4; the open rows of
 # docs/backlog.md and docs/validator-backlog.md are filed there by `devkit migrate
 # records`, INTAKE wave 6 of devkit-adoption-2026-12). Devkit's light gates read it in
