@@ -243,22 +243,23 @@ func TestResolveContractSpaceRef(t *testing.T) {
 	})
 }
 
+// targetContract asks resolveTargetSpaceRef for the rig's contract, as a
+// lifecycle verb does.
+func (r contractResolutionRig) targetContract() (space.Ref, error) {
+	return resolveTargetSpaceRef(r.cfg, space.MachineConfig{}, r.root, "XC-beta-content-feed")
+}
+
 // TestResolveTargetSpaceRefContractID is A2AHUB-078: a lifecycle verb handed
 // a contract id read the first connected space's mirror whichever space held
 // the contract.
 func TestResolveTargetSpaceRefContractID(t *testing.T) {
 	t.Parallel()
 
-	const id = "XC-beta-content-feed"
-	resolve := func(rig contractResolutionRig) (space.Ref, error) {
-		return resolveTargetSpaceRef(rig.cfg, space.MachineConfig{}, rig.root, id)
-	}
-
 	t.Run("held by the second space resolves there, not to the first", func(t *testing.T) {
 		t.Parallel()
 		rig := newContractResolutionRig(t, "alpha", "bravo")
 		rig.publish(t, "bravo")
-		ref, err := resolve(rig)
+		ref, err := rig.targetContract()
 		if err != nil || ref.ID != "bravo" {
 			t.Fatalf("resolveTargetSpaceRef = %q, %v; want bravo", ref.ID, err)
 		}
@@ -267,12 +268,12 @@ func TestResolveTargetSpaceRefContractID(t *testing.T) {
 	t.Run("held by none refuses REF-025, naming the id and the spaces searched", func(t *testing.T) {
 		t.Parallel()
 		rig := newContractResolutionRig(t, "alpha", "bravo")
-		_, err := resolve(rig)
+		_, err := rig.targetContract()
 		var missing *cache.ArtifactSpaceNotFoundError
 		if !errors.As(err, &missing) {
 			t.Fatalf("err = %v, want *cache.ArtifactSpaceNotFoundError", err)
 		}
-		wantErrContains(t, err, "REF-025", id, "alpha, bravo")
+		wantErrContains(t, err, "REF-025", "XC-beta-content-feed", "alpha, bravo")
 	})
 
 	t.Run("held by two refuses, naming them and no flag the verb lacks", func(t *testing.T) {
@@ -280,12 +281,27 @@ func TestResolveTargetSpaceRefContractID(t *testing.T) {
 		rig := newContractResolutionRig(t, "alpha", "bravo")
 		rig.publish(t, "alpha")
 		rig.publish(t, "bravo")
-		_, err := resolve(rig)
-		wantErrContains(t, err, id, "is published in 2 connected spaces (alpha, bravo)")
+		_, err := rig.targetContract()
+		wantErrContains(t, err, "XC-beta-content-feed is published in 2 connected spaces (alpha, bravo)")
 		if strings.Contains(err.Error(), "--space") {
 			t.Fatalf("refusal %q names --space, which a lifecycle verb does not have", err)
 		}
 	})
+
+	t.Run("one connected space is that space, contract or not", func(t *testing.T) {
+		t.Parallel()
+		rig := newContractResolutionRig(t, "alpha")
+		ref, err := rig.targetContract()
+		if err != nil || ref.ID != "alpha" {
+			t.Fatalf("resolveTargetSpaceRef = %q, %v; want alpha", ref.ID, err)
+		}
+	})
+}
+
+// A mirror that cannot answer is not a mirror without the contract, and one
+// that is only stale is fetched once before the refusal.
+func TestResolveTargetSpaceRefContractIDUnjudgedOrStale(t *testing.T) {
+	t.Parallel()
 
 	t.Run("an unreadable descriptor is an error, never a miss", func(t *testing.T) {
 		t.Parallel()
@@ -294,8 +310,8 @@ func TestResolveTargetSpaceRefContractID(t *testing.T) {
 		// A file where the contract's directory belongs: the stat fails with
 		// something other than "does not exist".
 		rig.write(t, "alpha", "beta/provides/content-feed", "not a directory\n")
-		_, err := resolve(rig)
-		wantErrContains(t, err, `cannot judge space "alpha"`, id)
+		_, err := rig.targetContract()
+		wantErrContains(t, err, `cannot judge space "alpha"`, "XC-beta-content-feed")
 		var missing *cache.ArtifactSpaceNotFoundError
 		if errors.As(err, &missing) {
 			t.Fatalf("an unreadable mirror read as a miss: %v", err)
@@ -306,7 +322,7 @@ func TestResolveTargetSpaceRefContractID(t *testing.T) {
 		t.Parallel()
 		rig := newContractResolutionRig(t, "alpha", "bravo")
 		refreshed := 0
-		ref, err := resolveTargetSpaceRefRefreshing(context.Background(), rig.cfg, space.MachineConfig{}, rig.root, id,
+		ref, err := resolveTargetSpaceRefRefreshing(context.Background(), rig.cfg, space.MachineConfig{}, rig.root, "XC-beta-content-feed",
 			func(context.Context) error {
 				refreshed++
 				rig.publish(t, "bravo") // the fetch brings the publish in
@@ -314,15 +330,6 @@ func TestResolveTargetSpaceRefContractID(t *testing.T) {
 			}, io.Discard)
 		if err != nil || ref.ID != "bravo" || refreshed != 1 {
 			t.Fatalf("resolved %q, %v after %d refreshes; want bravo after exactly one", ref.ID, err, refreshed)
-		}
-	})
-
-	t.Run("one connected space is that space, contract or not", func(t *testing.T) {
-		t.Parallel()
-		rig := newContractResolutionRig(t, "alpha")
-		ref, err := resolve(rig)
-		if err != nil || ref.ID != "alpha" {
-			t.Fatalf("resolveTargetSpaceRef = %q, %v; want alpha", ref.ID, err)
 		}
 	})
 }
