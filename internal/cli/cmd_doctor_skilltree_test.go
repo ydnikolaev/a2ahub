@@ -556,15 +556,7 @@ func TestDoctorSkillHome(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// reason: serial, the cases share one machine; each repairs it first.
-			if err := os.RemoveAll(filepath.Join(root, ".a2ahub")); err != nil {
-				t.Fatal(err)
-			}
-			if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
-				t.Fatal(err)
-			}
-			if links := home.InstallLinks(true); !home.LinksReady() {
-				t.Fatalf("the home links are not ready: %+v", links)
-			}
+			repairSkillMachine(t, home, root)
 			tc.seed(t, home, root)
 			var out, errOut strings.Builder
 			code := newSkillHomeDoctor(home, root, "0.3.0").Run(context.Background(), nil, IO{Stdout: &out, Stderr: &errOut})
@@ -577,6 +569,21 @@ func TestDoctorSkillHome(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// repairSkillMachine puts the skill 0.3.0 and its links back, whatever the case
+// before left, and takes the old copy out of the repository at root.
+func repairSkillMachine(t *testing.T, home surface.Home, root string) {
+	t.Helper()
+	if err := os.RemoveAll(filepath.Join(root, ".a2ahub")); err != nil {
+		t.Fatal(err)
+	}
+	if err := home.InstallSource(loadSkillTree(t, "0.3.0")); err != nil {
+		t.Fatal(err)
+	}
+	if links := home.InstallLinks(true); !home.LinksReady() {
+		t.Fatalf("the home links are not ready: %+v", links)
 	}
 }
 
