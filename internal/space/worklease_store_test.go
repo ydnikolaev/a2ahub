@@ -687,39 +687,54 @@ func TestWorkLeaseStoreListingFailsClosedOnUnsafeCorruptAndOversize(t *testing.T
 	}
 }
 
+func TestWorkLeaseStoreDefaultListingLimits(t *testing.T) {
+	t.Parallel()
+	store, _ := newTestWorkLeaseStore(t)
+	if store.maxEntries != 2048 || store.maxListingBytes != 131072 {
+		t.Fatalf("listing limits = %d entries, %d name bytes, want 2048 and 131072", store.maxEntries, store.maxListingBytes)
+	}
+}
+
+// seedWorkLeaseLocks writes empty lock entries numbered from first, up to but
+// not including end.
+func seedWorkLeaseLocks(t *testing.T, cacheRoot string, first, end int) {
+	t.Helper()
+	for index := first; index < end; index++ {
+		writeWorkLeaseTestFile(t, cacheRoot, fmt.Sprintf("%064x.json.lock", index), nil)
+	}
+}
+
+func assertWorkLeaseListingLimit(t *testing.T, store *WorkLeaseStore, want string) {
+	t.Helper()
+	_, err := store.ListWork(context.Background(), "project", "alpha", "", true)
+	if !errors.Is(err, ErrWorkLeaseEnumerationLimit) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("ListWork = %v, want ErrWorkLeaseEnumerationLimit naming %q", err, want)
+	}
+}
+
 func TestWorkLeaseStoreListingBoundedByEntryCount(t *testing.T) {
 	t.Parallel()
 	store, root := newTestWorkLeaseStore(t)
-	directory := filepath.Join(root, workLeaseDirectory)
-	for index := 0; index <= maximumWorkLeaseEntries; index++ {
-		name := fmt.Sprintf("%064x.json.lock", index)
-		if err := os.WriteFile(filepath.Join(directory, name), nil, 0o600); err != nil {
-			t.Fatalf("seed bounded entry %d: %v", index, err)
-		}
+	store.maxEntries = 3
+	seedWorkLeaseLocks(t, root, 0, 3)
+	if _, err := store.ListWork(context.Background(), "project", "alpha", "", true); err != nil {
+		t.Fatalf("ListWork at the entry limit: %v", err)
 	}
-	if _, err := store.ListWork(context.Background(), "project", "alpha", "", true); !errors.Is(err, ErrWorkLeaseEnumerationLimit) {
-		t.Fatalf("ListWork count bound = %v, want ErrWorkLeaseEnumerationLimit", err)
-	}
+	seedWorkLeaseLocks(t, root, 3, 4)
+	assertWorkLeaseListingLimit(t, store, "more than 3 directory entries")
 }
 
 func TestWorkLeaseStoreListingBoundedByNameBytes(t *testing.T) {
 	t.Parallel()
 	store, root := newTestWorkLeaseStore(t)
-	directory := filepath.Join(root, workLeaseDirectory)
-	sample := fmt.Sprintf("%064x.json.lock", 0)
-	entries := maximumWorkLeaseListingBytes/len(sample) + 1
-	if entries >= maximumWorkLeaseEntries {
-		t.Fatalf("test precondition: name-byte bound needs %d entries, count bound is %d", entries, maximumWorkLeaseEntries)
+	seedWorkLeaseLocks(t, root, 0, 3)
+	nameBytes := 3 * len(fmt.Sprintf("%064x.json.lock", 0))
+	store.maxListingBytes = nameBytes
+	if _, err := store.ListWork(context.Background(), "project", "alpha", "", true); err != nil {
+		t.Fatalf("ListWork at the name-byte limit: %v", err)
 	}
-	for index := 0; index < entries; index++ {
-		name := fmt.Sprintf("%064x.json.lock", index)
-		if err := os.WriteFile(filepath.Join(directory, name), nil, 0o600); err != nil {
-			t.Fatalf("seed name-byte entry %d: %v", index, err)
-		}
-	}
-	if _, err := store.ListWork(context.Background(), "project", "alpha", "", true); !errors.Is(err, ErrWorkLeaseEnumerationLimit) {
-		t.Fatalf("ListWork name-byte bound = %v, want ErrWorkLeaseEnumerationLimit", err)
-	}
+	store.maxListingBytes = nameBytes - 1
+	assertWorkLeaseListingLimit(t, store, fmt.Sprintf("directory names exceed %d bytes", nameBytes-1))
 }
 
 func TestWorkLeaseStoreConcurrentCASAndList(t *testing.T) {
