@@ -73,6 +73,42 @@ func TestReadAppStatus(t *testing.T) {
 	}
 }
 
+func TestMacInstalledAsksForTheLoginItem(t *testing.T) {
+	t.Parallel()
+	missing := func(state string) notification.ChannelResult {
+		return notification.ChannelResult{
+			Channel: notification.ChannelMacOS, Status: "approval-required",
+			Reason: "the app is installed, but its login item is not enabled (login_item=" + state + "), " +
+				"so it will not start after a restart; turn A2A Notifier on under System Settings > General > " +
+				"Login Items, adding ~/Applications/A2A Notifier.app if it is not listed, then check with `a2a doctor`",
+		}
+	}
+	retained := missing("approval-required")
+	retained.Reason = "previous signed app retained at /old.app; " + retained.Reason
+	for _, tc := range []struct {
+		name, previous, report string
+		want                   notification.ChannelResult
+	}{
+		{"enabled", "", `{"login_item":"enabled","permission":"authorized"}`,
+			notification.ChannelResult{Channel: notification.ChannelMacOS, Status: "repaired"}},
+		{"enabled over a previous app", "/old.app", `{"login_item":"enabled"}`,
+			notification.ChannelResult{Channel: notification.ChannelMacOS, Status: "repaired",
+				Reason: "previous signed app retained at /old.app"}},
+		{"not found", "", `{"login_item":"not-found"}`, missing("not-found")},
+		{"not registered", "", `{"login_item":"not-registered"}`, missing("not-registered")},
+		{"waiting for approval, over a previous app", "/old.app", `{"login_item":"approval-required"}`, retained},
+		{"no report is not a yes", "", "", missing("unknown")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := notification.MacInstalled("repaired", tc.previous, []byte(tc.report))
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("result = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestExtensionMismatchNamesTheRepairForThatProfile(t *testing.T) {
 	t.Parallel()
 	got := notification.ExtensionMismatch("My Work", "/Apps/Visual Studio Code.app/bin/code", "1.2.0", "v1.2.3")
