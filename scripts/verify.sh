@@ -612,7 +612,9 @@ check_lint() {
   if [ "$#" -eq 0 ]; then
     set -- ./...
   fi
-  golangci-lint run -c .golangci.project.yml "$@"
+  # Waits for golangci-lint's one host lock instead of failing after 5 s
+  # (mk/kit-go.mk says why, FB-768); --allow-parallel-runners would drop it.
+  golangci-lint run --allow-serial-runners -c .golangci.project.yml "$@"
 }
 
 # The golangci-lint version CI installs: the tag in ci.yml's install.sh URL.
@@ -1086,12 +1088,18 @@ run_teeth() {
   # or absolute package is refused before any linter runs.
   printf '#!/bin/sh\nprintf "%%s\\n" "$*" >"$0.args"\n' >"$lint_fx/bin/golangci-lint"
   (cd "$lint_fx" && PATH="$lint_fx/bin:$PATH" GITHUB_ACTIONS=true check_lint ./internal/cli ./cmd/a2a) >/dev/null 2>&1 || true
-  if [ "$(cat "$lint_fx/bin/golangci-lint.args" 2>/dev/null)" != "run -c .golangci.project.yml ./internal/cli ./cmd/a2a" ]; then
+  # golangci-lint holds one lock per host and by default gives up after 5 s, so
+  # another checkout's lint would red this one.
+  if ! grep -q -- '--allow-serial-runners' "$lint_fx/bin/golangci-lint.args" 2>/dev/null; then
+    echo "verify --teeth: FAIL — lint does not wait for another golangci-lint on this host (--allow-serial-runners is missing)." >&2
+    return 1
+  fi
+  if [ "$(cat "$lint_fx/bin/golangci-lint.args" 2>/dev/null)" != "run --allow-serial-runners -c .golangci.project.yml ./internal/cli ./cmd/a2a" ]; then
     echo "verify --teeth: FAIL — lint did not hand its packages to the project-config golangci-lint run." >&2
     return 1
   fi
   (cd "$lint_fx" && PATH="$lint_fx/bin:$PATH" GITHUB_ACTIONS=true check_lint) >/dev/null 2>&1 || true
-  if [ "$(cat "$lint_fx/bin/golangci-lint.args" 2>/dev/null)" != "run -c .golangci.project.yml ./..." ]; then
+  if [ "$(cat "$lint_fx/bin/golangci-lint.args" 2>/dev/null)" != "run --allow-serial-runners -c .golangci.project.yml ./..." ]; then
     echo "verify --teeth: FAIL — lint with no package did not lint the whole module." >&2
     return 1
   fi
