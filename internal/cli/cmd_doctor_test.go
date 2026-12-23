@@ -1105,74 +1105,7 @@ func TestDoctorCheckStatuslineWiring(t *testing.T) {
 	}
 }
 
-// --- doctorCheckSkillDiscoverable (P32, AC-918.2) --------------------------
-
-func TestDoctorCheckSkillDiscoverable_NotInstalled(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.1.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
-	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
-
-	ok, detail := cmd.doctorCheckSkillDiscoverable()
-	if !ok {
-		t.Fatalf("want pass (not installed is not this check's concern), got fail: %s", detail)
-	}
-	if !strings.Contains(detail, "no a2ahub skill installed") {
-		t.Fatalf("detail = %q, want a not-installed note", detail)
-	}
-}
-
-func TestDoctorCheckSkillDiscoverable_InstalledButUnlinked(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".a2ahub", "skill"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, ".a2ahub", "skill", "SKILL.md"), []byte("---\nname: a2ahub\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// A detected surface (.claude/ present) with NO a2ahub link under it.
-	if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.1.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
-	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
-
-	ok, detail := cmd.doctorCheckSkillDiscoverable()
-	if !ok {
-		t.Fatalf("want pass (advisory-on-PASS, matching doctorCheckVersions), got fail: %s", detail)
-	}
-	if !strings.Contains(detail, "ADVISORY") || !strings.Contains(detail, "a2a skill link") {
-		t.Fatalf("detail = %q, want the installed-but-unlinked advisory naming the fix", detail)
-	}
-}
-
-func TestDoctorCheckSkillDiscoverable_InstalledAndLinked(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".a2ahub", "skill"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, ".a2ahub", "skill", "SKILL.md"), []byte("---\nname: a2ahub\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	linkDir := filepath.Join(root, ".claude", "skills", "a2ahub")
-	if err := os.MkdirAll(linkDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.1.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
-	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
-
-	ok, detail := cmd.doctorCheckSkillDiscoverable()
-	if !ok {
-		t.Fatalf("want pass, got fail: %s", detail)
-	}
-	if !strings.Contains(detail, "linked (1 surface") {
-		t.Fatalf("detail = %q, want the linked-surface count", detail)
-	}
-}
+// --- doctorCheckSkillDiscoverable: its cases are TestDoctorSkillHome --------
 
 // TestDoctorRunRendersSkillDiscoverableWithSeparator guards the PASS-line
 // rendering convention (Run's "%s: PASS%s\n" has no space before detail):
@@ -1200,16 +1133,8 @@ func TestDoctorRunUsesCustomSkillDirectoryForBothChecks(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "agent", "manual")
-	skillMD := []byte("---\nname: a2ahub\n---\n")
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(target, "SKILL.md"), skillMD, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(target, skillProvenanceFile), []byte(skillProvenance("0.3.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putSkillFile(t, filepath.Join(target, "SKILL.md"), "---\nname: a2ahub\nmetadata:\n  version: \"0.3.0\"\n---\n")
+	putSkillFile(t, filepath.Join(target, skillProvenanceFile), skillProvenance("0.3.0"))
 
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.3.0", "/unused/project.yaml", "/unused/machine.yaml", root)
 	cmd.loadProjectConfig = func(string) (space.ProjectConfig, error) {
@@ -1218,10 +1143,10 @@ func TestDoctorRunUsesCustomSkillDirectoryForBothChecks(t *testing.T) {
 	cmd.loadMachineConfig = func(string) (space.MachineConfig, error) { return space.MachineConfig{}, nil }
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
 	cmd.lookupGit = func() error { return nil }
-	// A minimal embed matching the disk fixture byte-for-byte, so the walk
-	// this phase adds is clean rather than degrading the row to the
-	// "wires no embedded skill tree" advisory this test does not exercise.
-	cmd.SkillFiles = fstest.MapFS{"a2ahub/SKILL.md": {Data: skillMD}}
+	// A minimal embed that installs as the disk fixture, so the walk is clean and
+	// the row does not degrade to the "wires no embedded skill tree" advisory
+	// this test does not exercise.
+	cmd.SkillFiles = fstest.MapFS{"a2ahub/SKILL.md": {Data: []byte("---\nname: a2ahub\n---\n")}}
 
 	var stdout, stderr bytes.Buffer
 	if code := cmd.Run(context.Background(), nil, IO{Stdout: &stdout, Stderr: &stderr}); code != 0 {
@@ -1257,7 +1182,7 @@ func TestDoctorCheckSkillManualCurrent_NoInstall(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_OlderManual_Advisory(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1267,6 +1192,7 @@ func TestDoctorCheckSkillManualCurrent_OlderManual_Advisory(t *testing.T) {
 
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.3.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
+	cmd.skillDir = surface.OldCopyDir
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
 	if !ok {
@@ -1278,7 +1204,7 @@ func TestDoctorCheckSkillManualCurrent_OlderManual_Advisory(t *testing.T) {
 }
 
 // TestDoctorCheckSkillManualCurrent_UpToDate_Clean is judge-the-thing-2026-08
-// P5 §8 #1's round-trip: a tree written by installSkillTree from THIS
+// P5 §8 #1's round-trip: a tree written by surface.Install from THIS
 // binary's own embed, stamped with THIS binary's version, must be a clean
 // PASS carrying the tree-verified note — never a bare stamp-only PASS, which
 // is exactly the wording a forgotten cmd/a2a wiring line degrades to (§8
@@ -1286,13 +1212,12 @@ func TestDoctorCheckSkillManualCurrent_OlderManual_Advisory(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_UpToDate_Clean(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
-	if _, err := installSkillTree(skill.Files, target, "0.3.0", false); err != nil {
-		t.Fatal(err)
-	}
+	target := filepath.Join(root, surface.OldCopyDir)
+	mustInstallSkillTree(t, target, "0.3.0")
 
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.3.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
+	cmd.skillDir = surface.OldCopyDir
 	cmd.SkillFiles = skill.Files
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
@@ -1307,7 +1232,7 @@ func TestDoctorCheckSkillManualCurrent_UpToDate_Clean(t *testing.T) {
 
 // TestDoctorCheckSkillManualCurrent_UnparseableProvenance_VersionUnknown
 // covers the OWNED case: the a2ahub provenance marker is present (so
-// skillTargetState reports owned=true and this check has standing to judge
+// surface.Inspect reports it Owned and this check has standing to judge
 // the tree), but the version stamp itself is garbled. Before P5 the fixture
 // here carried no marker at all, which — now that ownership gates the whole
 // check (spec 05 "The other side of owned is row 2") — would hit the FOREIGN
@@ -1317,7 +1242,7 @@ func TestDoctorCheckSkillManualCurrent_UpToDate_Clean(t *testing.T) {
 func TestDoctorCheckSkillManualCurrent_UnparseableProvenance_VersionUnknown(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1328,6 +1253,7 @@ func TestDoctorCheckSkillManualCurrent_UnparseableProvenance_VersionUnknown(t *t
 
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.3.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
+	cmd.skillDir = surface.OldCopyDir
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
 	if !ok {
@@ -1370,7 +1296,7 @@ func (s doctorSentinelFS) Open(name string) (fs.File, error) {
 func TestDoctorCheckSkillManualCurrent_ForeignInstall_NotJudged(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1380,6 +1306,7 @@ func TestDoctorCheckSkillManualCurrent_ForeignInstall_NotJudged(t *testing.T) {
 
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "0.3.0", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
+	cmd.skillDir = surface.OldCopyDir
 	cmd.SkillFiles = doctorSentinelFS{t: t}
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
@@ -1404,7 +1331,7 @@ func TestDoctorSkillManualNamesADevBuildRatherThanSayingVersionUnknown(t *testin
 	t.Parallel()
 
 	root := t.TempDir()
-	target := filepath.Join(root, skillDefaultDir)
+	target := filepath.Join(root, surface.OldCopyDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1417,6 +1344,7 @@ func TestDoctorSkillManualNamesADevBuildRatherThanSayingVersionUnknown(t *testin
 
 	cmd := NewDoctorCommand(host.FixedOpener(host.NewFakeHost()), "dev", "/unused/.a2a/config.yaml", "/unused/machine.yaml", root)
 	cmd.cachePath = func() (string, error) { return "/unused/does-not-exist/update-check.json", nil }
+	cmd.skillDir = surface.OldCopyDir
 
 	ok, detail := cmd.doctorCheckSkillManualCurrent()
 	if !ok {
@@ -1888,88 +1816,6 @@ func TestDoctorCheckCodeownersResolvable(t *testing.T) {
 		}
 		if !strings.Contains(detail, "unverified") {
 			t.Errorf("detail = %q, want it to name that nothing was checked", detail)
-		}
-	})
-}
-
-// TestDoctorSkillAdvisoryDistinguishesNoSurfaceFromUnlinked is the regression
-// for an advisory that named a remedy which cannot work.
-//
-// Two states were collapsed into one message: a surface EXISTS and is not linked
-// (where `a2a skill link` is exactly right), and NO surface exists at all (where
-// `a2a skill link` answers "no known agent surface detected — nothing to link"
-// and the advisory then repeats verbatim on the next doctor).
-//
-// Found on 2026-07-26 by following the advice and watching nothing change. Loud,
-// specific and unactionable is the same family as the validation gate that named
-// the wrong author: it sends the reader somewhere that cannot help, and their
-// next move is to stop trusting the check.
-func TestDoctorSkillAdvisoryDistinguishesNoSurfaceFromUnlinked(t *testing.T) {
-	t.Parallel()
-
-	installSkill := func(t *testing.T, root string) {
-		t.Helper()
-		dir := filepath.Join(root, ".a2ahub", "skill")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatalf("mkdir: %v", err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("# skill\n"), 0o644); err != nil {
-			t.Fatalf("write SKILL.md: %v", err)
-		}
-	}
-
-	t.Run("no agent surface at all: says there is nothing to link", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		installSkill(t, root)
-
-		cmd := newTestDoctorCommand()
-		cmd.projectRoot = root
-		ok, detail := cmd.doctorCheckSkillDiscoverable()
-		if !ok {
-			t.Fatalf("this row never FAILs; got fail: %s", detail)
-		}
-		if strings.Contains(detail, "a2a skill link") {
-			t.Errorf("the advisory still tells a surface-less project to run `a2a skill link`, which "+
-				"answers \"nothing to link\" and changes nothing:\n%s", detail)
-		}
-		if !strings.Contains(detail, "nothing to link") {
-			t.Errorf("detail = %q, want it to say plainly that there is nothing to link here", detail)
-		}
-		// And it must name the surfaces it actually looked for, derived from
-		// the registry rather than typed. This message read "(.claude/ or
-		// .codex/)" as a literal until 2026-08-30, so the dsh row made it tell
-		// a dsh user that a2a knew nothing a2a already knew. Walking Registry()
-		// here — not the helper that renders it — is what turns a re-hardcoded
-		// list red on the next row instead of in someone's terminal.
-		for _, s := range surface.Registry() {
-			if want := s.MarkerDir() + "/"; !strings.Contains(detail, want) {
-				t.Errorf("detail = %q, does not name known surface marker %q", detail, want)
-			}
-		}
-	})
-
-	t.Run("a surface exists but is unlinked: names it and the remedy", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		installSkill(t, root)
-		// A surface is DETECTED by its own directory existing.
-		if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o755); err != nil {
-			t.Fatalf("mkdir .claude: %v", err)
-		}
-
-		cmd := newTestDoctorCommand()
-		cmd.projectRoot = root
-		ok, detail := cmd.doctorCheckSkillDiscoverable()
-		if !ok {
-			t.Fatalf("this row never FAILs; got fail: %s", detail)
-		}
-		if !strings.Contains(detail, "a2a skill link") {
-			t.Errorf("detail = %q, want the remedy — HERE it actually works", detail)
-		}
-		if !strings.Contains(detail, "claude") {
-			t.Errorf("detail = %q, want the detected surface named, so the reader knows what will be "+
-				"linked", detail)
 		}
 	})
 }

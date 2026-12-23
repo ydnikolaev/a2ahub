@@ -2,47 +2,39 @@ package cli
 
 import (
 	"context"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ydnikolaev/a2ahub/internal/space"
+	"github.com/ydnikolaev/a2ahub/internal/surface"
 	"github.com/ydnikolaev/a2ahub/skill"
 )
 
 // runSkill drives SkillCommand over the real embedded tree and returns exit
-// code + captured stdout/stderr.
+// code + captured stdout/stderr. An absolute --dir makes its parent the
+// repository, with a config that records nothing yet.
 func runSkill(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	copied := append([]string(nil), args...)
-	cmd := NewSkillCommand(skill.Files, "test")
+	f := skillFixture{home: testSkillHome(t), version: "test", files: skill.Files}
 	for i := 0; i+1 < len(copied); i++ {
 		if copied[i] != "--dir" || !filepath.IsAbs(copied[i+1]) {
 			continue
 		}
-		target := copied[i+1]
-		cmd.ProjectRoot = filepath.Dir(target)
-		copied[i+1] = filepath.Base(target)
-		cmd.ProjectConfigPath = filepath.Join(cmd.ProjectRoot, ".a2a", "config.yaml")
-		if err := os.MkdirAll(filepath.Dir(cmd.ProjectConfigPath), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(cmd.ProjectConfigPath, []byte("system: test\nspaces: []\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		f.root = filepath.Dir(copied[i+1])
+		copied[i+1] = filepath.Base(copied[i+1])
+		seedSkillProject(t, f.root, "")
 		break
 	}
-	var out, errBuf strings.Builder
-	code := cmd.Run(context.Background(), copied, IO{Stdout: &out, Stderr: &errBuf})
-	return code, out.String(), errBuf.String()
+	return f.run(copied...)
 }
 
 // TestSkillInstall_CleanRepo is the operator's clean-repo acceptance: install
 // into a repo that ALREADY has a harness (AGENTS.md + a .claude/ skill), and
 // prove (a) the harness is untouched, (b) the tree is written under our own
-// namespace, byte-identical to the embedded source, (c) a provenance marker is
+// namespace from the embedded source, (c) a provenance marker is
 // present.
 func TestSkillInstall_CleanRepo(t *testing.T) {
 	t.Parallel()
@@ -62,13 +54,12 @@ func TestSkillInstall_CleanRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	target := filepath.Join(repo, ".a2ahub", "skill")
-	code, stdout, stderr := runSkill(t, "install", "--dir", target)
-	if code != 0 {
-		t.Fatalf("install exit = %d, want 0; stderr=%s", code, stderr)
-	}
-	if !strings.Contains(stdout, "installed") || !strings.Contains(stdout, "SKILL.md") {
-		t.Fatalf("stdout = %q, want an install summary naming SKILL.md", stdout)
+	f := skillFixture{home: testSkillHome(t), root: repo, version: "test", files: skill.Files}
+	seedSkillProject(t, repo, "")
+	target := f.path(surface.OldCopyDir)
+	stdout := f.mustRun(t, "install", "--dir", surface.OldCopyDir)
+	if !strings.Contains(stdout, "installed") || !strings.Contains(stdout, surface.OldCopyDir) {
+		t.Fatalf("stdout = %q, want an install summary naming the folder", stdout)
 	}
 
 	// (a) existing harness untouched.
@@ -79,8 +70,8 @@ func TestSkillInstall_CleanRepo(t *testing.T) {
 		t.Fatalf(".claude skill was modified: %q", b)
 	}
 
-	// (b) tree written, byte-identical to the embedded source.
-	assertSkillTreeMatchesEmbed(t, target)
+	// (b) tree written: the embedded source, stamped with the version.
+	assertSkillTree(t, target, "test")
 
 	// (c) provenance marker present and tagged.
 	prov, err := os.ReadFile(filepath.Join(target, skillProvenanceFile))
@@ -92,30 +83,6 @@ func TestSkillInstall_CleanRepo(t *testing.T) {
 	}
 	if !strings.Contains(string(prov), "a2a skill install") || !strings.Contains(string(prov), "ydnikolaev/a2ahub") {
 		t.Fatalf("provenance missing what/where: %q", prov)
-	}
-}
-
-// assertSkillTreeMatchesEmbed walks the embedded a2ahub tree and asserts every
-// file was written under target byte-identically (root prefix stripped).
-func assertSkillTreeMatchesEmbed(t *testing.T, target string) {
-	t.Helper()
-	err := fs.WalkDir(skill.Files, "a2ahub", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel := strings.TrimPrefix(strings.TrimPrefix(p, "a2ahub"), "/")
-		want, _ := fs.ReadFile(skill.Files, p)
-		got, readErr := os.ReadFile(filepath.Join(target, rel))
-		if readErr != nil {
-			t.Fatalf("installed file missing: %s: %v", rel, readErr)
-		}
-		if string(got) != string(want) {
-			t.Fatalf("installed %s differs from embedded source", rel)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk embed: %v", err)
 	}
 }
 
@@ -167,7 +134,7 @@ func TestSkillInstall_IdempotentRefresh(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("refresh exit = %d, want 0; stderr=%s", code, stderr)
 	}
-	assertSkillTreeMatchesEmbed(t, target)
+	assertSkillTree(t, target, "test")
 }
 
 // TestSkillInstall_RefreshPrunesStaleFiles: a refresh MIRRORS the embedded
@@ -190,7 +157,7 @@ func TestSkillInstall_RefreshPrunesStaleFiles(t *testing.T) {
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Fatal("stale file survived the refresh — tree is not mirrored")
 	}
-	assertSkillTreeMatchesEmbed(t, target)
+	assertSkillTree(t, target, "test")
 }
 
 // TestSkillInstall_EmptyDirOK: an existing but EMPTY target installs cleanly
@@ -217,6 +184,7 @@ func TestSkillInstallCustomDirPersistsAndLinkFollowsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := NewSkillCommand(skill.Files, "test")
+	cmd.Home = testSkillHome(t)
 	cmd.ProjectRoot, cmd.ProjectConfigPath = root, cfgPath
 	var out, errOut strings.Builder
 	if code := cmd.Run(context.Background(), []string{"install", "--dir", "tools/../agent/skill"}, IO{Stdout: &out, Stderr: &errOut}); code != 0 {
@@ -261,6 +229,7 @@ func TestSkillInstallCustomDirRefusesAbsoluteAndEscape(t *testing.T) {
 	for _, bad := range []string{filepath.Join(root, "absolute"), "../escape", "."} {
 		t.Run(strings.ReplaceAll(bad, "/", "_"), func(t *testing.T) {
 			cmd := NewSkillCommand(skill.Files, "test")
+			cmd.Home = testSkillHome(t)
 			cmd.ProjectRoot, cmd.ProjectConfigPath = root, cfgPath
 			var out, errOut strings.Builder
 			if code := cmd.Run(context.Background(), []string{"install", "--dir", bad}, IO{Stdout: &out, Stderr: &errOut}); code != 1 {
@@ -272,27 +241,20 @@ func TestSkillInstallCustomDirRefusesAbsoluteAndEscape(t *testing.T) {
 
 // --- skill link (P32) -----------------------------------------------------
 
-// runSkillLink drives `a2a skill link <args...>` with ProjectRoot wired to
-// root and returns exit code + captured stdout/stderr.
+// runSkillLink drives `a2a skill link <args...>` in the repository at root and
+// returns exit code + captured stdout/stderr.
 func runSkillLink(t *testing.T, root string, args ...string) (int, string, string) {
 	t.Helper()
-	var out, errBuf strings.Builder
-	cmd := NewSkillCommand(skill.Files, "test")
-	cmd.ProjectRoot = root
-	code := cmd.Run(context.Background(), append([]string{"link"}, args...),
-		IO{Stdout: &out, Stderr: &errBuf})
-	return code, out.String(), errBuf.String()
+	f := skillFixture{home: testSkillHome(t), root: root, version: "test", files: skill.Files}
+	return f.run(append([]string{"link"}, args...)...)
 }
 
-// installSSOT installs the embedded skill tree at <root>/.a2ahub/skill (the
-// skillDefaultDir runLink guards on) and returns that path.
-func installSSOT(t *testing.T, root string) string {
+// installSSOT gives the repository at root a recorded copy of the skill, the one
+// `a2a skill link` links.
+func installSSOT(t *testing.T, root string) {
 	t.Helper()
-	target := filepath.Join(root, skillDefaultDir)
-	if code, _, stderr := runSkill(t, "install", "--dir", target); code != 0 {
-		t.Fatalf("install SSOT exit = %d; stderr=%s", code, stderr)
-	}
-	return target
+	seedSkillProject(t, root, surface.OldCopyDir)
+	mustInstallSkillTree(t, filepath.Join(root, surface.OldCopyDir), "test")
 }
 
 // TestSkillLink_ExplicitSurfaceResolvesToSSOT is AC-916.1 + AC-916.2 (mode
@@ -319,7 +281,7 @@ func TestSkillLink_ExplicitSurfaceResolvesToSSOT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("linked entry unreadable: %v", err)
 	}
-	want, err := os.ReadFile(filepath.Join(root, skillDefaultDir, "SKILL.md"))
+	want, err := os.ReadFile(filepath.Join(root, surface.OldCopyDir, "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,20 +290,29 @@ func TestSkillLink_ExplicitSurfaceResolvesToSSOT(t *testing.T) {
 	}
 }
 
-// TestSkillLink_RefusesWithoutSSOTInstalled: linking before installing is a
-// dangling pointer — refused with an actionable message.
+// TestSkillLink_RefusesWithoutSSOTInstalled: with no copy in the repository a
+// link would lead to nothing, so it is refused and the message says what to run.
 func TestSkillLink_RefusesWithoutSSOTInstalled(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	code, _, stderr := runSkillLink(t, root, "--surface", "claude")
-	if code != 1 {
-		t.Fatalf("exit = %d, want 1", code)
-	}
-	if !strings.Contains(stderr, "run 'a2a skill install' first") {
-		t.Fatalf("stderr = %q, want the install-first guidance", stderr)
+	for _, tc := range []struct{ name, skillDir, want string }{
+		{"no copy recorded", "", "this repository keeps no copy of the skill"},
+		{"a recorded copy that is not there", "docs/a2a", "run 'a2a skill install' first"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			seedSkillProject(t, root, tc.skillDir)
+			if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			code, _, stderr := runSkillLink(t, root, "--surface", "claude")
+			if code != 1 || !strings.Contains(stderr, tc.want) {
+				t.Fatalf("exit = %d, stderr = %q, want 1 and %q", code, stderr, tc.want)
+			}
+			if !gone(filepath.Join(root, ".claude", "skills")) {
+				t.Error("the refused link left something in .claude")
+			}
+		})
 	}
 }
 

@@ -197,20 +197,20 @@ func TestDetectMarkerIsAFileNotADir(t *testing.T) {
 
 func TestErrorStringWithInput(t *testing.T) {
 	t.Parallel()
-	err := &Error{Op: "Link", Input: "/some/target", Err: ErrForeignLinkTarget}
-	want := "surface: Link: /some/target: " + ErrForeignLinkTarget.Error()
+	err := &Error{Op: "Link", Input: "/some/target", Err: ErrForeignTarget}
+	want := "surface: Link: /some/target: " + ErrForeignTarget.Error()
 	if got := err.Error(); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
-	if !errors.Is(err, ErrForeignLinkTarget) {
-		t.Error("errors.Is(err, ErrForeignLinkTarget) = false, want true")
+	if !errors.Is(err, ErrForeignTarget) {
+		t.Error("errors.Is(err, ErrForeignTarget) = false, want true")
 	}
 }
 
 func TestErrorStringWithoutInput(t *testing.T) {
 	t.Parallel()
-	err := &Error{Op: "Link", Err: ErrForeignLinkTarget}
-	want := "surface: Link: " + ErrForeignLinkTarget.Error()
+	err := &Error{Op: "Link", Err: ErrForeignTarget}
+	want := "surface: Link: " + ErrForeignTarget.Error()
 	if got := err.Error(); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
@@ -349,8 +349,8 @@ func TestLinkForeignTargetRefusedWithoutForce(t *testing.T) {
 	}
 
 	_, err := Link(root, claude, ssotRel, false)
-	if !errors.Is(err, ErrForeignLinkTarget) {
-		t.Fatalf("Link() error = %v, want errors.Is(err, ErrForeignLinkTarget)", err)
+	if !errors.Is(err, ErrForeignTarget) {
+		t.Fatalf("Link() error = %v, want errors.Is(err, ErrForeignTarget)", err)
 	}
 
 	// Nothing written: target unchanged.
@@ -398,8 +398,8 @@ func TestLinkForeignSymlinkWithMatchingSuffixIsNotOwned(t *testing.T) {
 	}
 
 	_, err := Link(root, claude, ssotRel, false)
-	if !errors.Is(err, ErrForeignLinkTarget) {
-		t.Fatalf("Link() error = %v, want ErrForeignLinkTarget", err)
+	if !errors.Is(err, ErrForeignTarget) {
+		t.Fatalf("Link() error = %v, want ErrForeignTarget", err)
 	}
 	resolved, err := filepath.EvalSymlinks(target)
 	if err != nil {
@@ -432,21 +432,14 @@ func TestLinkForeignSymlinkWithMatchingSuffixIsNotOwned(t *testing.T) {
 	}
 }
 
-// TestLinkSymlinkFallbackToStub is intentionally NOT t.Parallel(): it
-// mutates the package-level `symlink` var. Keeping it sequential means its
-// mutate/restore window runs entirely inside testing's sequential phase,
-// before any t.Parallel() test resumes — so it never races a concurrent
-// reader of the same var under `-race`.
 func TestLinkSymlinkFallbackToStub(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	setupSSOT(t, root)
 	claude, _ := ByID("claude")
+	noLinks := func(string, string) error { return errors.New("simulated: symlinks unavailable") }
 
-	orig := symlink
-	symlink = func(string, string) error { return errors.New("simulated: symlinks unavailable") }
-	t.Cleanup(func() { symlink = orig })
-
-	result, err := Link(root, claude, ssotRel, false)
+	result, err := linkWith(root, claude, ssotRel, false, noLinks)
 	if err != nil {
 		t.Fatalf("Link() error = %v", err)
 	}
@@ -484,9 +477,9 @@ func TestLinkSymlinkFallbackToStub(t *testing.T) {
 		t.Errorf("stub SKILL.md does not name the real tree (%q): %q", ssotRel, content)
 	}
 
-	// A subsequent Link (still with the broken symlink var) recognizes its
-	// own stub as owned and refreshes it without needing --force.
-	result2, err := Link(root, claude, ssotRel, false)
+	// A second link on the same system recognizes its own stub as owned and
+	// refreshes it without needing --force.
+	result2, err := linkWith(root, claude, ssotRel, false, noLinks)
 	if err != nil {
 		t.Fatalf("second Link() (stub refresh) error = %v", err)
 	}

@@ -410,3 +410,60 @@ changes:
     scope: none
     why: >
       Nothing to do.
+- id: RN-02706-19
+  kind: fix
+  impact: normal
+  subject: a2a doctor says why the macOS notifier's handshake fails and how to repair it
+  detail: >
+    A companion still configured for an earlier CLI version showed only
+    `handshake=failed ... A2ANotifier failed: exit status 3`, with its
+    permission and login item empty. a2a now reads the status the companion
+    prints with that exit, so `a2a doctor` reports `handshake=mismatch`, the
+    permission and login item, the version the companion is configured for, the
+    version running and the command that repairs it. A version mismatch of the
+    VS Code extension names its versions and command the same way.
+    `a2a notifications status --probe` prints that sentence under its summary.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to change in a repository. If `a2a doctor` fails on
+      `notification components`, run the command its line names.
+- id: RN-02706-20
+  kind: feat
+  impact: high
+  subject: one a2ahub skill per machine, linked from the agents' home folders
+  detail: >
+    `a2a skill install` and `a2a init` used to put a copy of the skill into every
+    repository, with links for each agent and a block in `AGENTS.md` and
+    `CLAUDE.md`. Each copy went stale on its own. The skill now lives once per
+    machine, in `~/.local/share/a2a/skill/a2ahub`. It is linked from
+    `~/.agents/skills/a2ahub` and, if `~/.claude` exists, from
+    `~/.claude/skills/a2ahub`. The first `a2a` command after an update refreshes
+    it. In a repository, `a2a skill install` removes the `.a2ahub/skill` copy, the
+    links to it and the block, and writes one line to `AGENTS.md` with the version
+    the repository is adapted to. Folders, links and text that a2ahub did not
+    write stay as they are. To keep a copy in the repository, run
+    `a2a skill install --dir <path>`; a copy whose path is already stored as
+    `skill_dir` in `.a2a/config.yaml` is kept and refreshed. If an agent does not
+    find the skill in the home folder, keep a copy and run `a2a skill link`;
+    whether DeepSeek Harness reads that folder is not confirmed. `a2a doctor` warns about a missing or broken link and about
+    a leftover copy.
+  affects: [cli]
+  action:
+    scope: local
+    detect:
+    - "grep -qE '^a2ahub: adapted to [^ ]+; install:' AGENTS.md"
+    run: ["a2a skill install"]
+    why: >
+      Everyone who works in the repository updates `a2a` first: an older version
+      puts the copy and the block back when its `a2a skill install` runs. Then run
+      `a2a skill install` once in the repository and commit what it changed. If
+      you updated from 0.27.5 or older in a repository that held the copy,
+      `a2a update` has already run it there, so check `git status` and commit.
+      Run it with `--dir .a2ahub/skill` instead if you want to keep the copy.
+  roadmap:
+    visibility: shipped
+    why: >
+      An agent finds the same, current a2ahub skill in every repository on the
+      machine, and a repository carries one line instead of a copy.

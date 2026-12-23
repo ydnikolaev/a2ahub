@@ -62,7 +62,7 @@ stdout 'skill manual current: PASS · skill manual current \(v'$A2A_STAMPED_VERS
 # `rm`, never by running an older binary (once P4 lands, the bug that used
 # to PRODUCE this state cannot reproduce it, and this fixture must outlive
 # that bug) — and doctor must FAIL, naming the deleted path, exit 1.
-rm .a2ahub/skill/reference/notify.md
+rm home/.local/share/a2a/skill/a2ahub/reference/notify.md
 ! exec a2a doctor
 stdout 'skill manual current: FAIL:'
 stdout 'reference/notify.md'

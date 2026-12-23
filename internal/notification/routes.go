@@ -7,6 +7,8 @@ import (
 	"os"
 	"sort"
 	"time"
+
+	"github.com/ydnikolaev/a2ahub/internal/statefile"
 )
 
 type routeLedger struct {
@@ -15,9 +17,9 @@ type routeLedger struct {
 }
 
 func saveRoutes(ctx context.Context, path string, incoming []Route) error {
-	return withFileLock(ctx, path, func() error {
+	return statefile.WithLock(ctx, path, func() error {
 		ledger := routeLedger{Schema: SchemaVersion, Routes: map[string]Route{}}
-		if err := readJSON(path, &ledger); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := statefile.Read(path, &ledger); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		if ledger.Routes == nil {
@@ -45,7 +47,7 @@ func saveRoutes(ctx context.Context, path string, incoming []Route) error {
 				delete(ledger.Routes, p.token)
 			}
 		}
-		return writeJSON(path, ledger)
+		return statefile.Write(path, ledger)
 	})
 }
 
@@ -54,7 +56,7 @@ func resolveRoute(path, token string) (Route, error) {
 		return Route{}, ErrRouteNotFound
 	}
 	var ledger routeLedger
-	if err := readJSON(path, &ledger); err != nil {
+	if err := statefile.Read(path, &ledger); err != nil {
 		return Route{}, err
 	}
 	route, ok := ledger.Routes[token]

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,28 +19,10 @@ import (
 
 	"github.com/ydnikolaev/a2ahub/internal/release"
 	"github.com/ydnikolaev/a2ahub/internal/space"
+	"github.com/ydnikolaev/a2ahub/internal/surface"
 	"github.com/ydnikolaev/a2ahub/internal/version"
 	"github.com/ydnikolaev/a2ahub/testkit/gitfixture"
 )
-
-// updateRepoRoot resolves the product repo root from this source file's own
-// location (internal/cli/cmd_update_test.go -> ../.. is the repo root) —
-// the same runtime.Caller idiom internal/e2e/main_test.go's repoRoot uses,
-// copied rather than imported (internal/e2e is not a dependency of
-// internal/cli).
-func updateRepoRoot(t *testing.T) string {
-	t.Helper()
-	// `go test` runs in the package directory; the kit's -trimpath leaves
-	// runtime.Caller a module-relative path no stat can open.
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("resolve repo root: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		t.Fatalf("resolved root %s has no go.mod: %v", root, err)
-	}
-	return root
-}
 
 // updateChildBinPath/updateChildBinErr hold the real `a2a` binary TestMain
 // builds EXACTLY ONCE for this test binary's whole run (spec 04 §11's
@@ -70,54 +51,27 @@ func updateChildBinary(t *testing.T) string {
 	}
 	// The child is built by a child process: its sources are declared as this
 	// test's inputs, or a change below cmd/a2a leaves the result cached.
-	if err := gitfixture.DeclareSources(updateRepoRoot(t)); err != nil {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gitfixture.DeclareSources(root); err != nil {
 		t.Fatal(err)
 	}
 	return updateChildBinPath
 }
 
-// assertSkillTreeMatchesRepo asserts that every file under the repo's own
-// skill/a2ahub/ embed corpus is byte-identical to the file the refresh wrote
-// at the same relative path under target — the criterion-1 provenance-of-
-// bytes assertion (spec 04 §8 row 1): the installed tree must come from
-// WHICHEVER binary ran `skill install`, not the parent process, and the only
-// binary that could have produced a match here is the child.
-func assertSkillTreeMatchesRepo(t *testing.T, repoRoot, target string) {
+// seedRecordedSkill gives cmd's repository a recorded, stale copy of the skill,
+// as an install by 0.1.0 left it, and returns its folder.
+func seedRecordedSkill(t *testing.T, cmd *UpdateCommand) string {
 	t.Helper()
-	repoTree := os.DirFS(filepath.Join(repoRoot, "skill", "a2ahub"))
-	err := fs.WalkDir(repoTree, ".", func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		// An embed directive without `all:` skips names starting with "." or "_", so
-		// an untracked .DS_Store on the build machine is not part of the
-		// corpus and must not be expected in the install (fb-20261107-3779ff).
-		if p != "." && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		want, readErr := fs.ReadFile(repoTree, p)
-		if readErr != nil {
-			return readErr
-		}
-		got, readErr := os.ReadFile(filepath.Join(target, filepath.FromSlash(p)))
-		if readErr != nil {
-			t.Errorf("read installed %s: %v", p, readErr)
-			return nil
-		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("installed %s does not match the repo's own skill/a2ahub embed", p)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk repo skill tree: %v", err)
+	cmd.loadProjectConfig = func(string) (space.ProjectConfig, error) {
+		return space.ProjectConfig{SkillDir: surface.OldCopyDir}, nil
 	}
+	target := filepath.Join(cmd.projectRoot, surface.OldCopyDir)
+	putSkillFile(t, filepath.Join(target, "SKILL.md"), "stale content")
+	putSkillFile(t, filepath.Join(target, skillProvenanceFile), skillProvenance("0.1.0"))
+	return target
 }
 
 // fakeUpdateSource is a release.Source test double: a fixed Release/error and
@@ -556,16 +510,7 @@ func TestUpdateCommand_SkillRefresh_ManagedInstall_Refreshed(t *testing.T) {
 	// Seed a PRE-EXISTING managed skill install (provenance-marked, older
 	// version) under the command's own projectRoot (newTestUpdateCommand's
 	// 4th NewUpdateCommand arg).
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seedRecordedSkill(t, cmd)
 
 	var calls []updateFakeSeamCall
 	cmd.postSwapRunner = updateFakeSeam(&calls, nil)
@@ -585,8 +530,8 @@ func TestUpdateCommand_SkillRefresh_ManagedInstall_Refreshed(t *testing.T) {
 	if calls[0].executable != execPath || calls[0].dir != cmd.projectRoot {
 		t.Fatalf("call = %+v, want executable=%q dir=%q", calls[0], execPath, cmd.projectRoot)
 	}
-	if want := []string{"skill", "install"}; strings.Join(calls[0].args, " ") != strings.Join(want, " ") {
-		t.Fatalf("call args = %v, want %v (no flags)", calls[0].args, want)
+	if want := []string{"skill", "install", "--refresh"}; strings.Join(calls[0].args, " ") != strings.Join(want, " ") {
+		t.Fatalf("call args = %v, want %v", calls[0].args, want)
 	}
 }
 
@@ -624,10 +569,10 @@ func TestUpdateCommand_SkillRefresh_CustomConfiguredInstall(t *testing.T) {
 	if calls[0].executable != "the-swapped-exec-path" || calls[0].dir != cmd.projectRoot {
 		t.Fatalf("call = %+v, want executable=%q dir=%q", calls[0], "the-swapped-exec-path", cmd.projectRoot)
 	}
-	if want := []string{"skill", "install"}; strings.Join(calls[0].args, " ") != strings.Join(want, " ") {
+	if want := []string{"skill", "install", "--refresh"}; strings.Join(calls[0].args, " ") != strings.Join(want, " ") {
 		t.Fatalf("call args = %v, want %v (no --dir, no --force)", calls[0].args, want)
 	}
-	if _, err := os.Stat(filepath.Join(cmd.projectRoot, skillDefaultDir)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(cmd.projectRoot, surface.OldCopyDir)); !os.IsNotExist(err) {
 		t.Fatalf("refresh unexpectedly touched default target: %v", err)
 	}
 }
@@ -655,7 +600,7 @@ func TestUpdateCommand_SkillRefresh_NoInstall_SkippedSilently(t *testing.T) {
 	if strings.Contains(stdout.String(), "refreshed skill install") {
 		t.Fatalf("stdout = %q, want no refresh message when there is nothing to refresh", stdout.String())
 	}
-	if _, err := os.Stat(filepath.Join(cmd.projectRoot, skillDefaultDir)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(cmd.projectRoot, surface.OldCopyDir)); !os.IsNotExist(err) {
 		t.Fatalf("skill refresh created an install where none existed (err=%v)", err)
 	}
 	// The stronger claim criterion 5 asks for: the seam was NEVER invoked at
@@ -663,6 +608,26 @@ func TestUpdateCommand_SkillRefresh_NoInstall_SkippedSilently(t *testing.T) {
 	// this fixture configures none, so any call at all is unexpected here).
 	if len(calls) != 0 {
 		t.Fatalf("postSwapRunner calls = %d, want 0 (%v)", len(calls), calls)
+	}
+}
+
+// A copy an earlier install left, which no config records, is not refreshed: the
+// next plain `a2a skill install` removes it.
+func TestUpdateCommand_SkillRefresh_UnrecordedOldCopy_LeftAlone(t *testing.T) {
+	// reason: newTestUpdateCommand uses t.Setenv for update-source isolation.
+	cmd := newTestUpdateCommand(t, "0.1.0")
+	target := seedRecordedSkill(t, cmd)
+	cmd.loadProjectConfig = func(string) (space.ProjectConfig, error) { return space.ProjectConfig{}, nil }
+	var calls []updateFakeSeamCall
+	cmd.postSwapRunner = updateFakeSeam(&calls, nil)
+
+	stdio, stdout, stderr := newUpdateIO("")
+	cmd.refreshInstalledSkill(context.Background(), "the-swapped-exec-path", release.ApplyResult{ToVersion: "0.3.0"}, stdio, false)
+	if len(calls) != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
+		t.Errorf("calls=%v stdout=%q stderr=%q, want nothing", calls, stdout.String(), stderr.String())
+	}
+	if got := readSkillFile(t, filepath.Join(target, "SKILL.md")); got != "stale content" {
+		t.Errorf("the old copy changed to %q", got)
 	}
 }
 
@@ -681,7 +646,10 @@ func TestUpdateCommand_SkillRefresh_ForeignTarget_SkippedNotClobbered(t *testing
 
 	// A target that exists but carries NO a2ahub provenance marker — someone
 	// else's content. The update must never touch it.
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
+	cmd.loadProjectConfig = func(string) (space.ProjectConfig, error) {
+		return space.ProjectConfig{SkillDir: surface.OldCopyDir}, nil
+	}
+	skillTarget := filepath.Join(cmd.projectRoot, surface.OldCopyDir)
 	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -910,16 +878,7 @@ func TestUpdateCommand_SharedSeam_DispatchesBothCallersWithoutConflating(t *test
 	}
 
 	// A pre-existing managed skill install so the refresh actually execs.
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seedRecordedSkill(t, cmd)
 
 	var calls []updateFakeSeamCall
 	cmd.postSwapRunner = updateFakeSeam(&calls, nil)
@@ -1040,23 +999,16 @@ func TestDefaultUpdateConfirm(t *testing.T) {
 // without -ldflags) so a PROVENANCE stamp of "dev" can only have been
 // written by the CHILD.
 func TestUpdateSkillRefreshWritesTheChildBinarysOwnTree(t *testing.T) {
-	root := updateRepoRoot(t)
 	execPath := updateChildBinary(t)
 	cmd := newTestUpdateCommand(t, "0.1.0")
+	// The child installs for its machine too, so its home is a folder of this test.
+	t.Setenv("HOME", filepath.Join(cmd.projectRoot, "home"))
+	seedSkillProject(t, cmd.projectRoot, surface.OldCopyDir)
 
 	// Seed a PRE-EXISTING managed skill install (provenance-marked, stale
 	// content) under the command's own projectRoot, exactly like the other
 	// SkillRefresh tests — the ownership gate must see an owned target.
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	skillTarget := seedRecordedSkill(t, cmd)
 
 	// The DEFAULT seam (unmodified from NewUpdateCommand: the real os/exec
 	// closure) execs the real built binary. res.ToVersion is deliberately
@@ -1065,7 +1017,7 @@ func TestUpdateSkillRefreshWritesTheChildBinarysOwnTree(t *testing.T) {
 	stdio, stdout, _ := newUpdateIO("")
 	cmd.refreshInstalledSkill(context.Background(), execPath, release.ApplyResult{ToVersion: "0.3.0"}, stdio, false)
 
-	assertSkillTreeMatchesRepo(t, root, skillTarget)
+	assertSkillTree(t, skillTarget, "dev")
 
 	prov, err := os.ReadFile(filepath.Join(skillTarget, skillProvenanceFile))
 	if err != nil {
@@ -1092,24 +1044,15 @@ func TestUpdateSkillRefreshWritesTheChildBinarysOwnTree(t *testing.T) {
 }
 
 // TestUpdateSkillRefreshExecsTheSwappedBinary is spec 04 §8 criterion 4: the
-// refresh execs the swapped binary with argv exactly "skill install", no
-// flags, in projectRoot — and writes no file into the target itself (the
+// refresh execs the swapped binary with argv exactly "skill install
+// --refresh", in projectRoot — and writes no file into the target itself (the
 // fake seam never touches disk, so any change to skillTarget could only
 // have come from this process, which criterion 1 already forbids).
 func TestUpdateSkillRefreshExecsTheSwappedBinary(t *testing.T) {
 	cmd := newTestUpdateCommand(t, "0.1.0")
 	execPath, _ := newUpdateExecFixture(t)
 
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	skillTarget := seedRecordedSkill(t, cmd)
 
 	var calls []updateFakeSeamCall
 	cmd.postSwapRunner = updateFakeSeam(&calls, nil)
@@ -1123,7 +1066,7 @@ func TestUpdateSkillRefreshExecsTheSwappedBinary(t *testing.T) {
 	if calls[0].executable != execPath || calls[0].dir != cmd.projectRoot {
 		t.Fatalf("call = %+v, want executable=%q dir=%q", calls[0], execPath, cmd.projectRoot)
 	}
-	if want := []string{"skill", "install"}; strings.Join(calls[0].args, " ") != strings.Join(want, " ") {
+	if want := []string{"skill", "install", "--refresh"}; strings.Join(calls[0].args, " ") != strings.Join(want, " ") {
 		t.Fatalf("call args = %v, want %v (no --force, no --dir)", calls[0].args, want)
 	}
 	got, err := os.ReadFile(filepath.Join(skillTarget, "SKILL.md"))
@@ -1150,16 +1093,7 @@ func TestUpdateSkillRefresh_SeamError_NoConfirmationLine(t *testing.T) {
 		cmd.runner = updateMatchingRunner("0.3.0")
 		cmd.whatsnewRunner = updateFakeWhatsnewRunner("", fmt.Errorf("no digest"), &[][]string{})
 
-		skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-		if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		seedRecordedSkill(t, cmd)
 		var calls []updateFakeSeamCall
 		cmd.postSwapRunner = updateFakeSeam(&calls, fmt.Errorf("exec: skill install: exit status 1"))
 
@@ -1192,16 +1126,7 @@ func TestUpdateSkillRefresh_FailureWarningNamesRemedy(t *testing.T) {
 	cmd := newTestUpdateCommand(t, "0.1.0")
 	execPath, _ := newUpdateExecFixture(t)
 
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seedRecordedSkill(t, cmd)
 	var calls []updateFakeSeamCall
 	cmd.postSwapRunner = updateFakeSeam(&calls, fmt.Errorf("exec: skill install: exit status 1"))
 
@@ -1235,16 +1160,7 @@ func TestUpdateCommand_SkillRefresh_JSONCleanOnSuccessAndFailure(t *testing.T) {
 		cmd.runner = updateMatchingRunner("0.3.0")
 		cmd.whatsnewRunner = updateFakeWhatsnewRunner("", fmt.Errorf("no digest"), &[][]string{})
 
-		skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-		if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		seedRecordedSkill(t, cmd)
 		var calls []updateFakeSeamCall
 		cmd.postSwapRunner = updateFakeSeam(&calls, seamErr)
 
@@ -1281,16 +1197,7 @@ func TestUpdateSkillRefresh_DevFromVersion_StillRefreshes(t *testing.T) {
 	cmd := newTestUpdateCommand(t, "0.1.0")
 	execPath, _ := newUpdateExecFixture(t)
 
-	skillTarget := filepath.Join(cmd.projectRoot, skillDefaultDir)
-	if err := os.MkdirAll(skillTarget, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, "SKILL.md"), []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillTarget, skillProvenanceFile), []byte(skillProvenance("0.1.0")), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seedRecordedSkill(t, cmd)
 
 	res := release.ApplyResult{FromVersion: "dev", ToVersion: "0.3.0"}
 	var whatsnewCalls [][]string

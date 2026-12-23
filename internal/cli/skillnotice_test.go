@@ -8,16 +8,23 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/ydnikolaev/a2ahub/internal/surface"
 )
 
 func TestSkillNotice(t *testing.T) {
 	t.Parallel()
 
 	embedded := fstest.MapFS{
-		"a2ahub/SKILL.md":         {Data: []byte("new manual")},
+		"a2ahub/SKILL.md":         {Data: []byte("---\nname: a2ahub\n---\nnew manual\n")},
 		"a2ahub/reference/ops.md": {Data: []byte("ops")},
 	}
-	same := map[string]string{"SKILL.md": "new manual", "reference/ops.md": "ops"}
+	same := func(stamp string) map[string]string {
+		return map[string]string{
+			"SKILL.md":         "---\nname: a2ahub\nmetadata:\n  version: \"" + stamp + "\"\n---\nnew manual\n",
+			"reference/ops.md": "ops",
+		}
+	}
 	stale := map[string]string{"SKILL.md": "old manual", "reference/ops.md": "ops"}
 
 	cases := []struct {
@@ -29,8 +36,8 @@ func TestSkillNotice(t *testing.T) {
 	}{
 		{"nothing installed", nil, "", "0.27.1", ""},
 		{"a tree a2ahub does not own", stale, "someone else's notes", "0.27.1", ""},
-		{"an equal tree is silent", same, skillProvenance("0.27.1"), "0.27.1", ""},
-		{"an old stamp over an equal tree owes nothing", same, skillProvenance("0.26.3"), "0.27.1", ""},
+		{"an equal tree is silent", same("0.27.1"), skillProvenance("0.27.1"), "0.27.1", ""},
+		{"an old stamp over an equal tree owes nothing", same("0.26.3"), skillProvenance("0.26.3"), "0.27.1", ""},
 		{"an old stamp over a stale tree", stale, skillProvenance("0.26.3"), "0.27.1", "1 file(s)"},
 		{"a local build's equal stamp over a stale tree", stale, skillProvenance("0.27.1"), "0.27.1", "1 file(s)"},
 		{"a stamp newer than the binary is not this binary's to move", stale, skillProvenance("0.28.0"), "0.27.1", ""},
@@ -56,7 +63,10 @@ func TestSkillNotice(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got := SkillNotice(embedded, root, ".a2ahub/skill", tc.binary)
+			got := SkillNotice(embedded, root, surface.OldCopyDir, tc.binary)
+			if unrecorded := SkillNotice(embedded, root, "", tc.binary); unrecorded != got {
+				t.Errorf("with no copy recorded SkillNotice = %q, want the old copy judged the same: %q", unrecorded, got)
+			}
 			if tc.want == "" && got != "" {
 				t.Fatalf("SkillNotice = %q, want silence", got)
 			}

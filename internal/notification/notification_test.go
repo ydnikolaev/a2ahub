@@ -345,30 +345,6 @@ func TestDeliveryRedeliversAfterLevelClearsAndReturns(t *testing.T) {
 	}
 }
 
-func TestFileLockReapsCrashedOwnerAfterStaleAge(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "state.json")
-	lock := path + ".lock"
-	if err := os.WriteFile(lock, nil, 0o600); err != nil {
-		t.Fatalf("seed lock: %v", err)
-	}
-	old := time.Now().Add(-staleLockAge - time.Second)
-	if err := os.Chtimes(lock, old, old); err != nil {
-		t.Fatalf("age lock: %v", err)
-	}
-	called := false
-	if err := withFileLock(context.Background(), path, func() error {
-		called = true
-		return nil
-	}); err != nil {
-		t.Fatalf("withFileLock: %v", err)
-	}
-	if !called {
-		t.Fatal("stale lock was not recovered")
-	}
-}
-
 func TestRouteLedgerConcurrentWritersPreserveBothRoutes(t *testing.T) {
 	t.Parallel()
 

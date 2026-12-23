@@ -162,12 +162,10 @@ func buildCommands() map[string]command {
 		// FIX B (spec 18 §T1/§8): wire the machine-config skeleton DI
 		// seam, mirroring how the validate closure sets CIGitHubActor.
 		cmd.MachineConfigPath = p.machineConfig
-		// P20/P21 default-on onboarding: init installs the skill tree and the
-		// AGENTS.md pointer by default (opt out via --no-skill / --no-agents-pointer).
-		cmd.AgentsPath = filepath.Join(p.projectRoot, "AGENTS.md")
-		cmd.ClaudeMdPath = filepath.Join(p.projectRoot, "CLAUDE.md")
+		// P20/P21 default-on onboarding: init installs the skill for this machine
+		// and writes the AGENTS.md line (opt out via --no-skill / --no-agents-pointer).
 		cmd.SkillFiles = skill.Files
-		cmd.SkillTarget = filepath.Join(p.projectRoot, ".a2ahub", "skill")
+		cmd.Home = skillHome()
 		cmd.ProjectRoot = p.projectRoot
 		cmd.Version = version
 		// A space whose host needs no credential (a space on this machine)
@@ -268,6 +266,7 @@ func buildCommands() map[string]command {
 			return fail(stderr, err)
 		}
 		cmd := cli.NewSkillCommand(skill.Files, version)
+		cmd.Home = skillHome()
 		cmd.ProjectRoot = p.projectRoot
 		cmd.ProjectConfigPath = p.projectConfig
 		return cmd.Run(context.Background(), args, stdio(stdout, stderr))
@@ -412,6 +411,7 @@ func buildCommands() map[string]command {
 		// to report.
 		cmd.TemplateFiles = spacetemplate.Files
 		cmd.SkillFiles = skill.Files // judge-the-thing-2026-08 P5: "skill manual current" walks this against the disk install once a stamp names this binary's own version
+		cmd.Home = skillHome()
 		cmd.ParticipantAvatarStatus = func(login string) (bool, bool) {
 			return avatar.Cached(cacheDirOf(p), login), avatar.Supports(login)
 		}

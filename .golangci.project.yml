@@ -273,6 +273,14 @@ linters:
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/cache$
             - github.com/ydnikolaev/a2ahub/internal/space$
+            - github.com/ydnikolaev/a2ahub/internal/statefile$
+        internal-statefile:
+          files:
+            - "**/internal/statefile/*.go"
+            - "!$test"
+          list-mode: strict
+          allow:
+            - $gostd
         internal-contractwiring:
           files:
             - "**/internal/contractwiring/*.go"
@@ -610,7 +618,7 @@ linters:
       # already-resolved root cmd_validate_ci.go does, one line above it in
       # this same allowlist, for the same reason: the space-CI notification
       # projection runs in a checkout and takes its facts from the repository.
-      - path: ^(cmd/a2a/wire\.go|internal/(artifact/digesttree|cache/(cursor|marker|mirror|statusline_refresh)|cli/(adapters|cmd_init|cmd_notify|cmd_notify_setup|cmd_skill|cmd_validate_ci)|coveragepolicy/policy|e2e/coverage|feedback/(ledger|triage)|html/assemble|mcp/(adapters|wire)|notification/files|release/(cache|cohort|detail|download|verifier)|space/(config|mirror|mirrorlock)|surface/link|template/contract_scaffold)\.go)$
+      - path: ^(cmd/a2a/wire\.go|internal/(artifact/digesttree|cache/(cursor|marker|mirror|statusline_refresh)|cli/(adapters|cmd_init|cmd_notify|cmd_notify_setup|cmd_skill|cmd_validate_ci)|coveragepolicy/policy|e2e/coverage|feedback/(ledger|triage)|html/assemble|mcp/(adapters|wire)|release/(cache|cohort|detail|download|verifier)|space/(config|mirror|mirrorlock)|statefile/statefile|surface/link|template/contract_scaffold)\.go)$
         text: "G304:"
         linters: [gosec]
       # nilerr: a2ahub's validate/adapter layer returns validation FAILURES as

@@ -85,6 +85,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if helpRequested(args[1:]) {
 		return runVerbHelp(name, args[1:], stdout)
 	}
+	refreshSkillHome(name)
 	code := cmd(args[1:], stdout, stderr)
 	// ONLY ON SUCCESS, and this matches MCP rather than merely resembling it:
 	// withUpdateNotice returns early when the inner handler errored, so an MCP
@@ -207,7 +208,7 @@ func printUsage(w io.Writer) {
 	// through every dispatch-table command's signature.
 	_, _ = fmt.Fprintln(w, "usage: a2a <command> [args...]")
 	_, _ = fmt.Fprintln(w, "commands:")
-	_, _ = fmt.Fprintln(w, "  init        set up project: config + skill install + AGENTS.md pointer")
+	_, _ = fmt.Fprintln(w, "  init        set up project: config + a2ahub skill + AGENTS.md line")
 	_, _ = fmt.Fprintln(w, "  connect     register + mirror-clone a space")
 	_, _ = fmt.Fprintln(w, "  disconnect  remove a connected space")
 	_, _ = fmt.Fprintln(w, "  new         draft an artifact from a template")
@@ -230,7 +231,7 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  feedback    file feedback on a2a itself (new/validate/submit/status/triage)")
 	_, _ = fmt.Fprintln(w, "  doctor      diagnose config / space / credentials")
 	_, _ = fmt.Fprintln(w, "  update      self-update to the latest release (--check/--yes/--allow-unsigned)")
-	_, _ = fmt.Fprintln(w, "  skill       install the a2ahub expert-skill tree into this repo")
+	_, _ = fmt.Fprintln(w, "  skill       install the a2ahub skill for this machine and update this repo's a2ahub line")
 	_, _ = fmt.Fprintln(w, "  completion  print a shell completion script (bash|zsh|fish)")
 	_, _ = fmt.Fprintln(w, "  notifications install and control macOS / VS Code notification surfaces")
 	_, _ = fmt.Fprintln(w, "  version     binary, release and per-space versions (alias: --version, -v)")

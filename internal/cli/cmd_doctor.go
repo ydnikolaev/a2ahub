@@ -13,7 +13,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -97,6 +96,10 @@ type DoctorCommand struct {
 	// silently upgrade to a green PASS carrying the tree-verified note (§8
 	// #10's own point).
 	SkillFiles fs.FS
+
+	// Home is where this machine keeps the skill, wired by cmd/a2a. Zero skips
+	// the machine's skill and its links.
+	Home surface.Home
 
 	// The following are real-implementation-backed seams (rails DI):
 	// NewDoctorCommand defaults every one of them to the real internal/space
@@ -191,7 +194,6 @@ func NewDoctorCommand(open host.Opener, binaryVersion, projectConfigPath, machin
 		loadNotes:         doctorLoadNotes,
 		loadKnownIssues:   doctorLoadKnownIssues,
 		execPath:          os.Executable,
-		skillDir:          skillDefaultDir,
 		notifyAdapter:     newNotifySetupAdapter(http.DefaultClient, notifyGitHubAPIBase()),
 		ghSecretList:      runGHSecretList,
 	}
@@ -392,7 +394,7 @@ func (c *DoctorCommand) Run(ctx context.Context, args []string, stdio IO) int {
 		{"contract lag", func() (doctorCheckStatus, string) { return c.doctorCheckContractLag(ctx, cfg, machine) }},
 		{"notification components", passFail(func() (bool, string) { return c.doctorCheckNotificationComponents(ctx) })},
 		{"statusline wiring", passFail(func() (bool, string) { return c.doctorCheckStatuslineWiring() })},
-		{"skill discoverable", passFail(func() (bool, string) { return c.doctorCheckSkillDiscoverable() })},
+		{"skill discoverable", c.doctorCheckSkillDiscoverable},
 		{"skill manual current", passFail(func() (bool, string) { return c.doctorCheckSkillManualCurrent() })},
 		{"adoption", func() (doctorCheckStatus, string) { return c.doctorCheckAdoption(ctx, cfg) }},
 		{"automation coverage", passFail(func() (bool, string) { return c.doctorCheckAutomationCoverage() })},
@@ -1964,51 +1966,54 @@ func (c *DoctorCommand) doctorCheckStatuslineWiring() (bool, string) {
 	return true, ""
 }
 
-// doctorCheckSkillDiscoverable is P32's AC-918.2 check: an installed skill
-// that no agent surface can see is a correct file in a place nothing looks
-// (spec 32 §1). Never a FAIL — a consumer who has not installed the skill,
-// or has installed but not yet linked it, is not this check's concern (it
-// only reports what it finds, an advisory on PASS, matching
-// doctorCheckVersions's own advisory-on-PASS convention).
-func (c *DoctorCommand) doctorCheckSkillDiscoverable() (bool, string) {
-	if _, err := os.Stat(filepath.Join(c.projectRoot, filepath.FromSlash(c.skillDir), "SKILL.md")); err != nil {
-		return true, " · no a2ahub skill installed"
+// doctorCheckSkillDiscoverable is P32's AC-918.2 check: an installed skill that
+// no agent can see is a correct file in a place nothing looks. It judges this
+// machine's links to the skill and names a copy an earlier install left in the
+// repository. Never a FAIL: the space works without either, so it WARNs. Every
+// problem it names has one remedy, and `a2a skill install` says itself what to do
+// with an entry it will not replace.
+func (c *DoctorCommand) doctorCheckSkillDiscoverable() (doctorCheckStatus, string) {
+	hasSource := !c.Home.IsZero() && doctorSkillInstalled(filepath.Dir(c.Home.Source), filepath.Base(c.Home.Source))
+	hasCopy := c.skillDir != "" && doctorSkillInstalled(c.projectRoot, c.skillDir)
+	leftover := c.skillDir != surface.OldCopyDir && doctorSkillInstalled(c.projectRoot, surface.OldCopyDir)
+	if !hasSource && !hasCopy && !leftover {
+		return doctorCheckPass, " · no a2ahub skill installed"
 	}
 
-	detected := surface.Detect(c.projectRoot)
-	linked := 0
-	for _, s := range detected {
-		if _, err := os.Lstat(filepath.Join(c.projectRoot, s.SkillsHome, "a2ahub")); err == nil {
-			linked++
+	var problems []string
+	ready := 0
+	if !c.Home.IsZero() {
+		for _, link := range c.Home.Links() {
+			switch link.State {
+			case surface.LinkReady:
+				ready++
+			case surface.LinkMissing:
+				problems = append(problems, link.Path+" is missing")
+			case surface.LinkDangling:
+				problems = append(problems, link.Path+" leads to nothing")
+			default:
+				problems = append(problems, link.Path+" does not lead to "+c.Home.Source)
+			}
 		}
 	}
-	// THREE states, not two. This used to collapse the last two, and the
-	// collapsed message named a remedy that cannot work: it said to run
-	// `a2a skill link`, which in a project with no agent surface answers
-	// "no known agent surface detected (<the marker dirs>) — nothing to
-	// link" and leaves the advisory repeating verbatim on the next doctor.
-	//
-	// Found on 2026-07-26 by following the advice and watching nothing change.
-	// Loud, specific and unactionable is the same family as the validation gate
-	// that named the wrong author: it sends the reader somewhere that cannot
-	// help, and the reader's next move is to distrust the check.
-	if len(detected) == 0 {
-		return true, fmt.Sprintf(" · skill installed; this project shows no agent surface (%s), "+
-			"so there is nothing to link — expected for a project no agent drives", surface.KnownMarkerDirs())
+	if leftover {
+		problems = append(problems, surface.OldCopyDir+" is a copy from an earlier version")
 	}
-	if linked == 0 {
-		ids := make([]string, 0, len(detected))
-		for _, s := range detected {
-			ids = append(ids, s.ID)
-		}
-		return true, fmt.Sprintf(" · ADVISORY: skill installed but not linked from this project's "+
-			"agent surface(s) (%s) — run 'a2a skill link'", strings.Join(ids, ", "))
+	if len(problems) > 0 {
+		return doctorCheckWarn, strings.Join(problems, "; ") + " — run 'a2a skill install'"
 	}
-	return true, fmt.Sprintf(" · skill installed and linked (%d surface(s))", linked)
+	return doctorCheckPass, fmt.Sprintf(" · skill installed and linked (%d link(s))", ready)
 }
 
-// doctorSkillManualVersionPattern parses the version stamp skillProvenance
-// (cmd_skill.go) writes into PROVENANCE.md's prose: "... (a2a <version>).".
+// doctorSkillInstalled reports whether an a2ahub install stands at rel below
+// root. A folder that cannot be read counts as none.
+func doctorSkillInstalled(root, rel string) bool {
+	state, err := surface.Inspect(root, rel)
+	return err == nil && state.Owned
+}
+
+// doctorSkillManualVersionPattern parses the version stamp internal/surface
+// writes into PROVENANCE.md's prose: "... (a2a <version>).".
 // A tolerant match — this check never fails doctor on an unrecognized
 // provenance shape (a hand-edited or foreign-format file), it just reports
 // "version unknown".
@@ -2035,11 +2040,12 @@ var doctorSkillManualStampPattern = regexp.MustCompile(`\(a2a ([^)]+)\)`)
 // call (fixed by P4, `internal/cli/cmd_update.go`); an interrupted update, a
 // binary swapped by hand, a downgrade, or a hand-edit all reach the same
 // disagreeing state, and this row is the only thing that ever looks at the
-// TREE to catch it.
+// TREE to catch it. It judges this machine's skill, then a copy the repository
+// keeps.
 //
 // The walk is decisive ONLY when the stamp names THIS binary's own version
-// (see "The equality rows 3 and 4 stand on" in spec 05 — `skillProvenance`
-// and this check's own stamp regexp share one package-level `version` value
+// (see "The equality rows 3 and 4 stand on" in spec 05 — the install and
+// this check's own stamp regexp share one package-level `version` value
 // passed at both call sites in cmd/a2a/wire.go, §8 #14 pins the standing
 // dependency): a stamp naming a DIFFERENT version names a tree this binary
 // does not have, so any disk/embed difference there is the expected
@@ -2050,23 +2056,47 @@ var doctorSkillManualStampPattern = regexp.MustCompile(`\(a2a ([^)]+)\)`)
 // contradict; see spec 05 §0 "Row 8 is the fork this spec takes
 // deliberately").
 //
-// `skillTargetState` (cmd_skill.go) decides ownership FIRST: a non-empty,
-// unowned directory (no a2ahub provenance marker) is someone else's, and
-// this check has no standing to judge a tree it never installed — it PASSes
-// without reading it, let alone walking it.
+// `surface.Inspect` decides ownership FIRST: a non-empty, unowned directory (no
+// a2ahub provenance marker) is someone else's, and this check has no standing to
+// judge a tree it never installed — it PASSes without comparing it.
 func (c *DoctorCommand) doctorCheckSkillManualCurrent() (bool, string) {
-	target := filepath.Join(c.projectRoot, filepath.FromSlash(c.skillDir))
-	nonEmpty, owned, err := skillTargetState(target)
-	if err != nil || !nonEmpty {
+	var places []doctorSkillPlace
+	if !c.Home.IsZero() {
+		places = append(places, doctorSkillPlace{c.Home.Source, filepath.Dir(c.Home.Source), filepath.Base(c.Home.Source)})
+	}
+	if c.skillDir != "" {
+		places = append(places, doctorSkillPlace{c.skillDir, c.projectRoot, c.skillDir})
+	}
+	var notes, failures []string
+	for _, place := range places {
+		state, err := surface.Inspect(place.root, place.rel)
+		if err != nil || !state.NonEmpty {
+			continue
+		}
+		if ok, detail := c.doctorJudgeSkill(place, state); ok {
+			notes = append(notes, detail)
+		} else {
+			failures = append(failures, detail)
+		}
+	}
+	switch {
+	case len(failures) > 0:
+		return false, strings.Join(failures, "; ")
+	case len(notes) == 0:
 		return true, " · no skill installed"
+	case len(notes) == 1:
+		return true, notes[0]
 	}
-	if !owned {
-		return true, " · skill directory is not an a2ahub-managed install — not judged"
-	}
+	return true, notes[0] + " · in " + c.skillDir + ": " + strings.TrimPrefix(notes[1], " · ")
+}
 
-	data, err := os.ReadFile(filepath.Join(target, skillProvenanceFile)) //nolint:gosec // reason: target is the resolved skill-install directory this binary itself computes from project config, never caller-supplied input.
-	if err != nil {
-		return true, " · no skill installed"
+// doctorSkillPlace is one folder an install wrote: rel below root, and the name
+// a person knows it by.
+type doctorSkillPlace struct{ name, root, rel string }
+
+func (c *DoctorCommand) doctorJudgeSkill(place doctorSkillPlace, state surface.TreeState) (bool, string) {
+	if !state.Owned {
+		return true, " · skill directory is not an a2ahub-managed install — not judged"
 	}
 
 	// "version unknown" used to be the answer to THREE different situations, and
@@ -2080,11 +2110,11 @@ func (c *DoctorCommand) doctorCheckSkillManualCurrent() (bool, string) {
 	// the mildest form of the same defect. Naming a remedy here would be the
 	// louder form of it — `a2a skill install` from a dev build re-stamps `dev`
 	// and changes nothing.
-	stamp := doctorSkillManualStampPattern.FindStringSubmatch(string(data))
-	match := doctorSkillManualVersionPattern.FindStringSubmatch(string(data))
+	stamp := doctorSkillManualStampPattern.FindStringSubmatch(state.Provenance)
+	match := doctorSkillManualVersionPattern.FindStringSubmatch(state.Provenance)
 	if match == nil {
 		if len(stamp) > 1 && stamp[1] == "dev" {
-			return true, c.doctorSkillManualDevNote(target)
+			return true, c.doctorSkillManualDevNote(place, stamp[1])
 		}
 		if len(stamp) > 1 {
 			return true, fmt.Sprintf(" · skill installed, but its version stamp %q is not a release "+
@@ -2120,25 +2150,25 @@ func (c *DoctorCommand) doctorCheckSkillManualCurrent() (bool, string) {
 
 	// Equal — the stamp names THIS binary, so a disk/embed difference is
 	// real evidence, not an artifact of comparing against the wrong release.
-	return c.doctorSkillManualWalk(target, manualVersion)
+	return c.doctorSkillManualWalk(place, manualVersion)
 }
 
 // doctorSkillManualDevNote answers row 8 (spec 05 §0): a `dev` stamp names no
 // version to compare, so the tree walk is the ONLY signal that exists and it
 // always runs — but it can never FAIL (there is no claim to contradict).
-func (c *DoctorCommand) doctorSkillManualDevNote(target string) string {
+func (c *DoctorCommand) doctorSkillManualDevNote(place doctorSkillPlace, stamp string) string {
 	inSync := " · skill installed by a development build (a2a dev), so there is no version to " +
 		"compare — expected when running from source"
 	if c.SkillFiles == nil {
 		return inSync
 	}
-	res, err := doctorSkillTreeCompare(c.SkillFiles, target)
-	if err != nil || res.undecidable != "" || !res.hasDiff() {
+	res, err := skillTreeDiff(c.SkillFiles, stamp, place.root, place.rel)
+	if err != nil || res.Undecidable != "" || res.Count() == 0 {
 		return inSync
 	}
 	return fmt.Sprintf(" · skill installed by a development build (a2a dev); its tree differs from this "+
 		"binary's embedded tree in %d files (%s) — 'a2a skill install' rewrites them",
-		res.diffCount(), doctorSkillTreeNames(res, 5))
+		res.Count(), doctorSkillTreeNames(res, 5))
 }
 
 // doctorSkillManualWalk answers rows 3/4/10 (spec 05 §0): the stamp names
@@ -2147,11 +2177,11 @@ func (c *DoctorCommand) doctorSkillManualDevNote(target string) string {
 // TemplateFiles/doctorCheckScaffoldingCurrent precedent) — a forgotten
 // cmd/a2a wiring line must degrade to a named advisory, never to a silent
 // PASS carrying the tree-verified note (§8 #10).
-func (c *DoctorCommand) doctorSkillManualWalk(target, manualVersion string) (bool, string) {
+func (c *DoctorCommand) doctorSkillManualWalk(place doctorSkillPlace, manualVersion string) (bool, string) {
 	if c.SkillFiles == nil {
 		return true, " · skill tree unverified: this build wires no embedded skill tree"
 	}
-	res, err := doctorSkillTreeCompare(c.SkillFiles, target)
+	res, err := skillTreeDiff(c.SkillFiles, manualVersion, place.root, place.rel)
 	if err != nil {
 		// The embed side failed to walk, which should not happen against a
 		// compiled-in tree — degrade to the stamp-only wording rather than
@@ -2159,175 +2189,37 @@ func (c *DoctorCommand) doctorSkillManualWalk(target, manualVersion string) (boo
 		// discipline: a class, never the raw message).
 		return true, fmt.Sprintf(" · skill manual current (v%s)", manualVersion)
 	}
-	if res.undecidable != "" {
+	if res.Undecidable != "" {
 		return true, fmt.Sprintf(" · skill manual current (v%s) — tree could not be fully verified: "+
-			"%s could not be read", manualVersion, res.undecidable)
+			"%s could not be read", manualVersion, res.Undecidable)
 	}
-	if !res.hasDiff() {
+	if res.Count() == 0 {
 		return true, fmt.Sprintf(" · skill manual current (v%s, %d files verified against this binary's own tree)",
-			manualVersion, res.total)
+			manualVersion, res.Total)
 	}
-	return false, doctorSkillTreeFailLine(manualVersion, res)
-}
-
-// doctorSkillTreeResult is doctorSkillTreeCompare's verdict: three
-// difference classes (spec 05 "What is compared, exactly" — reported
-// separately because they are three different defects), each sorted
-// lexicographically within itself (map iteration order would flap and break
-// output stability, spec 05 §8 #9). total is the count of files the embed
-// side carries — note text only, never an assertion target (§8 #10: a 36th
-// skill file must never red the stable-substring assertion). undecidable
-// carries the relative path of a disk file the walk could not read
-// (permissions, a dangling symlink) — the walk stops there rather than
-// guessing a classification for it.
-type doctorSkillTreeResult struct {
-	total       int
-	missing     []string // present in the embed, absent on disk
-	modified    []string // present in both, bytes differ
-	unexpected  []string // present on disk, absent from the embed
-	undecidable string
-}
-
-func (r doctorSkillTreeResult) hasDiff() bool {
-	return len(r.missing) > 0 || len(r.modified) > 0 || len(r.unexpected) > 0
-}
-
-func (r doctorSkillTreeResult) diffCount() int {
-	return len(r.missing) + len(r.modified) + len(r.unexpected)
-}
-
-// doctorSkillTreeReadDisk reads path, distinguishing "genuinely absent"
-// (Lstat itself says nothing is there) from "present but unreadable"
-// (permission denied, or a symlink whose target does not resolve) — the
-// latter is undecidable, never silently reclassified as missing.
-func doctorSkillTreeReadDisk(path string) (data []byte, undecidable bool) {
-	if _, err := os.Lstat(path); err != nil {
-		return nil, false // absent — the caller's missing/unexpected bookkeeping handles this
-	}
-	data, err := os.ReadFile(path) //nolint:gosec // reason: path is produced by filepath.WalkDir over the resolved skill-install directory, never caller-supplied input.
-	if err != nil {
-		return nil, true
-	}
-	return data, false
-}
-
-// doctorSkillTreeCompare walks c.SkillFiles the same way writeSkillTree does
-// (fs.WalkDir(files, "a2ahub") + the "a2ahub/" prefix strip, spec 05 §5 anti-
-// duplication — check and installer are proven to agree by this round-trip,
-// never by extracting a shared function) and diffs it against target, the
-// disk-side skill install. The one exemption is skillProvenanceFile at
-// target's OWN root — an exact string match against the existing constant,
-// never a suffix or basename match, so `reference/PROVENANCE.md` is NOT
-// exempt (spec 05 "The exclusion rule, and why it cannot widen"). The
-// returned error is reserved for the embed side failing to walk at all
-// (should not happen against a compiled-in tree); a disk-side read failure
-// is reported through result.undecidable instead, never as an error.
-func doctorSkillTreeCompare(files fs.FS, target string) (doctorSkillTreeResult, error) {
-	var res doctorSkillTreeResult
-
-	diskFiles := map[string]bool{}
-	walkErr := filepath.WalkDir(target, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			rel, relErr := filepath.Rel(target, p)
-			if relErr != nil {
-				rel = p
-			}
-			res.undecidable = filepath.ToSlash(rel)
-			return filepath.SkipAll
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, relErr := filepath.Rel(target, p)
-		if relErr != nil {
-			// This function's own contract, four lines up: a disk-side
-			// failure surfaces through res.undecidable, NEVER silently.
-			// Returning nil here dropped the file from diskFiles, so a file
-			// the walk found but could not place vanished from the
-			// comparison — and "unexpected" is precisely the verdict this
-			// check exists to produce. Same handling as the walk-error
-			// branch above.
-			res.undecidable = filepath.ToSlash(p)
-			return filepath.SkipAll
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == skillProvenanceFile {
-			return nil
-		}
-		diskFiles[rel] = true
-		return nil
-	})
-	if res.undecidable != "" {
-		return res, nil
-	}
-	if walkErr != nil {
-		return res, walkErr
-	}
-
-	walkErr = fs.WalkDir(files, "a2ahub", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel := strings.TrimPrefix(strings.TrimPrefix(p, "a2ahub"), "/")
-		res.total++
-		embedData, readErr := fs.ReadFile(files, p)
-		if readErr != nil {
-			return readErr
-		}
-		if !diskFiles[rel] {
-			res.missing = append(res.missing, rel)
-			return nil
-		}
-		delete(diskFiles, rel)
-		diskData, undecidable := doctorSkillTreeReadDisk(filepath.Join(target, filepath.FromSlash(rel)))
-		if undecidable {
-			res.undecidable = rel
-			return fs.SkipAll
-		}
-		if !bytes.Equal(embedData, diskData) {
-			res.modified = append(res.modified, rel)
-		}
-		return nil
-	})
-	if res.undecidable != "" {
-		return doctorSkillTreeResult{total: res.total, undecidable: res.undecidable}, nil
-	}
-	if walkErr != nil {
-		return res, walkErr
-	}
-
-	for rel := range diskFiles {
-		res.unexpected = append(res.unexpected, rel)
-	}
-	sort.Strings(res.missing)
-	sort.Strings(res.modified)
-	sort.Strings(res.unexpected)
-	return res, nil
+	return false, doctorSkillTreeFailLine(place.name, manualVersion, res)
 }
 
 // doctorSkillTreeFailLine renders row 4 (spec 05 "The failure line"): a
-// single bounded, deterministic line naming the contradicted stamp, all
+// single bounded, deterministic line naming the folder, the contradicted stamp, all
 // three class counts (including zeros, so the shape is stable), up to five
 // sorted class-labelled paths then "(+N more)", and a remedy that says
 // plainly that it overwrites local edits (spec 05 "The deliberate hand-
 // edit": the remedy destroys the edit, so the reader learns the real shape
 // of what they did).
-func doctorSkillTreeFailLine(stamp string, res doctorSkillTreeResult) string {
-	lead := fmt.Sprintf("skill tree does not match this binary (stamp says v%s)", stamp)
-	counts := fmt.Sprintf("%d missing, %d modified, %d unexpected", len(res.missing), len(res.modified), len(res.unexpected))
+func doctorSkillTreeFailLine(folder, stamp string, res surface.TreeDiff) string {
+	lead := fmt.Sprintf("skill tree at %s does not match this binary (stamp says v%s)", folder, stamp)
+	counts := fmt.Sprintf("%d missing, %d modified, %d unexpected", len(res.Missing), len(res.Modified), len(res.Unexpected))
 
 	type labeled struct{ class, path string }
 	var all []labeled
-	for _, p := range res.missing {
+	for _, p := range res.Missing {
 		all = append(all, labeled{"missing", p})
 	}
-	for _, p := range res.modified {
+	for _, p := range res.Modified {
 		all = append(all, labeled{"modified", p})
 	}
-	for _, p := range res.unexpected {
+	for _, p := range res.Unexpected {
 		all = append(all, labeled{"unexpected", p})
 	}
 	more := 0
@@ -2350,11 +2242,11 @@ func doctorSkillTreeFailLine(stamp string, res doctorSkillTreeResult) string {
 // all three difference classes for the row 8 (`dev`) advisory, which never
 // FAILs and so never needs the class labels the failure line uses to name a
 // contradiction — dev has none to name.
-func doctorSkillTreeNames(res doctorSkillTreeResult, limit int) string {
-	names := make([]string, 0, res.diffCount())
-	names = append(names, res.missing...)
-	names = append(names, res.modified...)
-	names = append(names, res.unexpected...)
+func doctorSkillTreeNames(res surface.TreeDiff, limit int) string {
+	names := make([]string, 0, res.Count())
+	names = append(names, res.Missing...)
+	names = append(names, res.Modified...)
+	names = append(names, res.Unexpected...)
 	sort.Strings(names)
 	more := 0
 	if len(names) > limit {
