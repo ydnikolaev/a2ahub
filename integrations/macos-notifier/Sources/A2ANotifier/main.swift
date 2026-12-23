@@ -58,19 +58,23 @@ private struct CompanionStatus: Encodable {
     let cliHandshake: String
 }
 
-private func loginItemStatus() -> String {
+private func loginItemState() -> LoginItemState {
     switch SMAppService.mainApp.status {
     case .enabled:
-        return "enabled"
+        return .enabled
     case .notRegistered:
-        return "not-registered"
+        return .notRegistered
     case .requiresApproval:
-        return "approval-required"
+        return .requiresApproval
     case .notFound:
-        return "not-found"
+        return .notFound
     @unknown default:
-        return "unknown"
+        return .unknown
     }
+}
+
+private func loginItemStatus() -> String {
+    loginItemState().rawValue
 }
 
 private func permissionStatus(_ center: NativeNotificationCenter) async -> String {
@@ -151,8 +155,16 @@ private func execute() async -> Int32 {
                 ])
                 return 4
             }
-            if SMAppService.mainApp.status == .notRegistered {
-                try SMAppService.mainApp.register()
+            if loginItemState().needsRegistration {
+                do {
+                    try SMAppService.mainApp.register()
+                } catch {
+                    // reason: the status emitted below is the answer the CLI reports; a refused
+                    // registration must not read as a broken install and roll the app back.
+                    FileHandle.standardError.write(
+                        Data("A2A Notifier: login item registration failed: \(error)\n".utf8)
+                    )
+                }
             }
             emitJSON([
                 "permission": permission.rawValue,
@@ -166,7 +178,7 @@ private func execute() async -> Int32 {
 
     case .unregister:
         do {
-            if SMAppService.mainApp.status != .notRegistered {
+            if loginItemState().needsUnregistration {
                 try await SMAppService.mainApp.unregister()
             }
             emitJSON(["login_item": loginItemStatus()])

@@ -54,6 +54,35 @@ func appMismatch(cliPath, configured, running string) string {
 		configured, running, repair("macos"))
 }
 
+// MacInstalled is the result of a macOS install that ran to its end. previous is
+// the path of the app kept from before, empty when there was none; report is what
+// `A2ANotifier --install` printed. The app starts after a restart only with its
+// login item enabled, so any other answer asks the person to enable it.
+func MacInstalled(status, previous string, report []byte) ChannelResult {
+	result := ChannelResult{Channel: ChannelMacOS, Status: status}
+	if previous != "" {
+		result.Reason = "previous signed app retained at " + previous
+	}
+	var doc struct {
+		LoginItem string `json:"login_item"`
+	}
+	if json.Unmarshal(report, &doc) != nil || doc.LoginItem == "" {
+		doc.LoginItem = "unknown"
+	}
+	if doc.LoginItem == "enabled" {
+		return result
+	}
+	if result.Reason != "" {
+		result.Reason += "; "
+	}
+	result.Status = "approval-required"
+	result.Reason += fmt.Sprintf("the app is installed, but its login item is not enabled (login_item=%s), "+
+		"so it will not start after a restart; turn A2A Notifier on under System Settings > General > "+
+		"Login Items, adding ~/Applications/A2A Notifier.app if it is not listed, then check with `a2a doctor`",
+		doc.LoginItem)
+	return result
+}
+
 // ExtensionMismatch is the Detail of a VS Code extension built for another
 // version than the running CLI. profile and codePath are the ones a managed
 // install recorded, empty otherwise.

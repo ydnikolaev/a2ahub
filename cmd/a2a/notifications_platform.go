@@ -473,7 +473,8 @@ func (m *localComponentManager) installMacOS(ctx context.Context) (notification.
 		return notification.ChannelResult{Channel: notification.ChannelMacOS, Status: "failed"}, err
 	}
 	binary := filepath.Join(dest, "Contents", "MacOS", "A2ANotifier")
-	if err := runBounded(ctx, binary, "--install", "--config", m.macConfigPath()); err != nil {
+	report, err := runBoundedOutput(ctx, 30*time.Second, binary, "--install", "--config", m.macConfigPath())
+	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == 4 {
 			// Permission denial is not a broken install: keep the verified app
@@ -501,11 +502,10 @@ func (m *localComponentManager) installMacOS(ctx context.Context) (notification.
 			return notification.ChannelResult{Channel: notification.ChannelMacOS, Status: "failed", Reason: "installed but readiness notification failed"}, err
 		}
 	}
-	reason := ""
-	if hadPrevious {
-		reason = "previous signed app retained at " + backup
+	if !hadPrevious {
+		backup = ""
 	}
-	return notification.ChannelResult{Channel: notification.ChannelMacOS, Status: status, Reason: reason}, nil
+	return notification.MacInstalled(status, backup, report), nil
 }
 
 func adHocMacApprovalReason(expectedTeamID, appPath string, launchErr error) (string, bool) {
