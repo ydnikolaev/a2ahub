@@ -1,23 +1,18 @@
-// Package companion reads what an installed notification adapter (the macOS
-// app, the VS Code extension) says about itself into a component health record,
-// and words what is wrong with it.
-package companion
+package notification
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/ydnikolaev/a2ahub/internal/notification"
 )
 
-// ReadStatus fills item from one `A2ANotifier --status` run: its stdout, the
+// ReadAppStatus fills item from one `A2ANotifier --status` run: its stdout, the
 // run's error and the version of the running CLI. The app exits 3 on a CLI
 // version mismatch and still prints its whole document, so a non-zero exit with
 // a document is an answer. A timeout or a signal has no positive exit code and
 // is not one.
-func ReadStatus(item *notification.ComponentHealth, raw []byte, runErr error, cliVersion string) {
+func ReadAppStatus(item *ComponentHealth, raw []byte, runErr error, cliVersion string) {
 	var doc struct {
 		ProductVersion  string `json:"product_version"`
 		ProtocolVersion int    `json:"protocol_version"`
@@ -84,8 +79,8 @@ func plain(version string) string { return strings.TrimPrefix(version, "v") }
 
 func quote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'" }
 
-// Report is one "channel: detail" line per installed component with a detail.
-func Report(components []notification.ComponentHealth) string {
+// HealthReport is one "channel: detail" line per installed component with a detail.
+func HealthReport(components []ComponentHealth) string {
 	var out strings.Builder
 	for _, component := range components {
 		if component.Installed && component.Detail != "" {

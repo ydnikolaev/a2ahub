@@ -1,5 +1,5 @@
 // size: small
-package companion_test
+package notification_test
 
 import (
 	"errors"
@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/ydnikolaev/a2ahub/internal/companion"
 	"github.com/ydnikolaev/a2ahub/internal/notification"
 )
 
@@ -43,7 +42,7 @@ func failed(err error) notification.ComponentHealth {
 	return notification.ComponentHealth{Handshake: "failed", Detail: err.Error()}
 }
 
-func TestReadStatus(t *testing.T) {
+func TestReadAppStatus(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
@@ -66,7 +65,7 @@ func TestReadStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var got notification.ComponentHealth
-			companion.ReadStatus(&got, tc.raw, tc.err, "1.2.3")
+			notification.ReadAppStatus(&got, tc.raw, tc.err, "1.2.3")
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("health = %+v, want %+v", got, tc.want)
 			}
@@ -76,7 +75,7 @@ func TestReadStatus(t *testing.T) {
 
 func TestExtensionMismatchNamesTheRepairForThatProfile(t *testing.T) {
 	t.Parallel()
-	got := companion.ExtensionMismatch("My Work", "/Apps/Visual Studio Code.app/bin/code", "1.2.0", "v1.2.3")
+	got := notification.ExtensionMismatch("My Work", "/Apps/Visual Studio Code.app/bin/code", "1.2.0", "v1.2.3")
 	want := "the VS Code extension is built for a2a 1.2.0, but a2a 1.2.3 is running; run " +
 		"`a2a notifications install --channel vscode --profile 'My Work' --code '/Apps/Visual Studio Code.app/bin/code'` " +
 		"from the project root to repair it"

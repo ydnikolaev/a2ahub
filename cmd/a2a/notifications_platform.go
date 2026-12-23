@@ -18,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ydnikolaev/a2ahub/internal/companion"
 	"github.com/ydnikolaev/a2ahub/internal/notification"
 	"github.com/ydnikolaev/a2ahub/internal/release"
 	"github.com/ydnikolaev/a2ahub/internal/space"
@@ -150,7 +149,7 @@ func (m *localComponentManager) Health(ctx context.Context) ([]notification.Comp
 		if info, statErr := os.Stat(binary); statErr == nil && info.Mode().IsRegular() {
 			item.Installed = true
 			raw, probeErr := runBoundedOutput(ctx, 3*time.Second, binary, "--status", "--config", m.macConfigPath())
-			companion.ReadStatus(&item, raw, probeErr, m.version)
+			notification.ReadAppStatus(&item, raw, probeErr, m.version)
 		}
 		health = append(health, item)
 	}
@@ -188,7 +187,7 @@ func (m *localComponentManager) Health(ctx context.Context) ([]notification.Comp
 						}
 						item.Handshake = notificationComponentHandshake(item.Version, m.version)
 						if item.Handshake == "mismatch" {
-							item.Detail = companion.ExtensionMismatch(component.Profile, component.CodePath, item.Version, m.version)
+							item.Detail = notification.ExtensionMismatch(component.Profile, component.CodePath, item.Version, m.version)
 						}
 						break
 					}

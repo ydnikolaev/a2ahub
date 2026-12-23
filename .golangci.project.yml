@@ -273,14 +273,6 @@ linters:
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/cache$
             - github.com/ydnikolaev/a2ahub/internal/space$
-        internal-companion:
-          files:
-            - "**/internal/companion/*.go"
-            - "!$test"
-          list-mode: strict
-          allow:
-            - $gostd
-            - github.com/ydnikolaev/a2ahub/internal/notification$
         internal-contractwiring:
           files:
             - "**/internal/contractwiring/*.go"
@@ -313,7 +305,6 @@ linters:
             - github.com/ydnikolaev/a2ahub/internal/agentid$
             - github.com/ydnikolaev/a2ahub/internal/artifact$
             - github.com/ydnikolaev/a2ahub/internal/cache$
-            - github.com/ydnikolaev/a2ahub/internal/companion$
             - github.com/ydnikolaev/a2ahub/internal/contract$
             - github.com/ydnikolaev/a2ahub/internal/contractlag$
             - github.com/ydnikolaev/a2ahub/internal/datapackage$

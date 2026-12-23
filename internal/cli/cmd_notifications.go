@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ydnikolaev/a2ahub/internal/companion"
 	"github.com/ydnikolaev/a2ahub/internal/notification"
 )
 
@@ -142,7 +141,7 @@ func (c *NotificationsCommand) runStatus(ctx context.Context, args []string, std
 	}
 	_, _ = fmt.Fprintf(stdio.Stdout, "available: %s\ninstalled: %s\noffer: %s\n%s",
 		notificationsChannelText(result.AvailableChannels), notificationsChannelText(result.InstalledChannels),
-		result.Offer.State, companion.Report(result.Components))
+		result.Offer.State, notification.HealthReport(result.Components))
 	return 0
 }
 
