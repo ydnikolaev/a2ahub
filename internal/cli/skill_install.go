@@ -30,11 +30,11 @@ type skillInstall struct {
 	changed bool
 }
 
-func (s *skillInstall) say(format string, args ...any) {
+func (s *skillInstall) sayf(format string, args ...any) {
 	_, _ = fmt.Fprintf(s.stdio.Stdout, s.said+": "+format+"\n", args...)
 }
 
-func (s *skillInstall) fail(format string, args ...any) {
+func (s *skillInstall) failf(format string, args ...any) {
 	_, _ = fmt.Fprintf(s.stdio.Stderr, s.failed+": "+format+"\n", args...)
 }
 
@@ -42,19 +42,19 @@ func (s *skillInstall) fail(format string, args ...any) {
 // false, links it from the agents' folders in the user's home.
 func (s *skillInstall) machine(links bool) bool {
 	if s.home.IsZero() {
-		s.fail("cannot find your home folder, so the skill was not installed. Set HOME and run the command again")
+		s.failf("cannot find your home folder, so the skill was not installed. Set HOME and run the command again")
 		return false
 	}
 	tree, err := surface.LoadTree(s.files, s.version)
 	if err != nil {
-		s.fail("cannot read the skill in this binary: %v", err)
+		s.failf("cannot read the skill in this binary: %v", err)
 		return false
 	}
 	if err := s.home.InstallSource(tree); err != nil {
-		s.fail("cannot write the skill: %v", err)
+		s.failf("cannot write the skill: %v", err)
 		return false
 	}
-	s.say("installed %d files to %s", tree.Len(), s.home.Source)
+	s.sayf("installed %d files to %s", tree.Len(), s.home.Source)
 	if !links {
 		return true
 	}
@@ -62,12 +62,12 @@ func (s *skillInstall) machine(links bool) bool {
 	for _, link := range s.home.InstallLinks(s.force) {
 		switch {
 		case errors.Is(link.Err, surface.ErrForeignTarget):
-			s.fail("%s was not put there by a2ahub, so it was left alone. "+
+			s.failf("%s was not put there by a2ahub, so it was left alone. "+
 				"Move it away, or run `a2a skill install --force` to replace it", link.Path)
 		case link.Err != nil:
-			s.fail("cannot link the skill: %v", link.Err)
+			s.failf("cannot link the skill: %v", link.Err)
 		default:
-			s.say("linked %s", link.Path)
+			s.sayf("linked %s", link.Path)
 		}
 		ok = ok && link.Err == nil
 	}
@@ -78,20 +78,20 @@ func (s *skillInstall) machine(links bool) bool {
 func (s *skillInstall) copyTo(rel string) bool {
 	tree, err := surface.LoadTree(s.files, s.version)
 	if err != nil {
-		s.fail("cannot read the skill in this binary: %v", err)
+		s.failf("cannot read the skill in this binary: %v", err)
 		return false
 	}
 	written, err := surface.Install(s.root, rel, tree, s.force)
 	if errors.Is(err, surface.ErrForeignTarget) {
-		s.fail("%s exists and is not an a2ahub skill install — refusing to overwrite. "+
+		s.failf("%s exists and is not an a2ahub skill install — refusing to overwrite. "+
 			"Run `a2a skill install --force` to replace it, or `a2a skill install --dir <path>` to keep the copy elsewhere", rel)
 		return false
 	}
 	if err != nil {
-		s.fail("cannot write the copy of the skill: %v", err)
+		s.failf("cannot write the copy of the skill: %v", err)
 		return false
 	}
-	s.say("installed %d files to %s", written, rel)
+	s.sayf("installed %d files to %s", written, rel)
 	return true
 }
 
@@ -119,7 +119,7 @@ func (s *skillInstall) clean() bool {
 	removed, err := surface.CleanRepo(s.root, s.recorded)
 	for _, name := range removed {
 		s.changed = true
-		s.say("removed %s", name)
+		s.sayf("removed %s", name)
 	}
 	return s.each(err)
 }
@@ -128,15 +128,15 @@ func (s *skillInstall) clean() bool {
 func (s *skillInstall) writeLine() bool {
 	changed, err := surface.WriteLine(s.root, s.version)
 	if errors.Is(err, surface.ErrNotRelease) {
-		s.say("this is a development build, so AGENTS.md was not changed")
+		s.sayf("this is a development build, so AGENTS.md was not changed")
 		return true
 	}
 	for _, name := range changed {
 		s.changed = true
-		s.say("updated %s", name)
+		s.sayf("updated %s", name)
 	}
 	if errors.Is(err, surface.ErrOpenBlock) {
-		s.fail("add the line `<!-- a2ahub:pointer:end -->` where the a2ahub block ends, then run `a2a skill install` again")
+		s.failf("add the line `<!-- a2ahub:pointer:end -->` where the a2ahub block ends, then run `a2a skill install` again")
 	}
 	return s.each(err)
 }
@@ -147,7 +147,7 @@ func (s *skillInstall) each(err error) bool {
 		return true
 	}
 	for line := range strings.SplitSeq(err.Error(), "\n") {
-		s.fail("%s", line)
+		s.failf("%s", line)
 	}
 	return false
 }

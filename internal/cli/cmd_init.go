@@ -543,7 +543,7 @@ func (c *InitCommand) installSkill(recorded string, skip initSkillSkips, stdio I
 	if !skip.skill && c.Home.LinksReady() {
 		// A config that cannot be read may record the copy as wanted.
 		if _, err := loadProjectConfigIfPresent(c.loadProjectConfig, c.projectConfigPath); err != nil {
-			run.fail("no earlier skill copy was removed, because the project config cannot be read: %v", err)
+			run.failf("no earlier skill copy was removed, because the project config cannot be read: %v", err)
 		} else {
 			run.clean()
 		}

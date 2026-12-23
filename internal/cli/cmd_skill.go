@@ -109,16 +109,16 @@ func (c *SkillCommand) runInstall(args []string, stdio IO) int {
 	if *dir != "" {
 		// Judged before the first write, so a refused path leaves nothing half done.
 		if cfgErr != nil {
-			run.fail("custom --dir requires a readable project config: %v", cfgErr)
+			run.failf("custom --dir requires a readable project config: %v", cfgErr)
 			return 1
 		}
 		if !configured {
-			run.fail("cannot store custom --dir without .a2a/config.yaml")
+			run.failf("cannot store custom --dir without .a2a/config.yaml")
 			return 1
 		}
 		rel, err := space.NormalizeSkillDir(*dir)
 		if err != nil {
-			run.fail("%v", err)
+			run.failf("%v", err)
 			return 1
 		}
 		run.recorded = rel
@@ -151,21 +151,21 @@ func (c *SkillCommand) runInstall(args []string, stdio IO) int {
 // says whether the copy is wanted.
 func (c *SkillCommand) updateRepository(run *skillInstall, configured bool, cfgErr error, linked bool) bool {
 	if cfgErr != nil && !errors.Is(cfgErr, fs.ErrNotExist) {
-		run.fail("this repository was not changed, because its config cannot be read: %v", cfgErr)
+		run.failf("this repository was not changed, because its config cannot be read: %v", cfgErr)
 		return false
 	}
 	if !run.inRepository(configured) {
-		run.say("this folder is not set up for a2ahub, so only this machine was changed. To set up a repository, run `a2a init` in it")
+		run.sayf("this folder is not set up for a2ahub, so only this machine was changed. To set up a repository, run `a2a init` in it")
 		return true
 	}
 	if !linked {
-		run.fail("this repository was not changed, because the skill is not linked yet. Fix the problem above and run the command again")
+		run.failf("this repository was not changed, because the skill is not linked yet. Fix the problem above and run the command again")
 		return false
 	}
 	cleaned := run.clean()
 	wrote := run.writeLine()
 	if run.changed {
-		run.say("commit these changes, so everyone who works in this repository gets them")
+		run.sayf("commit these changes, so everyone who works in this repository gets them")
 	}
 	return cleaned && wrote
 }
@@ -173,11 +173,11 @@ func (c *SkillCommand) updateRepository(run *skillInstall, configured bool, cfgE
 func (c *SkillCommand) storeConfig(cfg space.ProjectConfig, run *skillInstall) bool {
 	raw, err := yaml.Marshal(cfg)
 	if err != nil {
-		run.fail("encode project config: %v", err)
+		run.failf("encode project config: %v", err)
 		return false
 	}
 	if err := c.writeFile(c.ProjectConfigPath, raw, 0o644); err != nil {
-		run.fail("store custom --dir: %v", err)
+		run.failf("store custom --dir: %v", err)
 		return false
 	}
 	return true
