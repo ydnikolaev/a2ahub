@@ -411,6 +411,25 @@ changes:
     why: >
       Nothing to do.
 - id: RN-02706-19
+  kind: fix
+  impact: normal
+  subject: a2a doctor says why the macOS notifier's handshake fails and how to repair it
+  detail: >
+    A companion still configured for an earlier CLI version showed only
+    `handshake=failed ... A2ANotifier failed: exit status 3`, with its
+    permission and login item empty. a2a now reads the status the companion
+    prints with that exit, so `a2a doctor` reports `handshake=mismatch`, the
+    permission and login item, the version the companion is configured for, the
+    version running and the command that repairs it. A version mismatch of the
+    VS Code extension names its versions and command the same way.
+    `a2a notifications status --probe` prints that sentence under its summary.
+  affects: [cli]
+  action:
+    scope: none
+    why: >
+      Nothing to change in a repository. If `a2a doctor` fails on
+      `notification components`, run the command its line names.
+- id: RN-02706-20
   kind: feat
   impact: high
   subject: one a2ahub skill per machine, linked from the agents' home folders

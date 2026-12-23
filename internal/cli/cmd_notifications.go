@@ -139,10 +139,9 @@ func (c *NotificationsCommand) runStatus(ctx context.Context, args []string, std
 	if *jsonOut {
 		return notificationsJSON(stdio, "status", result)
 	}
-	_, _ = fmt.Fprintf(stdio.Stdout, "available: %s\ninstalled: %s\noffer: %s\n",
-		notificationsChannelText(result.AvailableChannels),
-		notificationsChannelText(result.InstalledChannels),
-		result.Offer.State)
+	_, _ = fmt.Fprintf(stdio.Stdout, "available: %s\ninstalled: %s\noffer: %s\n%s",
+		notificationsChannelText(result.AvailableChannels), notificationsChannelText(result.InstalledChannels),
+		result.Offer.State, notification.HealthReport(result.Components))
 	return 0
 }
 
