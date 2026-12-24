@@ -1,6 +1,6 @@
 schema: release-notes/v1
 version: 0.27.6
-released: unreleased
+released: "2026-12-24"
 headline: contract verbs go to the space that holds the contract, and git lock files are named and aged
 changes:
 - id: RN-02706-0
@@ -543,3 +543,49 @@ changes:
     scope: none
     why: >
       Nothing to do beyond updating a2a.
+- id: RN-02706-25
+  kind: fix
+  impact: normal
+  subject: the binary and every space's validate workflow build on go1.26.12, which closes five vulnerabilities
+  detail: >
+    `govulncheck` reports six vulnerabilities as reachable from the code of
+    0.27.5. GO-2026-7138 has its own entry above. The other five are in Go's
+    `net/http`, `net/http/httputil` and `mime/multipart` (GO-2026-7037, 7039,
+    7049, 7051 and 7052): crafted input can use too much memory or processor
+    time, and an HTTP/2 connection through an HTTPS proxy could be reused for
+    the wrong host. a2a now builds with go1.26.12 and `golang.org/x/net`
+    v0.64.0, which fix them. The reusable validate workflow names the same Go
+    version.
+  affects:
+  - a2a binary
+  - a2a-validate-reusable.yml
+  action:
+    scope: none
+    why: >
+      Nothing to do beyond updating a2a.
+- id: RN-02706-26
+  kind: policy
+  impact: low
+  subject: this release was proved without the GitHub live matrix
+  detail: >
+    This release was cut on the provider-deferred tier, by the operator's
+    written authorization: the logic tier, the full container suite and the
+    release preflight were run; the live matrix was not. It changes code the
+    live matrix exists to judge: the write funnel's file limit and locks, how
+    git is stopped and its errors are reported, and the validator, which now
+    refuses an invalid `x_lag_grace_days` on a contract (POL-030).
+
+    Not proven for this release: branch protection blocking until green,
+    `enforce_admins` binding a participant while skipping an admin, a
+    cross-section authorization decision surviving a privileged re-trigger,
+    GitHub serving a check computed against a stale ref, a direct push to
+    `main` being refused, the shipped Actions workflow running
+    `a2a validate --ci`, compound check-run name resolution, and a space's own
+    CI having no unexplained failures. The last live run against GitHub is
+    dated 2026-08-02 (v0.18.2).
+  affects:
+  - a2a binary
+  action:
+    scope: none
+    why: >
+      Nothing to do. Recorded so the omission is readable rather than assumed.
