@@ -4,6 +4,17 @@ import process from 'node:process';
 import lighthouse from 'lighthouse';
 import * as chromeLauncher from 'chrome-launcher';
 import { chromium } from '@playwright/test';
+import { pickBrowser } from './lighthouse-browser.mjs';
+
+// Chosen before the port and the preview server: a refusal leaves nothing running.
+let browser;
+try {
+  browser = pickBrowser({ env: process.env, fallback: chromium.executablePath() });
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+console.log(`browser: ${browser.path} (${browser.source})`);
 
 const host = '127.0.0.1';
 const port = await new Promise((resolve, reject) => {
@@ -73,9 +84,10 @@ try {
     const clsSamples = [];
     for (let run = 0; run < runsPerRoute; run += 1) {
       chrome = await chromeLauncher.launch({
-        // Playwright's pinned Chromium, as in web/playwright.config.mjs: the
-        // system Chrome leaves a code-sign clone in $TMPDIR on every launch.
-        chromePath: chromium.executablePath(),
+        // CHROME when set (`devkit browser run`), else Playwright's pinned
+        // Chromium, as in web/playwright.config.mjs. Never the system Chrome: it
+        // leaves a code-sign clone in $TMPDIR on every launch.
+        chromePath: browser.path,
         chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu'],
       });
       let result;
