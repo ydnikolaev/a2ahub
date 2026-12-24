@@ -1,9 +1,25 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import process from 'node:process';
 import lighthouse from 'lighthouse';
 import * as chromeLauncher from 'chrome-launcher';
 import { chromium } from '@playwright/test';
+
+// CHROME wins: `devkit browser run` sets it to the host's pinned headless shell.
+// Without it, Playwright's pinned Chromium, as in CI. Chosen and checked before
+// the port and the preview server: a refusal leaves nothing running, where
+// chrome-launcher would die with a bare `spawn … ENOENT`.
+const browserPath = process.env.CHROME || chromium.executablePath();
+const browserSource = process.env.CHROME ? 'CHROME' : "Playwright's pinned Chromium";
+if (!existsSync(browserPath)) {
+  console.error(
+    `UNMEASURED — no browser at ${browserPath} (from ${browserSource}), so nothing was audited; run `
+    + '`devkit browser run --timeout 1800 -- npm --prefix web run check:quality:host`.',
+  );
+  process.exit(1);
+}
+console.log(`browser: ${browserPath} (${browserSource})`);
 
 const host = '127.0.0.1';
 const port = await new Promise((resolve, reject) => {
@@ -73,9 +89,10 @@ try {
     const clsSamples = [];
     for (let run = 0; run < runsPerRoute; run += 1) {
       chrome = await chromeLauncher.launch({
-        // Playwright's pinned Chromium, as in web/playwright.config.mjs: the
-        // system Chrome leaves a code-sign clone in $TMPDIR on every launch.
-        chromePath: chromium.executablePath(),
+        // CHROME when set (`devkit browser run`), else Playwright's pinned
+        // Chromium, as in web/playwright.config.mjs. Never the system Chrome: it
+        // leaves a code-sign clone in $TMPDIR on every launch.
+        chromePath: browserPath,
         chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu'],
       });
       let result;

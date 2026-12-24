@@ -1151,7 +1151,14 @@ host_only() {
   # LAST member's status. A red outranks an UNMEASURED: "this failed" stays true
   # whatever could not be measured beside it.
   local quality_rc=0 delta_rc=0
-  run_step "npm run check:quality:host"                env CI=true npm --prefix web run check:quality:host || quality_rc=1
+  # LIGHTHOUSE TAKES THE HOST'S PINNED BROWSER. `devkit browser run` sets CHROME;
+  # Playwright's own download is never installed on a developer host, and a
+  # version bump leaves it absent. Without devkit the member runs as it is.
+  local -a quality=(env CI=true npm --prefix web run check:quality:host)
+  if command -v devkit >/dev/null 2>&1; then
+    quality=(devkit browser run --timeout 1800 -- "${quality[@]}")
+  fi
+  run_step "npm run check:quality:host"                "${quality[@]}" || quality_rc=1
   macos_delta || delta_rc=$?
   [ "$quality_rc" -eq 0 ] || return "$quality_rc"
   return "$delta_rc"
@@ -3326,19 +3333,33 @@ EOF
   local d37 row37 ok37=1 got37 quality37 delta37 want37
   d37="$(mktemp -d "${TMPDIR:-/tmp}/ci-parity-teeth.XXXXXX")"
   mkdir -p "$d37/bin"
-  printf '#!/bin/sh\nexit "${STUB_NPM_RC:-0}"\n' >"$d37/bin/npm"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/npm.argv"\nexit "${STUB_NPM_RC:-0}"\n' "$d37" >"$d37/bin/npm"
   chmod +x "$d37/bin/npm"
-  for row37 in "0 0 0" "1 0 1" "0 1 1" "0 3 3" "1 3 1"; do
-    read -r quality37 delta37 want37 <<<"$row37"
-    got37=0
-    (
-      VERIFY_STAGES="$d37/stages.jsonl"
-      PATH="$d37/bin:$PATH"
-      export STUB_NPM_RC="$quality37"
-      macos_delta() { return "$delta37"; }
-      release_phase_two
-    ) >/dev/null 2>&1 || got37=$?
-    [ "$got37" -eq "$want37" ] || ok37=0
+  # The same npm with and without a devkit beside it. The second PATH is closed,
+  # so the host's own devkit cannot answer for it.
+  mkdir -p "$d37/devkit"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/devkit.argv"\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n' "$d37" >"$d37/devkit/devkit"
+  chmod +x "$d37/devkit/devkit"
+  local path37
+  for path37 in "$d37/devkit:$d37/bin:$PATH" "$d37/bin:/usr/bin:/bin"; do
+    rm -f "$d37/npm.argv" "$d37/devkit.argv"
+    for row37 in "0 0 0" "1 0 1" "0 1 1" "0 3 3" "1 3 1"; do
+      read -r quality37 delta37 want37 <<<"$row37"
+      got37=0
+      (
+        VERIFY_STAGES="$d37/stages.jsonl"
+        PATH="$path37"
+        export STUB_NPM_RC="$quality37"
+        macos_delta() { return "$delta37"; }
+        release_phase_two
+      ) >/dev/null 2>&1 || got37=$?
+      [ "$got37" -eq "$want37" ] || ok37=0
+    done
+    grep -qxF -- '--prefix web run check:quality:host' "$d37/npm.argv" || ok37=0
+    case "$path37" in
+      "$d37/devkit:"*) grep -qxF 'browser run --timeout 1800 -- env CI=true npm --prefix web run check:quality:host' "$d37/devkit.argv" || ok37=0 ;;
+      *) [ ! -e "$d37/devkit.argv" ] || ok37=0 ;;
+    esac
   done
   # The real macos_delta over the shape that shipped: test.sh red, packaging green.
   got37=0
