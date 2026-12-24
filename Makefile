@@ -528,21 +528,23 @@ coverage-test: ## Same one-artifact race/coverage path as `ceiling-check`, witho
 	@bash scripts/verify.sh coverage
 
 npm-audit-scan: ## `npm audit` over every npm tree, failing on high/critical. Needs network — NOT in `ceiling-check`, same reason as vuln-scan.
-	@for tree in web integrations/vscode; do \
+	@red=0; \
+	for tree in web integrations/vscode; do \
 	  if [ -f "$$tree/package.json" ]; then \
 	    printf 'npm-audit-scan: %s … ' "$$tree"; \
 	    if npm --prefix "$$tree" audit --audit-level=high >/tmp/a2a-npm-audit.$$$$ 2>&1; then \
 	      echo "OK"; \
 	    else \
-	      echo "FAIL"; cat /tmp/a2a-npm-audit.$$$$; rm -f /tmp/a2a-npm-audit.$$$$; \
+	      echo "FAIL"; cat /tmp/a2a-npm-audit.$$$$; \
 	      echo "npm-audit-scan: FAIL — $$tree has high or critical advisories. Fix with: npm --prefix $$tree audit fix --package-lock-only"; \
-	      exit 1; \
+	      red=1; \
 	    fi; \
 	    rm -f /tmp/a2a-npm-audit.$$$$; \
 	  else \
 	    echo "npm-audit-scan: skip — $$tree/package.json absent."; \
 	  fi; \
-	done
+	done; \
+	exit $$red
 
 # vuln-scan is a PREREQUISITE, not a copy of its logic: the allowlist gating
 # lives in that recipe and stays stated once. It is here because nothing else
