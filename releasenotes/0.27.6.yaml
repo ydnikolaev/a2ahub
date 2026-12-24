@@ -589,3 +589,22 @@ changes:
     scope: none
     why: >
       Nothing to do. Recorded so the omission is readable rather than assumed.
+- id: RN-02706-27
+  kind: fix
+  impact: low
+  subject: the dashboard is rebuilt with patched build packages
+  detail: >
+    `npm audit` reported one critical and three high advisories in the packages
+    that build the site and the dashboard: a remote code execution in Vite's
+    development server and three denial of service issues in `ws` and
+    `domutils`. They ran only at build time; the dashboard carries none of
+    them. The packages are updated and the dashboard's script is rebuilt with
+    them. It looks and behaves as before. The packaging tool of the VS Code
+    companion is updated for the same reason, and the extension's own files do
+    not change.
+  affects:
+  - a2a html
+  action:
+    scope: none
+    why: >
+      Nothing to do.
