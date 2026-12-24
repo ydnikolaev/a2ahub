@@ -15,6 +15,62 @@
 
 ## Prose files under review (D-015 hand-maintained set)
 
+### v0.27.6 — one skill per machine, verbs that find their space, and `a2a wait --until-event`
+
+**The basis of this review.** The 25 entries RN-02706-0 to RN-02706-24 in
+`releasenotes/0.27.6.yaml`, checked by three read-only passes with file and line
+citations: notes 0 to 12 and notes 13 to 24 against the code and this prose, and
+all of them against the README, `SECURITY.md` and the site. The code each finding
+cites was read again before its edit. No note adds a prose file.
+
+**What the passes name as not checked.** They read source only: no build, no test
+and no `a2a` run. They did not measure the timings and counts of RN-02706-10, 11
+and 12, look at the dashboard in a browser, trace how the MCP data tools choose a
+space, check how `contract lag` marks a stale mirror, try the macOS login item on
+a real Mac, or confirm that DeepSeek Harness reads `~/.agents/skills`.
+`notifications.md` and `onboarding.md` were searched, not read whole;
+`loops/receive.md`, `loops/express.md`, `loops/escalation.md` and
+`loops/feedback.md` were not read whole either.
+
+**Eight statements were false or incomplete and are corrected:** `resolutions.md`
+said a lock left by a2a's own deadline does not recur (on Windows it can), left
+`unadopt` out of the MCP actions that take `space`, and said the CLI's contract
+and data verbs use the first connected space (they find the one that holds the
+id; only MCP does not); `loops/watch.md` said a space unreadable at the start does
+not end the wait (it counts as the first of three failures); `onboarding.md` said
+the `AGENTS.md` line names the version the repository is adapted to (it names the
+`a2a` that wrote it); `notifications.md` gave one remedy for `approval-required`
+where there are two; `troubleshooting.md` miscounted the rows printed after the
+fixed checks; and `SKILL.md` said sixteen checks where there are twenty-eight.
+
+**Surfaces that had no prose and now do:** the refusals of a contract, data or
+lifecycle verb that cannot tell which space you mean, `--space` on the data verbs
+and on a first `publish` or `preflight`, the system id grammar, `--timing` on
+`inbox`, `submit` and the lifecycle verbs, `holder=` and `move=` in the outbox,
+`contract lag` in the contract-change loop, `skill install --refresh` and
+`--force`, and revoking a token that an older version printed.
+
+**Found and left without prose:** `submit` removes the template's comments from
+the staged draft (RN-02706-8), a first `a2a init` records `adapted_through`
+(RN-02706-13), and the refusals of `skill install` and of a URL given as a space
+id, which name their own remedy.
+
+| File | Reviewed against v0.27.6 |
+|---|---|
+| `skill/a2ahub/SKILL.md` | ✅ the troubleshooting row's check count; the rest not re-read |
+| `skill/a2ahub/loops.md` | ✅ the holder and next-move bullet read against `a2a outbox` |
+| `skill/a2ahub/loops/send.md` | ✅ the tracking step |
+| `skill/a2ahub/loops/watch.md` | ✅ the wait's start failure and exit `3`, and `--timing` |
+| `skill/a2ahub/loops/contract-change.md` | ✅ the provider and consumer steps, for `contract lag` |
+| `skill/a2ahub/loops/first-integration.md` | ✅ the publish step, for `--space` |
+| `skill/a2ahub/reference/contract-versions.md` | ✅ the preflight and `contract lag` sections |
+| `skill/a2ahub/reference/data-exchange-flags.md` | ✅ the flag table read against each verb's flag set |
+| `skill/a2ahub/resolutions.md` | ✅ the git lock, MCP space and REF-025 rows, and the four new rows, read against the binary's messages |
+| `skill/a2ahub/troubleshooting.md` | ✅ the row order and count, and `skill discoverable`, read against `cmd_doctor.go` |
+| `skill/a2ahub/onboarding.md` | ✅ the skill install block, the commit table's `AGENTS.md` row and the system id; the rest searched only |
+| `skill/a2ahub/notifications.md` | ✅ the `approval-required` paragraph; the rest searched only |
+| other D-015 files | ⏭ searched for the notes' verbs and flags; not re-read |
+
 ### v0.27.5 — two rename verbs, `space leave`, and a validate advisory
 
 **The basis of this review.** The nine entries RN-02705-0 to RN-02705-8 in

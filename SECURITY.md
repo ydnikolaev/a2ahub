@@ -20,6 +20,15 @@ Include, where you can:
 - the exact steps or a minimal recipe/command that triggers the issue;
 - what an attacker gains, and any known workaround.
 
+## Versions up to 0.27.5: revoke a token printed in a git error
+
+When a clone or fetch of a GitHub space failed, `a2a` up to 0.27.5 printed
+git's command line with your GitHub token in base64, which anyone who reads the
+text can decode. If that ever happened to you, run `a2a update` and revoke the
+token: delete a personal access token at https://github.com/settings/tokens; for
+the GitHub CLI login, revoke GitHub CLI at
+https://github.com/settings/applications, then run `gh auth login` again.
+
 ## Response expectations
 
 - **Acknowledgement:** within 3 business days.

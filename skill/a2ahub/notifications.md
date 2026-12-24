@@ -56,9 +56,11 @@ directly. They install or repair the cohort-verified macOS app or
 version-matched VSIX, enrol only the current project in the chosen channels,
 and keep other project enrolments intact. The macOS app currently uses an
 ad-hoc code signature rather than a paid Developer ID. If the result is
-`approval-required`, tell the human to open the installed **A2A Notifier**
-once, choose **System Settings → Privacy & Security → Open Anyway**, and repeat
-the same install command. Never run `xattr`, clear quarantine, or disable
+`approval-required`, do what its reason says. For the login item, the human
+turns A2A Notifier on under **System Settings → General → Login Items**. When
+Gatekeeper blocked the launch, they open the installed **A2A Notifier** once,
+choose **System Settings → Privacy & Security → Open Anyway**, and repeat the
+same install command. Check with `a2a doctor`. Never run `xattr`, clear quarantine, or disable
 Gatekeeper for them. Use `status` to diagnose and `test` for a synthetic
 readiness notification.
 

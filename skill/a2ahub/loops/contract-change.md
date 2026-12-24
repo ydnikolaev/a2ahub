@@ -130,6 +130,9 @@
      announcing the deprecation of the version you just published instead of
      the old one. They also refuse, exit `2`, when the descriptor carries no
      version to default to: pass `--version <semver>` (`version` on MCP).
+   - **Who still reads an old major**, and who is past the grace you declared
+     with `x_lag_grace_days`:
+     [who is behind](../reference/contract-versions.md#who-is-behind-and-who-is-past-the-grace).
 3. Requirements you satisfy: reference the fulfilling `id@version` in your
    response so the requirement can fold to `satisfied`.
 
@@ -224,9 +227,11 @@ sees you, and that deprecation still reaches your inbox.
      requires your major publish to be accompanied by a deprecation of the
      prior major"), and the rule that would have forced deprecate-before-publish
      was built and then withdrawn outright because it made a contract unable
-     to ever publish a second major version. Your only proactive check is
-     `a2a sync` to refresh the mirror, then `a2a contract diff <id> <v1>
-     <v2>` to see what actually moved.
+     to ever publish a second major version. Your proactive check is
+     `a2a sync` to refresh the mirror, then the list of contracts you have
+     fallen a major behind on
+     ([who is behind](../reference/contract-versions.md#who-is-behind-and-who-is-past-the-grace)),
+     and `a2a contract diff <id> <v1> <v2>` to see what actually moved.
 3. **What to do, and by when.** `a2a ack <XA-id>` on the announcement — legal
    for any CURRENTLY-member system (D-025), not only one literally named in
    its `to:`, so this never fails on a technicality. Then migrate to the

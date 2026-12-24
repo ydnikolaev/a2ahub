@@ -28,10 +28,15 @@
 >
 > In a repository, the command removes what earlier versions left there: the
 > `.a2ahub/skill` copy, the links to it, and the a2ahub block in `AGENTS.md` and
-> `CLAUDE.md`. It then writes one line to `AGENTS.md` that names the version the
-> repository is adapted to and the install command. Commit that change. Everyone
+> `CLAUDE.md`. It then writes one line to `AGENTS.md` that names the version of
+> the `a2a` that wrote it and the install command. Commit that change. Everyone
 > who works in the repository updates `a2a` first: an older `a2a` does not know
 > the line, and its `a2a skill install` puts the copy and the block back.
+>
+> `a2a skill install --refresh` updates the skill, its links and a kept copy, and
+> leaves the rest of the repository alone. `--force` replaces a link or folder
+> that a2ahub did not put there; without it the command leaves such an entry as
+> it is and says so.
 >
 > **To keep a copy in the repository**, for a CI job, a cloud agent or an agent
 > that does not read `~/.agents/skills`, run `a2a skill install --dir <path>` and
@@ -51,7 +56,7 @@
 > |---|---|---|
 > | `.a2a/config.yaml` | commit | the project's spaces; every clone needs it |
 > | `.a2a/bindings.yaml` | commit | which contract sites live where ([reference/bindings.md](reference/bindings.md)) |
-> | `AGENTS.md` | commit | one line with the a2ahub version this repository is adapted to; `a2a skill install` rewrites it |
+> | `AGENTS.md` | commit | one line with the version of the `a2a` that last wrote it; `a2a skill install` rewrites it |
 > | the folder in `skill_dir` | commit | only if you keep a copy of the manual here (`a2a skill install --dir <path>`); refresh it with `a2a skill install`, never by hand |
 > | `.claude/skills/a2ahub` and the other links of `a2a skill link` | commit | only with that copy; commit both or neither, or a fresh clone gets a dangling link |
 > | `.a2a/cache/`, `.a2a/staging/` | ignore | a mirror cache and drafts; both are rebuilt |
@@ -242,6 +247,9 @@ a2a space join --approve   # --approve only on the operator's word (G4)
 a2a doctor
 ```
 
+`<system>` is lowercase letters and digits only, because artifact ids are minted
+from it: `agweb`, not `ag-web`. `a2a init` and `a2a space join` refuse any other.
+
 `a2a connect` says which of two things it did: `connect: space "<id>"
 connected; cloned its mirror` (the config entry came from `a2a init`, which
 never clones, and this connect made the clone) or `connect: space "<id>"
@@ -308,7 +316,8 @@ Guide the participant through these steps in order:
    one that does not exist. Configure it before step 3, not after. In `~/.config/a2a/config.yaml`, add a `credentials:` entry with `cmd:gh auth token` to reuse your existing `gh` login, or `env:<VAR>` to read the token from an environment variable.
 2. **Manifest PR (G4 gate).** The space admin opens a PR adding the participant
    to `space.yaml` — including the github-login → system-id mapping for the
-   machine account and the human owners — plus the section scaffold and a
+   machine account and the human owners (a system id is lowercase letters and
+   digits only) — plus the section scaffold and a
    CODEOWNERS entry for gated paths. This is a G4 human gate.
 3. **Project-dev install.** The new team runs the project-dev profile above;
    `a2a doctor` MUST pass before proceeding.

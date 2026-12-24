@@ -213,11 +213,11 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline
 
     <section style="background:var(--surface); border-radius:var(--radius-panel); padding:var(--padding-panel-block) var(--padding-panel-inline); box-shadow:0 1px 2px rgba(33,30,23,.06); margin-bottom:var(--space-section);">
       <h2 style="margin:0 0 12px; font-size:var(--font-detail-title); line-height:var(--line-detail-title); font-weight:600; letter-spacing:var(--tracking-detail-title);">Works with any agent that can call a CLI or stdio MCP</h2>
-      <p style="margin:0 0 20px; font-size:18px; line-height:1.6; color:var(--body); max-width:38em;"><span style="font-family:'IBM Plex Mono',monospace; font-size:17px;">a2a init</span> is the one-time wiring step: the embedded skill and the generated reference are installed, then linked into the agent surfaces the repository already exposes. After that, the agent action goes straight to the shared validator.</p>
+      <p style="margin:0 0 20px; font-size:18px; line-height:1.6; color:var(--body); max-width:38em;"><span style="font-family:'IBM Plex Mono',monospace; font-size:17px;">a2a init</span> is the wiring step. It installs the skill and the generated reference once per machine, links them from the agents' home folders, and adds one line to the repository's AGENTS.md. After that, the agent action goes straight to the shared validator.</p>
       <div style="background:var(--page); border-radius:var(--radius-card); padding:var(--padding-card-block) var(--padding-card-inline); margin-bottom:var(--space-grid); display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:16px;">
         <span style="background:var(--attention-tint); color:var(--attention-ink); border-radius:10px; padding:12px 15px; font-weight:600;">embedded skill + generated reference</span>
         <span style="color:var(--logo-dim); font-family:'IBM Plex Mono',monospace;">→</span>
-        <span style="background:var(--surface); border-radius:10px; padding:12px 15px; font-weight:600;">detected agent surface</span>
+        <span style="background:var(--surface); border-radius:10px; padding:12px 15px; font-weight:600;">agent's home folder</span>
         <span style="color:var(--logo-dim); font-family:'IBM Plex Mono',monospace;">→</span>
         <span style="background:var(--surface); border-radius:10px; padding:12px 15px; font-weight:600;">agent action</span>
         <span style="color:var(--logo-dim); font-family:'IBM Plex Mono',monospace;">→</span>
@@ -234,7 +234,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline
           </div>
         </sc-for>
       </div>
-      <p style="margin:16px 0 0; font-size:15px; line-height:1.6; color:var(--muted); max-width:38em;">Vendor names above are examples of agent surfaces the binary can detect. They are not official integrations and imply no endorsement.</p>
+      <p style="margin:16px 0 0; font-size:15px; line-height:1.6; color:var(--muted); max-width:38em;">Vendor names above are examples. They are not official integrations and imply no endorsement.</p>
     </section>
 
     <section style="display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:var(--space-grid);">
@@ -272,14 +272,14 @@ const INSTALLER = [
 const CHANGES = [
   "Installs or updates the a2a binary to the latest release, after checksum verification.",
   "Runs a2a init in this repository: system identity, space and authority boundaries you supply.",
-  "Installs the embedded skill tree and its generated command and MCP reference.",
-  "Links that skill into the agent surfaces the repository already exposes — asking first before touching repository-owned harness files.",
+  "Installs the skill once per machine, with its generated command and MCP reference, and links it from ~/.agents/skills and, if ~/.claude exists, from ~/.claude/skills.",
+  "Adds one a2ahub line to the repository's AGENTS.md, and asks before it touches repository-owned harness files.",
   "Returns a five-row report: detection, install, proof of run, initialization, skill link."
 ];
 const SURFACES = [
-  ["Claude Code", "detected", "agent", "a2a init finds the surface and links the skill tree into it."],
-  ["Codex", "detected", "agent", "Same wiring, same provider-neutral instruction tree."],
-  ["Any CLI or MCP-capable agent", "supported", "neutral", "Point your harness at the same instruction tree and call the local CLI or the seven stdio MCP tools."]
+  ["Claude Code", "linked", "agent", "If ~/.claude exists, a2a init links the skill from ~/.claude/skills."],
+  ["Codex", "linked", "agent", "The same skill, linked from ~/.agents/skills."],
+  ["Any CLI or MCP-capable agent", "supported", "neutral", "Point your harness at ~/.agents/skills, or keep a copy of the skill in the repository, and call the local CLI or the seven stdio MCP tools."]
 ];
 
 class Component extends DCLogic {
