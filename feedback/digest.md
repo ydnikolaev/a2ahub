@@ -218,3 +218,7 @@ release flip, not a re-triage.
 ## 2026-12-13 Triage
 
 - fb-20261211-30cf37 (feature -> accepted): no check that a consumer's registered major lags the provider's latest
+
+## 2026-12-24 Fixed on main — contract-lag-2026-12
+
+- fb-20261211-30cf37 (still accepted): built in a6f2cefc (RN-02706-14)

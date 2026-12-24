@@ -23,4 +23,9 @@ resolution: >-
     it. A read verb a gate can call is a new public surface, so it goes through
     discovery (owner ruling 2026-12-12: after the devkit cutover, via
     /devkit:discover).
+
+    Built on main 2026-12-13 in a6f2cefc (contract-lag-2026-12):
+    `a2a contract lag` lists every pairing below the provider's latest major
+    and exits 1 for one past the grace the provider declares. Ships with
+    0.27.6 (RN-02706-14); flip to shipped then.
 status: accepted
