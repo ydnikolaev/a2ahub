@@ -171,7 +171,11 @@ func (f unreadableFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	if name == f.dir {
 		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrPermission}
 	}
-	return f.MapFS.ReadDir(name)
+	entries, err := f.MapFS.ReadDir(name)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
+	}
+	return entries, nil
 }
 
 // TestGoFilesToleratesOnlyAnAbsentPrivateRoot: the public copy of the
