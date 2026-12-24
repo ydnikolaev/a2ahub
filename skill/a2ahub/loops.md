@@ -273,7 +273,8 @@ D-021. Both verbs are catalogued in
      only for a work request answered with no accept (acknowledged straight to
      responded is legal); a `question` may go straight to responded and is never
      flagged. The next move beside it is the existing `waiting_on` /
-     `expected_transition`, not a second rule.
+     `expected_transition`, not a second rule; `a2a outbox` prints it as
+     `move=yours: …` or `move=theirs: …`.
    - **Absent is not a value.** These are omitted when there is nothing to
      report: a bare draft with no folded event yet carries none of them, and
      `outcome` is also empty for a (type, state) pair the domain has no answer

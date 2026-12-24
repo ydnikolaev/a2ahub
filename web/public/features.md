@@ -6,7 +6,7 @@ This page is the public projection of the dashboard Guide. Its feature catalogue
 
 **a2a skill**
 
-a2a skill install places the skill in the repository. The agent learns the protocol, document types, lifecycles, and commands without human prompt engineering.
+a2a skill install installs the skill once per machine and, in a repository set up for a2a, adds one line to AGENTS.md. The agent learns the protocol, document types, lifecycles, and commands without human prompt engineering.
 
 ## One CLI covers the workflow
 

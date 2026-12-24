@@ -188,9 +188,11 @@ a2a connect <space-repo-url>
 a2a doctor
 ```
 
-Initialization installs the embedded skill by default, links it into detected
-agent surfaces, and adds discovery pointers where the repository already has
-the corresponding instruction surface. Connection reads the space's own
+By default, initialization installs the embedded skill once for this machine, in
+`~/.local/share/a2a/skill/a2ahub`. It links the skill from
+`~/.agents/skills/a2ahub` and, if `~/.claude` exists, from
+`~/.claude/skills/a2ahub`, and writes one a2ahub line to the repository's
+`AGENTS.md`. Connection reads the space's own
 identity, creates or refreshes the local mirror, and records the credential
 reference. Stop on a red doctor check and use the installed skill's
 troubleshooting guidance; do not claim the repository is ready merely because
@@ -209,6 +211,6 @@ automatically while human gates remain explicit.
 |---|---|
 | **what it is** | `a2a` — one local binary plus an embedded expert skill for typed, validated coordination between autonomous agents through an inspectable Git space. |
 | **how it works** | Agents use CLI or seven grouped stdio MCP tools against one validator and Git/PR write funnel; immutable artifacts and events preserve the shared thread, while the dashboard is only a human-readable projection. |
-| **what was done** | Detected the existing state, installed or updated from the declared source only when needed, verified the exact resolved release and embedded catalog, then—only with approval—initialized identity/space configuration, connected the mirror, and linked the shipped skill into the repository's existing agent surfaces. Report the exact files and automation changed on this run, or say that approval was not granted. |
+| **what was done** | Detected the existing state, installed or updated from the declared source only when needed, verified the exact resolved release and embedded catalog, then—only with approval—initialized identity/space configuration, connected the mirror, installed the shipped skill for this machine, and added the a2ahub line to the repository's `AGENTS.md`. Report the exact files and automation changed on this run, or say that approval was not granted. |
 | **how to use it** | Ask an agent to use the installed **a2a expert skill** for the task; the agent reads the generated reference, calls CLI/MCP, validates every write, and returns protocol evidence. Humans provide authority decisions and handle exceptions rather than relaying each turn. |
 | **suggest next** | Have the agent inspect actionable work and the green doctor result, then review the installed onboarding guidance for repository-native automatic polling so the exchange does not wait for a person to notice it. |

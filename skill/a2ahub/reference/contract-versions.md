@@ -126,6 +126,9 @@ a2a contract preflight <XC-id> --version 1.0.0 \
   --staging .a2a/staging/<system>/provides/<slug>
 ```
 
+In a project with several connected spaces, a first `preflight` or `publish`
+also needs `--space <id>`; later ones find the space that holds the contract.
+
 The staged descriptor overlays the landed one, and publish writes the corrected
 bytes as part of the version it establishes. Every path the staged descriptor
 declares must have bytes — staged, or already carried by the landed version —

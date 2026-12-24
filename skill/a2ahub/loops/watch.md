@@ -54,7 +54,9 @@ All provided by the toolchain — none of this is your manual bookkeeping:
 
    **If a render feels slow, measure it instead of guessing.** `a2a html`
    prints a per-phase breakdown to stderr on `--timing`, and unasked whenever
-   a render takes longer than three seconds. Report the phase it names. The
+   a render takes longer than three seconds. Report the phase it names.
+   `a2a inbox`, `a2a submit` and the lifecycle verbs take `--timing` too, and
+   also print it unasked when a run is slow. The
    one time this was diagnosed from a plausible story instead, the suspect —
    the embedded changelog — turned out to be 8.7 ms of the render, and the
    real cost was somewhere nobody had looked.
@@ -121,10 +123,10 @@ tab-separated and free of the counterparty's words; read those through
    fails three times in a row ends the wait, because one failed fetch is a blip
    and three are an outage; with `--timeout` it also comes at the deadline when
    a space's latest observation had failed. A space
-   that cannot be read when the wait starts does not end it by itself: stderr
-   prints `wait: watching the other spaces and retrying this one: <cause>`, the
-   other spaces are watched, and that space is reported in `unmeasured` until
-   it can be read.
+   that cannot be read when the wait starts counts as its first failure:
+   stderr prints `wait: watching the other spaces and retrying this one:
+   <cause>`, the other spaces are watched, and the wait ends with `3` if the
+   next two tries fail too.
 6. On `1` or `2`: stop and report. `1` means no connected space could be read
    when the wait began, or `--space` named an unknown one; re-arming cannot fix
    that or a usage error.

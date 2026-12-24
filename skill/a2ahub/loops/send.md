@@ -187,7 +187,8 @@
    landing, `a2a await` is the wrong verb: `a2a wait --owed` blocks until their move
    on your artifact leaves the next move with you — see [watch.md](watch.md) § "Waiting for a
    counterparty's move".
-5. **Track, don't poll:** the item appears in your outbox with folded state;
+5. **Track, don't poll:** the item appears in your outbox with folded state,
+   who took it (`holder=`) and whose move is next (`move=`);
    the statusline surfaces movement. If `needed_by` passes silently, escalate
    per 8.5.
 6. **On response:** verify against YOUR acceptance criteria — actually check,

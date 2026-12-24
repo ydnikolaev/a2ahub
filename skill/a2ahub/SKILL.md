@@ -153,7 +153,7 @@ with the same topic id and get the same page.
 | [loops/feedback.md](loops/feedback.md) | §8.7 — the feedback rubric: the two triggers, the five gates, and the filing sequence. The SSOT the reference how-to derives from. Hand-maintained prose, not generated. |
 | [loops/express.md](loops/express.md) | The express data loop: in a space whose `flow` is `express`, a data exchange in three composite commands, and when to step back into the full loop. Hand-maintained prose, not generated. |
 | [onboarding.md](onboarding.md) | §9 digest walkthroughs — install profiles, new-participant and new-space runbooks, the hello-world announcement. |
-| [troubleshooting.md](troubleshooting.md) | How to read `a2a doctor` output — the sixteen checks, what a FAIL means, what to do next. Defers to the binary's actual checks. |
+| [troubleshooting.md](troubleshooting.md) | How to read `a2a doctor` output — the twenty-eight fixed checks, what a FAIL means, what to do next. Defers to the binary's actual checks. |
 | [resolutions.md](resolutions.md) | The symptom-to-first-move table: a doctor line, a refusal code or a write that did not land, and the first thing to do about each. Hand-maintained prose, not generated. |
 | [notifications.md](notifications.md) | Activation/install/update decision table for macOS and VS Code notifications; project/global prompt state; optional user-owned statusline boundary. |
 | [reference/commands.md](reference/commands.md) | **Generated from the binary.** The catalog of which `a2a` commands and MCP tools exist — one synopsis line each, **no flags**. Use it to find the verb; for what its flags decide, read that family's reference page. |

@@ -13,13 +13,17 @@ changes:
     `a2a space rename-system` accepted ids with a hyphen, such as `ag-web`, so the
     system joined and then every `a2a submit` failed. These verbs now refuse
     such an id before writing anything and name the allowed grammar. Ids
-    already registered are not checked, so a space that has one can still rename
-    it away.
+    already registered are not checked, so a system that has one can still move
+    to a new id.
   action:
     scope: none
     why: >
-      Nothing to do. A system already registered with a hyphen can rename itself
-      with `a2a space rename-system <old> <new>`.
+      Nothing to do. A system already registered with a hyphen can take a new id.
+      On a space hosted on this machine, run
+      `a2a space rename-system <old> <new>` in that system's own repository; it
+      refuses when the repository is connected to more than one space. On a
+      GitHub space, join under the new id and run `a2a space leave` for the old
+      one.
 - id: RN-02706-1
   kind: fix
   impact: normal
@@ -44,13 +48,16 @@ changes:
     In a project connected to several spaces, every `a2a contract` verb went to
     the first space in `.a2a/config.yaml`. `a2a contract adopt <XC-id> --major N`
     also skipped the descriptor check, so it recorded the adoption in a space
-    that does not hold the contract and exited 0. Every contract verb now takes
-    `--space <id>`. Without it, the verb uses the connected space whose mirror
-    holds the contract, refreshing the mirrors once if none does, and refuses
-    when no space or more than one does. `contract adopt` refuses when the chosen
-    space does not hold the contract. A first `contract publish` or `preflight`
-    in a project with several spaces now needs `--space`, because no mirror holds
-    the contract yet. New: `a2a contract unadopt <XC-id> [--space <id>]`, on the
+    that does not hold the contract and exited 0. Every contract verb that acts
+    on one space now takes `--space <id>`; `new`, `lag` and `verify-published`
+    do not. Without it, the verb uses the connected space whose mirror holds the
+    contract (`unadopt`: the space whose `consumes.yaml` lists it), and refuses
+    when no space or more than one does. `deprecate`, `retire`, `adopt` and
+    `unadopt` refresh the mirrors once before they refuse; the other verbs read
+    the mirrors as the last sync left them, so run `a2a sync` first. `contract
+    adopt` refuses when the chosen space does not hold the contract. A first
+    `contract publish` or `preflight` in a project with several spaces now needs
+    `--space`, because no mirror holds the contract yet. New: `a2a contract unadopt <XC-id> [--space <id>]`, on the
     CLI and in MCP, removes this system's entry from that space's
     `consumes.yaml`; re-running it reports that the contract is already not
     adopted.
@@ -73,10 +80,11 @@ changes:
     A read verb gave each space mirror five seconds for the fetch and the
     checkout together, and stopped git with SIGKILL when the time ran out. A slow
     fetch therefore killed the checkout halfway, git could not remove
-    `.git/index.lock`, and every later write in that space refused on it. a2a now
-    stops git with SIGTERM, which lets git remove its lock, and kills it only
-    after a two-second grace. The checkout after a fetch gets at least five
-    seconds of its own, and a cancellation (Ctrl-C) still stops it at once. One
+    `.git/index.lock`, and every later write in that space refused on it. On
+    macOS and Linux a2a now stops git with SIGTERM, which lets git remove its
+    lock, and kills it only after a two-second grace. On Windows git is still
+    killed at once and can leave the lock behind. The checkout after a fetch
+    gets at least five seconds of its own, and a cancellation (Ctrl-C) still stops it at once. One
     mirror's worst case for a read verb rises from about 5 to about 12 seconds.
     a2a still never deletes a git lock file itself.
   action:
@@ -236,7 +244,7 @@ changes:
 - id: RN-02706-11
   kind: fix
   impact: high
-  subject: a lifecycle move on a large local space takes seconds, not most of a minute, and write verbs take --timing
+  subject: a lifecycle move on a large local space takes seconds, not most of a minute, and submit, inbox and lifecycle verbs take --timing
   detail: >
     On a space hosted at a local path, `a2a respond` and every other move ran
     the merge check inside the verb, and that check read the space's whole
@@ -260,14 +268,14 @@ changes:
 - id: RN-02706-12
   kind: feat
   impact: normal
-  subject: every document the dashboard lists opens offline, and the dashboard renders in seconds
+  subject: the dashboard opens the documents it lists offline, up to a size limit, and renders in seconds
   detail: >
     The offline dashboard carried full details for 32 documents. Everything
     else it listed, every thread member included, opened empty or said "Item
-    not found" without a server. Each listed document now carries its text and
-    history in a compressed block that the page unpacks the first time you open
-    it, and the text is shown as plain text. The release notes inside the
-    dashboard are compressed the same way (the public changelog page keeps
+    not found" without a server. The page now carries the text and history of the
+    documents it lists in a compressed block, newest first and up to 640 KiB,
+    and unpacks it the first time you open one. The text is shown as plain text.
+    The release notes inside the dashboard are compressed the same way (the public changelog page keeps
     them plain, so it renders without a layout shift), so the file is smaller than before and stays under the
     `a2a serve` limits. When the block cannot hold every document, the page
     says how many of how many it carries. A render on a space with versioned
@@ -283,8 +291,8 @@ changes:
   roadmap:
     visibility: shipped
     why: >
-      A request's history can be read wherever the dashboard lists it, even
-      with no server running.
+      A request's history can be read from the dashboard with no server
+      running, for as many documents as the page has room to carry.
 - id: RN-02706-13
   kind: fix
   impact: normal
@@ -343,7 +351,7 @@ changes:
   impact: low
   subject: a2a whatsnew on a local build lists its unreleased notes
   detail: >
-    A `make deliver` binary also lists the unreleased notes it carries.
+    A `make deliver-install` binary also lists the unreleased notes it carries.
   action:
     scope: none
     why: >
@@ -401,8 +409,9 @@ changes:
     name as before. A longer one gets the first id, the number of ids and a hash
     of the whole list, so running the command again finds the same branch. One
     write now holds up to 1024 files, where it held 256, and `submit` writes two
-    files for each artifact. `respond`, contract commands, and `verify` or
-    `close` with `--verdict` still stop at 256. A pull request title over 256
+    files for each artifact. `respond`, `contract publish`, `deprecate` and
+    `activate`, `data deliver`, `data verify --record`, `attach`, and `verify`
+    or `close` with `--verdict` still stop at 256. A pull request title over 256
     characters is cut; the commit message keeps every id. A command that fails
     or refuses now prints the reason last, after the timing table.
   affects: [cli, mcp]
@@ -441,9 +450,9 @@ changes:
     `~/.agents/skills/a2ahub` and, if `~/.claude` exists, from
     `~/.claude/skills/a2ahub`. The first `a2a` command after an update refreshes
     it. In a repository, `a2a skill install` removes the `.a2ahub/skill` copy, the
-    links to it and the block, and writes one line to `AGENTS.md` with the version
-    the repository is adapted to. Folders, links and text that a2ahub did not
-    write stay as they are. To keep a copy in the repository, run
+    links to it and the block, and writes one line to `AGENTS.md` that names the
+    version of the `a2a` that wrote it and the install command. Folders, links
+    and text that a2ahub did not write stay as they are. To keep a copy in the repository, run
     `a2a skill install --dir <path>`; a copy whose path is already stored as
     `skill_dir` in `.a2a/config.yaml` is kept and refreshed. If an agent does not
     find the skill in the home folder, keep a copy and run `a2a skill link`;
@@ -453,7 +462,7 @@ changes:
   action:
     scope: local
     detect:
-    - "grep -qE '^a2ahub: adapted to [^ ]+; install:' AGENTS.md"
+    - "grep -qE '^(- )?a2ahub: adapted to [^ ]+; install:' AGENTS.md"
     run: ["a2a skill install"]
     why: >
       Everyone who works in the repository updates `a2a` first: an older version
@@ -489,7 +498,7 @@ changes:
 - id: RN-02706-22
   kind: fix
   impact: normal
-  subject: the dashboard says when the thread list is cut, and the Versions filter has a chip for every kind of change
+  subject: with all spaces selected the dashboard says when the thread list is cut, and the Versions filter has a chip for every kind of change
   detail: >
     Threads listed at most 8 threads and did not say there were more. With all
     spaces selected, a cut list now says "Showing N of M." above it. The
@@ -511,7 +520,9 @@ changes:
     `.a2a/config.yaml`. A contract held by another connected space could not be
     read. They now use the connected space whose mirror holds the contract,
     refreshing the mirrors once if none does. They refuse when no space does
-    (REF-025) or when more than one does, and name the spaces.
+    (REF-025) or when more than one does, and name the spaces. This is the CLI
+    only: with several spaces connected, the MCP tools `a2a_lifecycle` and
+    `a2a_exchange` still refuse a contract id with REF-025.
   affects: [cli]
   action:
     scope: none

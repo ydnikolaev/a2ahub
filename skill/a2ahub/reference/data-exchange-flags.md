@@ -24,6 +24,7 @@
 | `pack` | `--supersedes <DP-id>` | no | The prior attempt this one replaces. **This is the only place supersession is set** — it is baked into the manifest here. |
 | `pack` | `--max-attempts <n>` | no (default `0` = no ceiling) | An escalation guard. When set, packing an attempt whose number exceeds `n` is refused with *"escalate rather than retry"* instead of minting attempt N+1. Use it when a loop could otherwise retry forever; leave it unset and nothing is ever refused on this ground. |
 | `pack` | `--json` | no | Machine-readable result, including `staging_root`. |
+| `pack`, `request`, `fetch`, `verify` | `--space <id>` | only when several connected spaces hold the contract or package | Which connected space to use. Without it, `pack` and `request` take the space that publishes the contract, and `fetch` and `verify` the one that holds the package. `deliver` has no such flag. |
 | `deliver` | `<staging-root>` (positional) | yes | The path `pack` printed. Do not reconstruct it from the package id. |
 | `deliver` | `--fulfills <XW-id>` | yes | The request this delivery answers. Required here even if `pack` also received it. |
 | `deliver` | `--expect-pack <digest>` | no | Binds this call to the exact `aggregate_digest` `pack` printed; refuses if the staged manifest changed underneath you. |
