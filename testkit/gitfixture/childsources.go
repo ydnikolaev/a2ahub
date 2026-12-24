@@ -20,6 +20,7 @@ package gitfixture
 // declares the sources exactly when it uses them.
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -38,9 +39,15 @@ import (
 // package outside these roots becomes an input.
 var sourceRoots = []string{"cmd", "internal", "releasenotes", "schemas", "skill", "space-template", "testkit"}
 
+// privateGoRoots are the Go roots the public copy of this repository does not
+// carry: publishing strips what scripts/lib/strip-set.txt lists, docs/ among
+// it. Only these roots may be absent; a missing root outside this list is an
+// error, so that a renamed directory cannot shrink a scan in silence.
+var privateGoRoots = []string{"docs/runbooks"}
+
 // goRoots are the directories that hold the module's Go files: the source
-// roots, and the two that hold programs outside the binary.
-var goRoots = slices.Concat(sourceRoots, []string{"docs/runbooks", "scripts"})
+// roots, and those that hold programs outside the binary.
+var goRoots = slices.Concat(sourceRoots, privateGoRoots, []string{"scripts"})
 
 // moduleFiles pin the third-party half of the build.
 var moduleFiles = []string{"go.mod", "go.sum"}
@@ -117,6 +124,12 @@ func GoFiles(root string) ([]string, error) {
 func goFiles(module fs.FS, dirs []string) ([]string, error) {
 	var found []string
 	for _, dir := range dirs {
+		if slices.Contains(privateGoRoots, dir) {
+			// Any other stat error is left for the walk below to return.
+			if _, err := fs.Stat(module, dir); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+		}
 		err := fs.WalkDir(module, dir, func(name string, entry fs.DirEntry, err error) error {
 			switch {
 			case err != nil:

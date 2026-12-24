@@ -161,6 +161,64 @@ func TestOpenSourcesRefusesAMissingRoot(t *testing.T) {
 	}
 }
 
+// unreadableFS refuses to list one directory.
+type unreadableFS struct {
+	fstest.MapFS
+	dir string
+}
+
+func (f unreadableFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == f.dir {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrPermission}
+	}
+	entries, err := f.MapFS.ReadDir(name)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
+	}
+	return entries, nil
+}
+
+// TestGoFilesToleratesOnlyAnAbsentPrivateRoot: the public copy of the
+// repository has no docs/runbooks, so that root alone may be absent. Every
+// other failure to walk a root is an error.
+func TestGoFilesToleratesOnlyAnAbsentPrivateRoot(t *testing.T) {
+	t.Parallel()
+
+	const private = "docs/runbooks"
+	for _, tc := range []struct {
+		name, absent, unreadable string
+		want                     error
+	}{
+		{name: "private root present and walked"},
+		{name: "private root absent", absent: private},
+		{name: "private root unreadable", unreadable: private, want: fs.ErrPermission},
+		{name: "cmd absent", absent: "cmd", want: fs.ErrNotExist},
+		{name: "internal absent", absent: "internal", want: fs.ErrNotExist},
+		{name: "scripts absent", absent: "scripts", want: fs.ErrNotExist},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			module := fstest.MapFS{}
+			var want []string
+			for _, root := range goRoots {
+				if root == tc.absent {
+					continue
+				}
+				module[root+"/a.go"] = &fstest.MapFile{}
+				want = append(want, root+"/a.go")
+			}
+			got, err := goFiles(unreadableFS{MapFS: module, dir: tc.unreadable}, goRoots)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("goFiles error = %v, want %v", err, tc.want)
+			}
+			if tc.want == nil && !slices.Equal(got, want) {
+				t.Errorf("goFiles = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // undeclared returns the package directories of names whose test files start
 // the go command and never call DeclareSources, and how many start it at all.
 func undeclared(module fs.FS, names []string) (missing []string, spawning int, err error) {
