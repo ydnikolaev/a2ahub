@@ -26,6 +26,11 @@ jobs:
   goreleaser:
     # timeout-minutes: measured basis in scripts/lib/job-timeouts.tsv (P13 AC3).
     timeout-minutes: 11
+    # NOTHING IS PUBLISHED UNTIL THE macOS COMPANION IS BUILT. goreleaser
+    # creates the public Release, so it waits: with no hosted macOS runner, or
+    # a failed build, there is no Release, and re-running the failed jobs of
+    # this run carries on. `make workflow-lint` holds the order.
+    needs: macos-notifier
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -97,8 +102,11 @@ jobs:
   macos-notifier:
     # timeout-minutes: measured basis in scripts/lib/job-timeouts.tsv (P13 AC3).
     timeout-minutes: 5
-    needs: goreleaser
     runs-on: macos-15
+    # Runs before there is a Release and never writes one; the zip leaves as a
+    # workflow artifact and the cohort job attaches it.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -110,14 +118,14 @@ jobs:
           swift --version
           VERSION="${VERSION#v}" integrations/macos-notifier/scripts/package-release.sh
 
-      - name: Upload macOS companion
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          gh release upload "$GITHUB_REF_NAME" \
-            "integrations/macos-notifier/dist/a2a-notifier-${version}.zip" \
-            --repo "$GITHUB_REPOSITORY" --clobber
+      # overwrite: a second attempt of this job replaces the first one's artifact.
+      - name: Keep the macOS companion for the Release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a2a-notifier
+          path: integrations/macos-notifier/dist/a2a-notifier-*.zip
+          if-no-files-found: error
+          overwrite: true
 
   vscode-notifier:
     # timeout-minutes: measured basis in scripts/lib/job-timeouts.tsv (P13 AC3).
@@ -158,6 +166,24 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      # The companion joins the Release HERE, not in the goreleaser job: a step
+      # failing there after the Release exists cannot be re-run, because
+      # goreleaser refuses to upload assets the Release already has. Outside
+      # the checkout, so the download below meets an empty dist/.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: a2a-notifier
+          path: ${{ runner.temp }}/a2a-notifier
+
+      - name: Upload macOS companion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release upload "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/a2a-notifier/a2a-notifier-${version}.zip" \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Assemble and sign the coordinated release cohort
         env:
