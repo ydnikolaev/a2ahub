@@ -171,6 +171,10 @@ PUBLIC_VALIDATOR_FILES=(
   scripts/ci-skill-drift.sh
   scripts/ci-usage-report.sh
   scripts/check-runner-economics.sh
+  # PUBLIC because the public Makefile's workflow-lint runs it and every input
+  # ships; its teeth ship with it.
+  scripts/check-release-order.sh
+  scripts/tests/check_release_order_test.sh
   scripts/check-frozen-allowlist.sh
   scripts/ci-parity.sh
   scripts/ci-parity-docker.sh

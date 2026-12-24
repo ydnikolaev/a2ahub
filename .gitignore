@@ -110,6 +110,7 @@ scripts/*
 !scripts/ci-skill-drift.sh
 !scripts/ci-usage-report.sh
 !scripts/check-runner-economics.sh
+!scripts/check-release-order.sh
 !scripts/feedback-intake-policy.sh
 # The four PRIVATE harness gates. They are REPO_GATES members that run in
 # `make ceiling-check`, and until 2026-08-13 none of them was tracked ANYWHERE —
@@ -210,6 +211,7 @@ scripts/tests/*
 !scripts/tests/check_plugin_manifests_test.sh
 !scripts/tests/build_mcpb_test.sh
 !scripts/tests/check_mcp_publish_preconditions_test.sh
+!scripts/tests/check_release_order_test.sh
 !scripts/tests/ci_parity_entrypoint_excludes_test.sh
 !scripts/tests/check_map_scripts_boundary_test.sh
 !scripts/tests/web_tree_prepare_test.sh

@@ -273,7 +273,7 @@ runner-economics-check: ## No job runs an expensive runner ungated, and no job's
 #   .github/workflows/**
 #   go.mod
 #   scripts/**
-workflow-lint: ## Every GitHub Action `uses:` must be SHA-pinned (defeats tag-hijack; dependabot still bumps the pins), no workflow pins a Go toolchain go.mod does not name, and a script a workflow RUNS by bare path is executable.
+workflow-lint: ## Every GitHub Action `uses:` must be SHA-pinned (defeats tag-hijack; dependabot still bumps the pins), no workflow pins a Go toolchain go.mod does not name, a script a workflow RUNS by bare path is executable, and no release job publishes before the macOS build.
 	@bad=$$(grep -rnE 'uses: +[^ ]+@' .github/workflows 2>/dev/null | grep -vE '@[0-9a-f]{40}([ "#]|$$)' | grep -v 'uses: \./' || true); \
 	if [ -n "$$bad" ]; then echo "workflow-lint: FAIL — unpinned action(s), pin to a full 40-hex SHA (# vX.Y.Z):"; echo "$$bad"; exit 1; fi; \
 	echo "workflow-lint: all actions SHA-pinned."
@@ -300,7 +300,7 @@ workflow-lint: ## Every GitHub Action `uses:` must be SHA-pinned (defeats tag-hi
 	    done); \
 	if [ -n "$$nx" ]; then echo "workflow-lint: FAIL — a workflow runs these tracked scripts by bare path, but they are not executable (100755). A bare-path call exits 126 on the runner:"; echo "$$nx"; exit 1; fi; \
 	echo "workflow-lint: every script a workflow runs by bare path is executable."
-
+	@bash scripts/check-release-order.sh
 	@grep -Eq '^  actions: read$$' .github/workflows/codeql.yml || { echo "workflow-lint: FAIL — CodeQL needs actions: read with restrictive workflow permissions"; exit 1; }
 	@# A space repo has no go.mod, so the two REUSABLE workflows name the Go
 	@# toolchain explicitly (`go-version: "X.Y.Z"`) while every repo-local job
