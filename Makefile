@@ -77,6 +77,11 @@ E2E_DIR := web
 # serves, from the scripts and sources web/scripts/generate-content.mjs reads. Space-separated git glob pathspecs;
 # `export` is what makes it reach scripts/kit/e2e.sh. Wider is safe, narrower is a missed rerun.
 export KIT_E2E_INPUTS := go.mod go.sum cmd/** internal/** schemas/** skill/** space-template/** releasenotes/** ui/** SECURITY.md scripts/install.sh web/astro.config.mjs web/package.json web/package-lock.json web/playwright.config.mjs web/content/** web/design-source/** web/public/** web/scripts/** web/src/** web/tests/**
+# The hang limit of one package's test binary in the kit's Go goals (kit-go-test, `make test`,
+# kit-go-test-flaky): a hang guard, not a speed budget. Go's default is 10 minutes and internal/e2e took
+# 423 to 505 s of them on a loaded host (2026-12-25). Same value as GO_TEST_HANG_LIMIT in scripts/verify.sh.
+# A caller's KIT_GO_TEST_FLAGS replaces the whole value. In the flaky goal it covers all COUNT runs together.
+export KIT_GO_TEST_FLAGS ?= -timeout=60m
 # The ship gate, the second of the six steps in docs/runbooks/release.md: `make check-release` runs `check` plus these.
 KIT_CRITICAL += release-check
 # Records, not calls (standards/make.md §1 Renames): a goal name these paths hold is history and stays as written. Shipped
