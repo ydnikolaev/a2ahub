@@ -16,6 +16,13 @@ TOOLS_BIN="$ROOT/.a2a/tools/bin"
 # devkit's (~/.devkit/cache/go-build) and scripts/kit/cache-trim.sh bounds it.
 MAX_LINT_CACHE_KIB=$((1024 * 1024))
 TELEMETRY_LIMIT=2000
+# THE HANG LIMIT of one package's test binary (`go test -timeout`). It bounds a
+# hang and is not a speed budget: on a loaded host wall time is several times the
+# quiet one. Measured 2026-12-24/25 (load 35-195 on 14 cores, one code state):
+# the logic tier took 746 s, then was cut at 1200 s with its tests still passing;
+# internal/e2e took 265-505 s against Go's 600 s default. The live tier keeps its
+# own 210m.
+GO_TEST_HANG_LIMIT=60m
 
 # ONE VOCABULARY FOR "I COULD NOT MEASURE THIS", not a second spelling.
 #
@@ -742,7 +749,9 @@ build_cli() {
 }
 
 run_go_tests() {
-  go test ./... -race -covermode=atomic -coverprofile=coverage.out
+  # -timeout goes BEFORE the package: internal/lane takes the line's last
+  # non-flag word as the tree it reads.
+  go test -timeout "$GO_TEST_HANG_LIMIT" ./... -race -covermode=atomic -coverprofile=coverage.out
 }
 
 # scoped_test_args fills SCOPED_ARGS with the flags run_scoped_tests passes.
@@ -768,7 +777,8 @@ scoped_test_args() {
 run_scoped_tests() {
   local SCOPED_ARGS
   scoped_test_args
-  go test "${SCOPED_PACKAGES[@]}" "${SCOPED_ARGS[@]}"
+  # A -timeout among the flags after the limit would win: go takes the last one.
+  go test "${SCOPED_PACKAGES[@]}" -timeout "$GO_TEST_HANG_LIMIT" "${SCOPED_ARGS[@]}"
 }
 
 validate_scoped_packages() {
@@ -861,11 +871,9 @@ run_logic_tests() {
   # marker is emitted and thrown away, and the release gate reds with no
   # explanation an operator could act on.
   #
-  # The timeout is sized from the measured full matrix (~5m for 30 judged
-  # rows, each spawning real `a2a` subprocesses over real git), with room for
-  # a slower machine. It is a CEILING against a hang, not a budget: if this
-  # lane ever legitimately approaches it, the answer is to make the tier
-  # faster, not to raise the number again.
+  # The timeout is GO_TEST_HANG_LIMIT, a CEILING against a hang and not a budget
+  # (the matrix is ~5m on a quiet host and several times that on a loaded one).
+  # A slow tier is answered by making it faster, never by this number.
   # -skip, NOT a four-name -run allowlist, and the difference was 22 tests.
   #
   # Until 2026-08-29 this line named four tests explicitly. NINE test files in
@@ -910,7 +918,7 @@ run_logic_tests() {
   # No -count flag: see run_live_tests; a fresh A2A_LIVE_E2E_FRESH_RUN keeps the cache from answering.
   export A2A_LIVE_E2E_FRESH_RUN="$$-$(date +%s)"
   # shellcheck disable=SC2086 # empty when unset: two words or none, on purpose
-  go test ./internal/livee2e/... -tags=livee2e -race -v -skip '^TestLiveMatrix$' -timeout 20m ${HEAVY_RUN_CORES:+-parallel "$HEAVY_RUN_CORES"} | tee "$log" || rc=$?
+  go test ./internal/livee2e/... -tags=livee2e -race -v -skip '^TestLiveMatrix$' -timeout "$GO_TEST_HANG_LIMIT" ${HEAVY_RUN_CORES:+-parallel "$HEAVY_RUN_CORES"} | tee "$log" || rc=$?
   logic_stage_rows "$log"
   rm -f "$log"
   return "$rc"
@@ -978,6 +986,70 @@ phase_is_dispatchable() {
     build-cli|gofmt|vet|golangci-lint|go-test|coverage-policy|logic-e2e|harness-teeth|live-e2e|go-test-scoped:*) return 0 ;;
   esac
   grep -qE "^$1:" "$ROOT/Makefile"
+}
+
+# go_test_lines_without_timeout FILE prints `<line>: <text>` for every `go test`
+# command in FILE that names no -timeout. A comment or a quoted message that only
+# mentions `go test` is not a command; a `$(go test` inside quotes is one.
+go_test_lines_without_timeout() {
+  awk '
+    /^[[:space:]]*#/ { next }
+    {
+      code = $0
+      gsub(/"(\\.|[^"\\])*"|\047[^\047]*\047/, "\"\"", code)
+      sub(/[[:space:]]#.*$/, "", code)
+      if ($0 ~ /\$\(go test/) code = $0
+      if (code !~ /(^|[[:space:];&|(])go test([[:space:];&|)]|$)/) next
+      if (code ~ /(^|[[:space:]])-timeout([[:space:]=]|$)/) next
+      printf "%d: %s\n", NR, $0
+    }' "$1"
+}
+
+# NO `go test` HERE RUNS ON GO'S 10-MINUTE DEFAULT, and each tier passes the one
+# hang limit to the binary it starts.
+teeth_go_test_hang_limit() {
+  local dir="$1" found lines gt='go test' run_output tier
+  mkdir -p "$dir/bin" "$dir/work" "$dir/vroot"
+
+  printf '%s\n' \
+    "$gt ./..." \
+    "  $gt \"\$pkg\" -race" \
+    "run_phase x $gt ./a -race  # -timeout only in a comment" \
+    "out=\"\$($gt ./...)\"" \
+    "$gt ./... -timeout \"\$LIMIT\"" \
+    "$gt ./... -timeout=5m | tee log" \
+    "echo \"iterate with: $gt ./x\"" \
+    "# $gt ./..." \
+    'go vet ./...' >"$dir/fixture.sh"
+  found="$(go_test_lines_without_timeout "$dir/fixture.sh")"
+  lines="$(awk -F: '{printf "%s ", $1}' <<<"$found")"
+  if [ "$lines" != "1 2 3 4 " ]; then
+    echo "verify --teeth: FAIL — a go test line with no -timeout must be refused, lines 1-4 of the fixture and no other; got [$lines]:" >&2
+    echo "$found" >&2
+    return 1
+  fi
+  found="$(go_test_lines_without_timeout "$ROOT/scripts/verify.sh")"
+  if [ -n "$found" ]; then
+    echo "verify --teeth: FAIL — these go test lines of scripts/verify.sh name no -timeout, so they run on Go's 10-minute default; pass \$GO_TEST_HANG_LIMIT:" >&2
+    echo "$found" >&2
+    return 1
+  fi
+
+  printf '#!/bin/sh\necho "$*"\n' >"$dir/bin/go"
+  chmod +x "$dir/bin/go"
+  : >"$dir/work/go.mod"
+  for tier in run_go_tests run_scoped_tests run_logic_tests; do
+    run_output="$(cd "$dir/work" && PATH="$dir/bin:$PATH" VERIFY_ROOT="$dir/vroot" MODE=teeth RUN_TREE="" \
+      SCOPED_PACKAGES=(./x) && "$tier")"
+    case " $run_output " in
+      *" -timeout 60m "*) ;;
+      *)
+        echo "verify --teeth: FAIL — $tier must start go test with -timeout 60m; it started: $run_output" >&2
+        return 1
+        ;;
+    esac
+  done
+  echo "verify --teeth: every go test line names its -timeout, and the coverage, scoped and logic tiers start it with the 60m hang limit."
 }
 
 run_teeth() {
@@ -1736,6 +1808,8 @@ run_teeth() {
   fi
   echo "verify --teeth: scoped knobs leave the default argv unchanged and refuse an unknown tag; stage and spawn rows land in stages.jsonl and never telemetry.jsonl; both sinks are trimmed; the logic tier's exit code survives its capture."
 
+  teeth_go_test_hang_limit "$tmp/hang-limit" || return 1
+
   echo "verify --teeth: owned root accepted by construction; symlink and foreign residue refused; scoped tests reject stale binaries; target preserved; red status recorded and returned; lane strict mode refuses an empty or misspelled input and stays out of the way of a clean-tree default; a derived phase the runner cannot execute is refused by name rather than dropped, every repo gate is dispatchable so that refusal cannot fire on a working one, and the ship tier is both derived and deferred."
 }
 
@@ -1830,7 +1904,7 @@ run_derived_phase() {
       ;;
     go-test-scoped:*)
       pkg="${1#go-test-scoped:}"
-      run_phase "go-test-scoped $pkg" go test "$pkg" -race
+      run_phase "go-test-scoped $pkg" go test "$pkg" -race -timeout "$GO_TEST_HANG_LIMIT"
       ;;
     *)
       # Everything else is a Makefile target: the REPO_GATES entries and the
