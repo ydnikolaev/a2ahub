@@ -120,9 +120,52 @@ flakyprobe/NeverFlakes
 ' "$out" >&2; fail=1
   fi
 
+  # (d) a package cut off by the timeout sampled nothing: UNMEASURED, naming the
+  # package and keeping the panic line. The list still holds NeverFlakes, so this
+  # also pins that a cut-off run never reads as "that entry passed every run".
+  cat >"$d/flaky/flaky_test.go" <<'EOF'
+package flaky
+
+import (
+	"testing"
+	"time"
+)
+
+func TestOutlives(t *testing.T) { time.Sleep(10 * time.Second) }
+EOF
+  out="$(cd "$d" && FLAKY_PKGS=./... FLAKY_COUNT=2 FLAKY_TIMEOUT=1s ROOT="$d" bash "$ROOT/scripts/check-flaky-tests.sh" 2>&1)"; rc=$?
+  if [ "$rc" -ne 3 ] || ! grep -q "cut off by the 1s timeout: flakyprobe/flaky" <<<"$out" || ! grep -q "^panic: test timed out after" <<<"$out"; then
+    echo "check-flaky-tests --teeth: FAIL — a timed-out package must be UNMEASURED, named, with its panic line; rc=$rc" >&2
+    printf '%s
+' "$out" >&2; fail=1
+  fi
+
+  # (e) the other direction: a non-zero exit with no named test and no timeout
+  # keeps its evidence and does not claim a cut-off.
+  cat >"$d/flaky/flaky_test.go" <<'EOF'
+package flaky
+
+import (
+	"fmt"
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	fmt.Println("setup gave up")
+	os.Exit(1)
+}
+EOF
+  out="$(cd "$d" && FLAKY_PKGS=./... FLAKY_COUNT=2 ROOT="$d" bash "$ROOT/scripts/check-flaky-tests.sh" 2>&1)"; rc=$?
+  if [ "$rc" -ne 3 ] || ! grep -q "^FAIL.*flakyprobe/flaky" <<<"$out" || grep -q "cut off" <<<"$out"; then
+    echo "check-flaky-tests --teeth: FAIL — an unnamed failure must be UNMEASURED with its FAIL line and no timeout claim; rc=$rc" >&2
+    printf '%s
+' "$out" >&2; fail=1
+  fi
+
   rm -rf "$d"; rm -f "${TMPDIR:-/tmp}/flakyprobe.marker"
   if [ "$fail" -ne 0 ]; then echo "check-flaky-tests --teeth: FAIL" >&2; exit 1; fi
-  echo "check-flaky-tests --teeth: an unlisted flake reds by name with its own output; an absent list is UNMEASURED; a listed entry that stopped flaking reds so the list drains."
+  echo "check-flaky-tests --teeth: an unlisted flake reds by name with its own output; an absent list is UNMEASURED; a listed entry that stopped flaking reds so the list drains; a run cut off by the timeout or failing without a named test is UNMEASURED with its evidence."
 }
 
 if [ "${1:-}" = "--teeth" ]; then run_teeth; exit 0; fi
@@ -130,6 +173,9 @@ if [ "${1:-}" = "--teeth" ]; then run_teeth; exit 0; fi
 COUNT="${FLAKY_COUNT:-3}"
 LIST="$ROOT/scripts/lib/flaky-tests.txt"
 PKGS="${FLAKY_PKGS:-./...}"
+# Bounds a hang; it is not a speed budget. `go test -timeout` covers all COUNT
+# repeats of one package together, and its 10m default cut internal/e2e off.
+TIMEOUT="${FLAKY_TIMEOUT:-$((20 * COUNT))m}"
 
 # The list is REQUIRED to exist, and an unreadable one is UNMEASURED rather
 # than an empty list. An exception file that silently reads as empty would turn
@@ -151,7 +197,7 @@ trap 'rm -f "$out"' EXIT
 # invocations: those share a warm cache and would mostly re-report the same
 # cached PASS.
 echo "running $PKGS ${COUNT}x — a test that does not agree with itself across $COUNT runs is the subject"
-go test $PKGS -count="$COUNT" >"$out" 2>&1
+go test $PKGS -count="$COUNT" -timeout="$TIMEOUT" >"$out" 2>&1
 rc=$?
 
 # A build failure is not a flake and must not be reported as one.
@@ -179,6 +225,30 @@ if [ -n "$unlisted" ]; then
   awk '/^--- FAIL: /{on=1; print; next} on && /^[[:space:]]/{print; next} {on=0}' "$out" | awk 'NR<=200'
   gate_fail "these tests did not agree with themselves across $COUNT runs and are NOT in scripts/lib/flaky-tests.txt:$unlisted"
   echo "fix the test, or add it to the list WITH a dated reason. A single run would have shown a green here — that is the whole reason this scan exists."
+fi
+
+# A package the timeout cut off, or an exit that names no test, sampled nothing.
+# Judged before the list drains: an entry that never ran has not passed. The
+# evidence is printed here or lost with the output file.
+cut_off="$(awk '/^panic: test timed out after/{on=1} on && /^FAIL[[:space:]]+[^[:space:]]/{print $2; on=0}' "$out")"
+if [ "$rc" -ne 0 ] && { [ -z "$failed" ] || [ -n "$cut_off" ]; }; then
+  evidence="$(awk '
+    /^[[:space:]]*running tests:/ {on=1; print; next}
+    on && /^[[:space:]]+[^[:space:]]/ {print; next}
+    {on=0}
+    /^panic:/ || /^FAIL/ {print}
+  ' "$out")"
+  [ -n "$evidence" ] || evidence="$(tail -n 40 "$out")"
+  awk 'NR<=60' <<<"$evidence"
+  if [ -n "$cut_off" ]; then
+    gate_unmeasured "go test exited $rc and these packages were cut off by the $TIMEOUT timeout: ${cut_off//$'\n'/ }. A cut-off run sampled nothing."
+  else
+    gate_unmeasured "go test exited $rc but named no failing test, so this scan cannot say whether anything flaked."
+  fi
+  gate_summary flaky-tests; exit $?
+fi
+
+if [ -n "$unlisted" ]; then
   gate_summary flaky-tests; exit $?
 fi
 
@@ -191,11 +261,6 @@ while IFS= read -r entry; do
 done < <(grep -vE '^[[:space:]]*(#|$)' "$LIST")
 if [ -n "$stale" ]; then
   gate_fail "these entries in scripts/lib/flaky-tests.txt passed all $COUNT runs, so their reason has expired — delete them:$stale"
-  gate_summary flaky-tests; exit $?
-fi
-
-if [ "$rc" -ne 0 ] && [ -z "$failed" ]; then
-  gate_unmeasured "go test exited $rc but named no failing test, so this scan cannot say whether anything flaked."
   gate_summary flaky-tests; exit $?
 fi
 
