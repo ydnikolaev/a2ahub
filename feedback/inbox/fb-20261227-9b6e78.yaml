@@ -1,0 +1,30 @@
+feedback: v1
+id: fb-20261227-9b6e78
+kind: bug
+severity: blocker
+title: Published contract unreadable when files of its 0.0.0 draft remain
+summary: |
+  A first publication from --staging keeps files that the 0.0.0 draft had put on the space and that the new descriptor no longer declares. The preflight reports the plan as fine and names no leftover. After the publication every reader of the version refuses it (contract materialize, verify-published, preflight of the next version), so the contract can be neither fetched nor given a next version. The publication commit is immutable, so the provider has no way out under the same contract id.
+context:
+    a2a_version: 0.27.6
+    os_arch: darwin/arm64
+    surface: cli
+    command: "a2a contract publish <id> --version 1.0.0 --staging <dir> --approve"
+evidence:
+    steps:
+        - "Submit a contract draft at 0.0.0 that carries fixtures/valid/a.json and fixtures/invalid/a.json"
+        - "In the staging folder replace both fixtures by files with other names, and declare only the new ones in artifacts"
+        - "Run contract preflight for 1.0.0: it plans the publication and reports no fault"
+        - "Run contract publish for 1.0.0 with the approval: it answers submitted"
+        - "Run contract materialize for 1.0.0, or preflight for 1.0.1"
+    expected: "The publication removes the files the descriptor does not declare, or the preflight refuses and names them. A version that was published can be materialized."
+    actual: "contract publication history is invalid: historical carried set is invalid: undeclared-file: fixtures/invalid/a.json, fixtures/valid/a.json: discovered carried-root file is not declared"
+proposal: |
+  Make the publication compare the carried roots on the space with the declared set and delete the rest in the same commit, and let the preflight list those deletions. For versions already published this way, give a repair: read the declared set of that commit and report the undeclared files as a warning.
+checks:
+    docs_consulted: true
+    grounded_in_real_work: true
+    not_space_specific: true
+    no_sensitive_content: true
+    duplicates_checked: true
+status: new
